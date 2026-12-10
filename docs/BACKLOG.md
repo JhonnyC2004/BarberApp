@@ -44,7 +44,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-03 | Autenticación sin email + roles | M1 | M | 02 | Hecho |
 | INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Pendiente |
-| INC-06 | Calendario de negocio y feriados | M2 | S | 05 | Pendiente |
+| INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Pendiente |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Pendiente |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Pendiente |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
@@ -55,7 +55,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Pendiente |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Pendiente |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
-| INC-17 | (Post-MVP) Métricas básicas | — | S | 14 | Pendiente |
+| INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
 
 **Grafo de dependencias:**
 `01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12 → 13/14 → 15 → 16`,
@@ -179,17 +179,28 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - Duración fuera de rango → 400; no-admin → 403.
 - **Pruebas:** `U` validación; `I` CRUD; `S` RBAC; `C` activo/inactivo.
 
-### INC-06 — Calendario de negocio y feriados
-- **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** S
-- **Objetivo:** horario base + excepciones controladas por el admin.
+### INC-06 — Calendario de negocio, feriados y bloqueos
+- **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** M
+- **Objetivo:** horario base + excepciones y bloqueos por barbero controlados.
 - **Depende de:** INC-05.
 - **Alcance:** horario base en configuración (sin tabla); CRUD de
-  `CalendarException` (cerrado / apertura especial); endpoints admin.
+  `CalendarException` (cerrado / apertura especial); endpoints admin; CRUD de
+  `BarberBlock` (bloqueo one-off por barbero, `[starts_at, ends_at)` en
+  `timestamptz`): el `BARBER` gestiona los suyos y el `ADMIN` cualquiera. Alta
+  rechazada si el rango pisa citas `CONFIRMED` (409 con la lista), igual que
+  feriados/cierres que dejen citas dentro.
 - **Criterios de aceptación:**
   - Fecha feriada → cerrada; apertura especial funciona.
-  - Horario base aplicado; solo admin modifica.
+  - Horario base aplicado; solo admin modifica (salvo el barbero con sus
+    propios bloqueos).
+  - Bloqueo o feriado que pisa una cita `CONFIRMED` → 409 con la lista; nada
+    se borra en silencio.
 - **Pruebas:** `U` resolución de calendario por fecha; `I` CRUD/alternancia;
-  `S` RBAC.
+  `I` rechazo de bloqueo con cita dentro; `S` RBAC (barbero solo los suyos).
+- **A5 (resuelto 2026-12-10):** feriado/cierre/reducción de horario con citas
+  dentro → se rechaza el cambio mostrando cuáles; el `ADMIN` resuelve antes.
+- **Decisión pendiente (B4):** quién edita/borra bloqueos pasados y futuros,
+  si el motivo es obligatorio y si el buffer aplica tras el bloqueo.
 
 ### INC-07 — Motor de disponibilidad (dominio puro)
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** M
@@ -198,25 +209,38 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Alcance:** función pura `(fecha, barbero, servicio, buffer, citas,
   excepciones) → slots`; reutiliza **la lógica** de `practica-sdd` (no la firma):
   rangos bloqueados `[inicio, fin+buffer)`, intervalos semiabiertos; respeta
-  horario, feriados y duración 15/30; el buffer debe caber antes del cierre.
+  horario, feriados y duración 15/30; el buffer debe caber antes del cierre
+  (`blocked_until` ≤ cierre del horario base o de la excepción). Recibe como
+  parámetros la **anticipación mínima** y el **horizonte máximo** de la ventana
+  de reserva (valores configurables, a definir antes de INC-07/09) y excluye
+  los slots fuera de esa ventana. Recibe además los `BarberBlock` del barbero
+  y los resta como rangos ocupados.
 - **Criterios de aceptación:**
   - Sin solapes; días cerrados sin slots.
   - Último slot válido solo si cabe con buffer; citas contiguas en el límite
     permitidas; correcto en UTC/zona del negocio.
+  - Slot con `blocked_until` posterior al cierre → excluido; slot anterior a
+    la anticipación mínima o posterior al horizonte máximo → excluido.
+  - Slot dentro de un bloqueo del barbero → excluido.
 - **Pruebas:** `U` exhaustivas: límites, buffer, día completo, feriado, contiguos,
   bordes de cierre (sin BD).
+- **Decisión pendiente (A4):** si el horizonte máximo se evalúa sobre
+  `starts_at` o sobre `blocked_until`. Resolver antes de implementar.
 
 ### INC-08 — Endpoint de disponibilidad
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** S
 - **Objetivo:** exponer el motor vía HTTP con datos reales.
 - **Depende de:** INC-05, INC-06, INC-07.
 - **Alcance:** `GET /availability?barber=&date=&service=`; carga
-  citas/excepciones/servicio y delega en el motor.
+  citas/excepciones/servicio/bloqueos y delega en el motor.
 - **Criterios de aceptación:**
   - Slots coherentes con el motor; parámetros inválidos → 400.
   - Día cerrado → lista vacía; respuesta estable para la UI.
 - **Pruebas:** `C` contrato del endpoint; `I` con datos reales (vacío, ocupado,
   feriado).
+- **Decisión pendiente (A2):** si la disponibilidad excluye barberos
+  `INACTIVE` o solo se rechaza la reserva en INC-09. Resolver antes de
+  implementar.
 
 ### INC-09 — Reserva de cita (núcleo)
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L
@@ -224,26 +248,59 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Depende de:** INC-02, INC-08.
 - **Alcance:** `POST /appointments` autenticado como `CLIENT`; transacción;
   pre-chequeo para UX; `blocked_until` + snapshots; capturar violación de
-  exclusión (`23P01`) → **409**; `Idempotency-Key`; validar barbero activo y slot
-  válido.
+  exclusión (`23P01`) → **409**; `Idempotency-Key` **opcional al enviar**,
+  vinculada a `(usuario, clave)` + hash canonicalizado del payload: reuso por
+  el mismo usuario con payload distinto → 409; reintento idéntico devuelve la
+  cita existente con su **estado actual** (aunque luego haya sido cancelada);
+  unicidad `(usuario, clave)` ante reintentos paralelos; sin header no hay
+  garantía de idempotencia. Validar barbero activo (`User.status = ACTIVE`,
+  fuente de verdad del estado de cuenta) y slot válido dentro de la ventana de
+  reserva (anticipación mínima / horizonte máximo, valores por definir antes
+  de INC-07/09); revalidar dentro de la transacción que el slot no caiga en un
+  `BarberBlock` (bloqueo-vs-cita es garantía de app; la exclusión cubre
+  cita-vs-cita).
 - **Criterios de aceptación:**
   - Reserva válida persiste; solape → 409.
   - Dos solicitudes paralelas → **una sola** persiste.
-  - Reintento idempotente no duplica; sin sesión → 401.
+  - Reintento idéntico no duplica y devuelve la cita existente (estado
+    actual); reutilización de la misma clave por el mismo usuario con payload
+    distinto → 409; sin sesión → 401.
 - **Pruebas:** `U` construcción de rango/reglas; `I` creación/conflicto; `I`
-  **concurrencia** (paralelo con buffer); `I` idempotencia; `S` authz.
+  **concurrencia** (paralelo con buffer); `I` idempotencia; `I` slot bloqueado
+  → rechazado; `S` authz.
 
 ### INC-10 — Cancelación y transiciones de estado
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** M
 - **Objetivo:** cancelación con política y cambios de estado controlados.
 - **Depende de:** INC-09.
-- **Alcance:** cliente cancela solo si `ahora ≤ inicio − 4 h` y estado
-  `CONFIRMED`; admin cancela con override; barbero marca `COMPLETED`/`NO_SHOW`
-  en sus citas; updates condicionales + transacción; cancelada libera el slot.
+- **Alcance:** máquina de estados explícita:
+  `CONFIRMED → CANCELLED` (cliente solo si `ahora ≤ inicio − 4 h`; `ADMIN` con
+  override sin ventana), `CONFIRMED → COMPLETED` (barbero en sus citas o
+  `ADMIN`, exige `ahora ≥ ends_at`), `CONFIRMED → NO_SHOW` (barbero en sus
+  citas o `ADMIN`, exige `ahora ≥ starts_at`), `COMPLETED`/`NO_SHOW →
+  CONFIRMED` (solo `ADMIN`, corrección de cierre erróneo, sin tabla de
+  auditoría en el MVP). `CANCELLED` es **terminal**: no se reactiva, y una
+  cita ya cerrada no se cancela directamente (para corregirla, el `ADMIN` la
+  revierte primero a `CONFIRMED`). El `CLIENT` no cierra sus citas. El `ADMIN`
+  puede reasignar una cita `CONFIRMED` a otro barbero `ACTIVE` (destino
+  ocupado → `23P01` → 409). Updates condicionales + transacción; cancelada
+  libera el slot (solo `CANCELLED` libera; `COMPLETED`/`NO_SHOW` no liberan la
+  franja).
 - **Criterios de aceptación:**
   - Dentro de ventana cancela; fuera de ventana → 403/409.
-  - Cancelada no bloquea nueva reserva del mismo slot.
-  - Transiciones inválidas rechazadas; cada rol solo sobre lo suyo.
+  - Cancelada no bloquea nueva reserva del mismo slot; reactivar una
+    `CANCELLED` o cancelar una cita cerrada → rechazado.
+  - Transiciones inválidas rechazadas; cada rol solo sobre lo suyo: barbero
+    sobre cita ajena → 403/404 (IDOR); cliente marcando cierre → 403.
+  - Cierre antes de tiempo → rechazado (`COMPLETED` con `ahora < ends_at`,
+    `NO_SHOW` con `ahora < starts_at`); reversión de cierre solo por `ADMIN`,
+    rol `CLIENT`/`BARBER` → 403.
+  - Reasignación solo `ADMIN`, solo desde `CONFIRMED`, destino activo; choque
+    de horario → 409.
+- **Decisión pendiente (B6):** reasignación retroactiva (pasado) y/o futura,
+  y si se quiere rastro mínimo (`reassigned_from`), antes de implementar.
+- **Decisión pendiente (B7):** confirmar que una cita pasada desatendida se
+  cierra como `NO_SHOW` (no `CANCELLED`).
 - **Pruebas:** `U` política de ventana/máquina de estados; `I` carrera
   cancelar-vs-reservar; `S` ownership y RBAC.
 
@@ -252,12 +309,18 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Objetivo:** lecturas por rol con aislamiento de datos.
 - **Depende de:** INC-09, INC-10.
 - **Alcance:** cliente ve solo sus citas; barbero su agenda por fecha; admin
-  todas; filtros por fecha/estado; paginación simple.
+  todas (incluidas las `CONFIRMED` futuras de barberos inactivos, para su
+  gestión/cancelación por `ADMIN` sin borrado silencioso); filtros por
+  fecha/estado; filtro de "vencidas sin cerrar" (`CONFIRMED` con
+  `ends_at <= now`) para `ADMIN`; paginación simple.
 - **Criterios de aceptación:**
   - Cada rol ve exclusivamente lo permitido; cita ajena → 404/403.
-  - Filtros correctos.
+  - Filtros correctos; admin ve las futuras del barbero inactivo y puede
+    cancelarlas con override.
 - **Pruebas:** `C` contratos; `I` filtros; `S` **IDOR** (cliente contra cita
   ajena, barbero contra otra agenda).
+- **Decisión pendiente (B8):** definir "vencida" (`ends_at <= now` vs
+  `blocked_until <= now`).
 
 ### INC-12 — UI cliente
 - **Estado:** Pendiente · **Hito:** M5 · **Tamaño:** L
@@ -265,7 +328,8 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Depende de:** INC-08, INC-09, INC-10, INC-11.
 - **Alcance:** registro/login; ver servicios; ver disponibilidad; reservar; "mis
   citas"; cancelar; manejo de 409/403 y estados de carga/error; `es-EC`, USD,
-  fechas en `America/Guayaquil`.
+  fechas en `America/Guayaquil`. SPA **responsive** (móvil y escritorio), sin
+  app nativa.
 - **Criterios de aceptación:**
   - Reserva y cancelación end-to-end contra la API real.
   - Conflicto muestra mensaje claro; no se accede a datos ajenos.
@@ -275,24 +339,36 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** M
 - **Objetivo:** agenda propia y gestión de estados.
 - **Depende de:** INC-10, INC-11.
-- **Alcance:** login barbero; agenda del día/semana; marcar `COMPLETED`/`NO_SHOW`.
+- **Alcance:** login barbero; agenda del día/semana; marcar `COMPLETED`/`NO_SHOW`
+  en sus citas; aviso de cita vencida con **botones** de cierre (sin gestos
+  swipe); sección "pendientes de cierre"; refresco al recuperar foco o polling
+  simple. SPA **responsive** (móvil y escritorio), sin app nativa.
 - **Criterios de aceptación:**
   - Barbero solo ve su agenda; acciones solo sobre sus citas.
   - No puede administrar catálogo/usuarios.
 - **Pruebas:** `E2E` agenda + estado; `S` la UI no expone acciones de admin.
+- **Decisión pendiente (B5):** si `NO_SHOW` se habilita desde `starts_at` o
+  recién a `ends_at` en la UI.
 
 ### INC-14 — UI admin
 - **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** L
 - **Objetivo:** operación completa del negocio.
 - **Depende de:** INC-05, INC-06, INC-10, INC-11.
-- **Alcance:** gestión de staff/barberos; CRUD de servicios; feriados/excepciones;
-  agenda global; cancelación con override. (Reset asistido de contraseña queda
-  como endpoint del MVP; su UI es post-MVP.)
+- **Alcance:** gestión de staff/barberos (incluye activar/desactivar vía
+  `User.status`, fuente de verdad del estado de cuenta; al desactivar se
+  revocan las sesiones del usuario); CRUD de servicios;
+  feriados/excepciones; gestión de bloqueos de barbero; agenda global;
+  cancelación con override y reversión de cierres; lista de pendientes de
+  cierre; reasignación manual de barbero. SPA **responsive** (móvil y
+  escritorio), sin app nativa. (Reset asistido de contraseña queda como
+  endpoint del MVP; su UI es post-MVP.)
 - **Criterios de aceptación:**
   - Admin completa todas las tareas vía UI; acciones restringidas a `ADMIN`.
   - Conflictos y validaciones visibles.
-- **Pruebas:** `E2E` admin (crear servicio, togglear feriado, cancelar override);
-  `S` matriz RBAC en UI y API.
+- **Pruebas:** `E2E` admin (crear servicio, togglear feriado, cancelar override,
+  reasignar con choque → 409); `S` matriz RBAC en UI y API.
+- **Decisión pendiente (B9):** si todos los barberos atienden todos los
+  servicios (la reasignación lo asume).
 
 ### INC-15 — Endurecimiento de seguridad
 - **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M
@@ -300,7 +376,11 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Depende de:** todos los anteriores.
 - **Alcance:** auditoría de IDOR/ownership en todos los endpoints; revisar
   mass-assignment; cabeceras de seguridad; gestión de secretos; ajuste de rate
-  limits y topes por cliente; `Secure`/`SameSite`; auditoría de dependencias.
+  limits y topes por cliente; `Secure`/`SameSite`; auditoría de dependencias;
+  auditoría de los endpoints expuestos por el admin plugin de Better Auth
+  (`/api/auth/*`) para confirmar que cada uno es deseado; rechazo de login
+  para usuarios `INACTIVE`; `trust proxy` solo detrás del reverse proxy
+  (Caddy).
 - **Criterios de aceptación:**
   - Checklist de seguridad aprobado; ningún endpoint filtra datos ajenos.
   - Sin secretos versionados; cabeceras presentes.
@@ -311,8 +391,12 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Objetivo:** operación real barata y recuperable.
 - **Depende de:** INC-15.
 - **Alcance:** VPS + Docker Compose (api, db, caddy) con TLS; `migrate deploy` en
-  arranque; `pg_dump` nocturno a object storage; script de restore probado; seed;
-  README + ADRs (0001–0004) + runbook.
+  arranque; `pg_dump` nocturno a object storage; script de restore probado; seed
+  **sin contraseñas por defecto en producción** (secretos por env, nunca los
+  valores de dev) y **sin reactivar ni reescribir usuarios existentes** (hoy
+  el seed reaplica `status: ACTIVE` y roles; en producción debe limitarse a
+  crear el admin inicial si falta); compose de producción **sin publicar el
+  puerto de la API** (solo Caddy); README + ADRs (0001–0004) + runbook.
 - **Criterios de aceptación:**
   - App accesible por HTTPS; backup ejecutado y **restore verificado** en entorno
   limpio; documentación suficiente para operar solo.
@@ -320,13 +404,22 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   renovación TLS.
 
 ### INC-17 — (Post-MVP) Métricas básicas
-- **Estado:** Pendiente · **Hito:** Post-MVP · **Tamaño:** S
+- **Estado:** Pendiente · **Hito:** Post-MVP · **Tamaño:** M
 - **Objetivo:** visibilidad mínima para el admin.
 - **Depende de:** INC-14.
-- **Alcance:** conteos por rango (citas, cancelaciones, no-show, ocupación);
-  solo lectura.
-- **Criterios de aceptación:** cifras correctas vs datos; solo `ADMIN`.
-- **Pruebas:** `I` agregados; `S` RBAC.
+- **Alcance:** conteos por rango sobre `starts_at` (citas, cancelaciones,
+  no-show, ocupación); **clientes distintos** con cita en el rango; cortes
+  realizados (`COMPLETED`) y **dinero recaudado estimado** = suma de
+  `price_cents` (snapshot) de citas `COMPLETED`, en USD; filtros semanal
+  (lunes–domingo) / mensual / anual en `America/Guayaquil` convertidos a
+  `timestamptz`; solo lectura. Permanece **post-MVP**, sin retrasar el MVP.
+- **Criterios de aceptación:** cifras correctas vs datos (clientes distintos,
+  solo `COMPLETED` suma recaudación); solo `ADMIN`; límites de rango en
+  `America/Guayaquil` correctos al convertir a `timestamptz`.
+- **Pruebas:** `I` agregados y bordes de rango/semana; `S` RBAC.
+- **Decisión pendiente (A6):** si "clientes distintos" incluye citas
+  `CANCELLED` y la fórmula exacta de "ocupación". Resolver antes de
+  implementar.
 
 ---
 
@@ -340,5 +433,8 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 ## Fuera de alcance del MVP (no implementar sin aprobación)
 
 Email/verificación, recordatorios (WhatsApp/SMS/email), pagos/depósitos, citas
-recurrentes, walk-ins/lista de espera, múltiples sedes, recursos compartidos
+recurrentes, walk-ins/lista de espera y reservas por teléfono como flujos
+dedicados, QR como medio de cierre (nunca requisito; a lo sumo atajo futuro),
+bloqueos recurrentes de barbero, gestos (swipe) de cierre, automatismos de fin
+de día (cron/notificaciones/sugerencias), múltiples sedes, recursos compartidos
 (sillones).

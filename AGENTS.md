@@ -54,6 +54,35 @@ hechos confirmados.
   `America/Guayaquil`; feriados los gestiona el admin. Cancelación del cliente
   hasta **4 h antes** (configurable).
 - Estados de cita: `CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW` (sin `PENDING`).
+- Cierre de atención (`COMPLETED`/`NO_SHOW`): lo realiza el `BARBER` sobre
+  **sus** citas o el `ADMIN`; el `CLIENT` no cierra sus citas. No depende de
+  celular/internet del cliente ni de QR; el QR queda **fuera del MVP** (a lo
+  sumo un atajo futuro, nunca un requisito de cierre).
+- Solo `CANCELLED` libera el cupo (restricción parcial); `COMPLETED`/`NO_SHOW`
+  **no** liberan la franja.
+- Toda cita ocupa `[starts_at, blocked_until)` íntegro dentro del horario
+  hábil (base o excepción). Ventana de reserva (anticipación mínima y
+  horizonte máximo) configurable; valores a definir antes de INC-07/09 y
+  aplicados también en disponibilidad.
+- Barbero inactivo (`User.status = INACTIVE`): sin nuevas reservas; sus citas
+  `CONFIRMED` futuras quedan visibles/gestionables por `ADMIN`, nunca
+  borradas en silencio.
+- Bloqueos de barbero (`BarberBlock`, one-off, sin recurrencia): el `BARBER`
+  gestiona los suyos y el `ADMIN` cualquiera. Si el rango pisa citas
+  `CONFIRMED`, se **rechaza** mostrando cuáles, para que el `ADMIN` las
+  resuelva antes (misma regla para feriados/cierres de calendario). La
+  exclusión sigue siendo la verdad cita-vs-cita; bloqueo-vs-cita se valida en
+  la transacción de la app (riesgo residual aceptado y documentado, sin tocar
+  `btree_gist`).
+- Cierre rápido en la agenda del barbero: aviso de cita vencida con
+  **botones** de `COMPLETED`/`NO_SHOW` (sin gestos/swipe). El `ADMIN` dispone
+  de "pendientes de cierre" y de reasignación manual de una cita `CONFIRMED`
+  a otro barbero activo.
+- `User.status` (`ACTIVE`/`INACTIVE`) es la **fuente de verdad** del estado de
+  cuenta en el dominio; `banned`/`ban*` de Better Auth queda solo como
+  bloqueo de seguridad a nivel auth. Un usuario `INACTIVE` **no inicia
+  sesión** y, al pasar a `INACTIVE`, se **revocan sus sesiones** (aplica a
+  INC-08/09/11/13/14; el rechazo de login se cierra en INC-15).
 - La cita **congela** `duration_min` y `price_cents` (solo dinámica `active` por día).
 - Hosting: **VPS pequeño** + Docker Compose + Caddy + backups nocturnos.
 - Nota de seguridad: `npm audit` reporta 4 vulnerabilidades altas en
@@ -67,19 +96,24 @@ hechos confirmados.
   nunca se acepta desde el payload (anti mass-assignment).
 - **Toda consulta filtra por propietario además del rol** (anti-IDOR). El rol
   por sí solo no autoriza a leer/modificar datos de otro.
-- **La base de datos es la verdad del no-solapamiento.** La validación en la app
-  es solo para UX; no reemplaza la restricción de exclusión.
+- **La base de datos es la verdad del no-solapamiento entre citas.** La
+  validación en la app es solo para UX; no reemplaza la restricción de
+  exclusión. Única excepción documentada: bloqueo-vs-cita se valida en la
+  transacción de la app (INC-06/09).
 - **No registrar PII ni secretos** en logs. Secretos solo en `.env` (no versionado).
 - **Validar toda entrada con Zod** en el borde de la API.
 - **No agregar dependencias** sin justificarlas y sin consentimiento del humano.
 - **No implementar fuera del backlog** (p. ej. email, recordatorios, pagos,
-  citas recurrentes, walk-ins) hasta que se apruebe un incremento que lo cubra.
+  citas recurrentes, **walk-ins y reservas por teléfono como flujos
+  dedicados**, QR de cierre) hasta que se apruebe un incremento que lo cubra.
+  Pendiente (A8): confirmar la redacción de si el MVP registra citas en nombre
+  de otro cliente; interpretación actual: **no**.
 - **Actualizar `docs/BACKLOG.md` y `docs/PROGRESS.md`** al terminar cada incremento.
 
 ## 6. Convenciones
 
 - TypeScript `strict`; evitar `any` injustificado.
-- Arquitectura **modular por dominio** (auth, clients, services, calendar,
+- Arquitectura **modular por dominio** (auth, users, clients, services, calendar,
   availability, appointments, admin, shared). Un módulo no lee tablas de otro
   directamente: usa su interfaz pública.
 - Fechas almacenadas en **UTC** (`timestamptz`); se presentan en

@@ -125,3 +125,96 @@ anteriores; este archivo es la memoria del proyecto.
 - Pendiente / siguiente: **INC-05** (catálogo de servicios).
 - Decisiones nuevas: ninguna que requiera ADR; el rate limiting en memoria se
   mantiene para una única instancia y el nativo de Better Auth queda activo.
+
+### 2026-12-10 — Reglas de borde, CI en la raíz y `trust proxy` (planificación)
+- Incremento: planificación (post-INC-04, sin abrir incremento nuevo)
+- Hecho: revisión crítica de arquitectura y actualización documental aprobada:
+  - `AGENTS.md`: cierre `COMPLETED`/`NO_SHOW` por `BARBER` (sus citas) o
+    `ADMIN` sin depender del celular del cliente y **sin QR** (fuera del MVP);
+    solo `CANCELLED` libera cupo (`COMPLETED`/`NO_SHOW` no liberan);
+    `[starts_at, blocked_until)` íntegro en horario hábil; ventana de reserva
+    (anticipación mínima + horizonte máximo) configurable, valores a definir
+    antes de INC-07/09 y aplicados también en disponibilidad; barbero inactivo
+    sin nuevas reservas y con futuras `CONFIRMED` visibles para `ADMIN`;
+    `User.status` (`ACTIVE`/`INACTIVE`) como **fuente de verdad** del estado de
+    cuenta en el dominio (`banned` de Better Auth solo bloqueo a nivel auth);
+    fuera de alcance: walk-ins/reservas por teléfono como flujos dedicados y QR
+    de cierre; módulos alineados con ADR-0001 (se añade `users`).
+  - `docs/BACKLOG.md`: INC-07 (buffer cabe antes del cierre y ventana de
+    reserva), INC-09 (idempotencia ligada a usuario + hash del payload),
+    INC-10 (cierre solo desde `CONFIRMED` con `ahora ≥ starts_at`; corrección
+    de cierre erróneo solo `ADMIN`, sin tabla de auditoría en el MVP),
+    INC-11 (futuras de barbero inactivo visibles para admin), INC-12/13/14
+    (SPA responsive), INC-15 (auditoría del admin plugin de Better Auth;
+    `trust proxy`/API no expuesta en producción), INC-16 (seed de producción
+    sin contraseñas por defecto; compose sin publicar el puerto de la API),
+    INC-17 (clientes distintos, cortes y recaudación de `COMPLETED`, filtros
+    semanal lun–dom/mensual/anual en `America/Guayaquil` → `timestamptz`;
+    tamaño M, sigue post-MVP).
+  - CI reubicado a la raíz del repo: `.github/workflows/barberia-ci.yml`
+    (se elimina la copia `barberia/.github/`, fuera del alcance de GitHub
+    Actions).
+  - `server/app.ts`: `trust proxy` condicionado a producción (`1` solo en
+    `production`, `false` en dev/test); sin romper dev (en dev cambia la
+    semántica de `req.ip`: deja de honrar `X-Forwarded-For`).
+- Pruebas: `typecheck`, `lint`, `format:check` y `npm test` (16/16) en verde
+  tras el ajuste de `trust proxy`; `test:int` no ejecutado (sin cambios de
+  lógica de negocio).
+- Pendiente / siguiente: definir valores de la ventana de reserva antes de
+  INC-07/09 y cerrar en INC-15/16 los riesgos de exposición del puerto de la
+  API y del seed de producción. **INC-05** (catálogo de servicios) queda
+  listo para abrir.
+- Decisiones nuevas: ninguna que requiera ADR nuevo; ADR-0001..0004 intactos
+  (en particular ADR-0002: solo `CANCELLED` libera el cupo).
+
+### 2026-12-10 — Correcciones de consistencia tras revisión del diff
+- Incremento: planificación (sin abrir incremento nuevo)
+- Hecho:
+  - **C1**: idempotencia de INC-09 definida por `(usuario, clave)`: el reuso
+    por otro usuario no es conflicto; solo el mismo usuario con payload
+    distinto → 409.
+  - **C2**: `CANCELLED` es terminal; máquina de estados de INC-10 explícita
+    (`CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`, cierres reversibles a
+    `CONFIRMED` solo por `ADMIN`); una cita cerrada no se cancela directo.
+  - **C3**: INC-16 documenta que el seed de producción no debe reactivar ni
+    reescribir usuarios existentes (hoy reaplica `status: ACTIVE` y roles).
+  - **A1** (fijada): `User.status` manda en dominio; `INACTIVE` no inicia
+    sesión y al desactivar se revocan sus sesiones (INC-14/15).
+  - **A3** (fijada): `Idempotency-Key` opcional; reintento idéntico devuelve la
+    cita existente con su estado actual (aunque luego se haya cancelado).
+  - **A7** (fijada): `COMPLETED` exige `ahora ≥ ends_at`; `NO_SHOW` exige
+    `ahora ≥ starts_at`; reversión solo por `ADMIN` sin tabla de auditoría.
+  - **M1–M5**: resultados de pruebas reales, precisión sobre `req.ip` en dev,
+    regla del puerto 3000 solo en INC-16 (auditoría en INC-15), redacción QR
+    unificada y referencia a INC-08/09/11/13/14 para `User.status`.
+  - **A2/A4/A5/A6/A8** quedan anotadas como decisiones pendientes en INC-08,
+    INC-07, INC-06, INC-17 y `AGENTS.md` §5 respectivamente.
+- Pruebas: no aplica (solo documentación).
+- Pendiente / siguiente: **INC-05** (catálogo de servicios).
+- Decisiones nuevas: ninguna que requiera ADR; ADR-0001..0004 intactos.
+
+### 2026-12-10 — Flujos operativos MVP: bloqueos, cierre rápido y reasignación
+- Incremento: planificación (sin abrir incremento nuevo)
+- Hecho: revisión crítica de la propuesta operativa/UX y volcado del paquete
+  MVP mínimo aprobado:
+  - **Bloqueos one-off por barbero** (`BarberBlock`, sin recurrencia): el
+    `BARBER` gestiona los suyos y el `ADMIN` cualquiera. Si el rango pisa citas
+    `CONFIRMED`, se rechaza (409 con la lista) para que el `ADMIN` resuelva
+    antes; misma regla para feriados/cierres (resuelve A5). Validación
+    bloqueo-vs-cita en la transacción de la app con riesgo residual aceptado;
+    la exclusión `btree_gist` de `Appointment` no se toca.
+  - **Cierre rápido** en la agenda del barbero: aviso de cita vencida con
+    botones `COMPLETED`/`NO_SHOW` (sin swipe); "pendientes de cierre" y
+    **reasignación manual** de una cita `CONFIRMED` a otro barbero activo por
+    `ADMIN` (choque → 409).
+  - Backlog: INC-06 (S→M, bloqueos + CRUD), INC-07 (resta bloqueos), INC-08
+    (carga bloqueos), INC-09 (revalidación en transacción), INC-10
+    (reasignación), INC-11 (vencidas sin cerrar), INC-13 (aviso + botones),
+    INC-14 (gestión de bloqueos, pendientes y reasignación); fuera de alcance:
+    recurrencias, swipe y automatismos.
+  - B1–B3 resueltas: solo bloqueos puntuales; rechazo con lista si pisa citas;
+    garantía app-level aceptada. B4–B9 quedan anotadas en sus INC.
+- Pruebas: no aplica (solo documentación).
+- Pendiente / siguiente: resolver B4–B9 al llegar a sus incrementos.
+  **INC-05** (catálogo de servicios) sigue listo para abrir.
+- Decisiones nuevas: ninguna que requiera ADR nuevo; ADR-0002 intacto.
