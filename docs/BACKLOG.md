@@ -42,7 +42,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-01 | Bootstrap, Docker y CI | M0 | M | — | Hecho |
 | INC-02 | Esquema Prisma + migraciones + exclusión | M0 | M | 01 | Hecho |
 | INC-03 | Autenticación sin email + roles | M1 | M | 02 | Hecho |
-| INC-04 | Middleware transversal | M1 | S | 03 | Pendiente |
+| INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Pendiente |
 | INC-06 | Calendario de negocio y feriados | M2 | S | 05 | Pendiente |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Pendiente |
@@ -139,13 +139,13 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   API). Docker/producción exigen `BETTER_AUTH_SECRET`.
 
 ### INC-04 — Middleware transversal
-- **Estado:** Pendiente · **Hito:** M1 · **Tamaño:** S
+- **Estado:** Hecho · **Hito:** M1 · **Tamaño:** S
 - **Objetivo:** comportamiento uniforme y seguro de la API.
 - **Depende de:** INC-03.
 - **Alcance:** validación con Zod; manejo central de errores (sin stack al
   cliente); chequeo de `Origin`/CSRF y `SameSite`; rate limiting en memoria
-  (login y reservas); logging estructurado; módulo de config (TZ, horario 08–17,
-  buffer 5 min, ventana 4 h).
+  (login; reservas al existir el endpoint); logging estructurado; módulo de
+  config (TZ, horario 08–17, buffer 5 min, ventana 4 h).
 - **Criterios de aceptación:**
   - Payload inválido → 400 con detalle de campos.
   - Exceso de intentos → 429.
@@ -153,6 +153,19 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
     sensibles.
 - **Pruebas:** `U` validadores; `C` 400/429/CSRF; `S` que el error no filtra
   internals.
+- **Cierre (2026-12-09):** `express.json` limitado a 100kb (400 `INVALID_JSON`,
+  413 `PAYLOAD_TOO_LARGE`); guard de `Origin` en métodos unsafe (403) sin romper
+  clientes API sin `Origin`; Zod por endpoint con detalles `{field,message}`;
+  `ApiError` + manejador central con formato `{error:{code,message,details?}}`
+  (500 genérico, stack solo fuera de producción); limiter de login en memoria
+  5/60s por IP+identificador con `429` + `Retry-After` y reset al autenticar;
+  rate limit nativo de Better Auth (100/min; sign-in 10, sign-up 5) y cookies
+  `HttpOnly`/`SameSite=Lax`/`Secure` bajo HTTPS; logger JSON con `requestId` y
+  `x-request-id` (sin body/query/PII); config de rate limit y `LOG_LEVEL`.
+  Verificado: `typecheck`, `lint`, `format`, 16 unitarios, 17 integración,
+  `build`; stack Docker real con `/health` 200 en `:3000`/`:8080`, login admin,
+  origin cruzado 403, validación 400, JSON inválido 400, 429 con `Retry-After`,
+  `/api` 404 y logs estructurados con ruta completa.
 
 ### INC-05 — Catálogo de servicios
 - **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** S

@@ -102,3 +102,26 @@ anteriores; este archivo es la memoria del proyecto.
   centralizados, CSRF/Origin, rate limiting, logging).
 - Decisiones nuevas: ADR-0003 actualizado con el checkpoint resuelto (ESM +
   email sintético interno). No se activó el fallback `crypto.scrypt`.
+
+### 2026-12-09 — INC-04 completado (middleware transversal)
+- Incremento: INC-04
+- Hecho: capa transversal de la API con `express.json({ limit: "100kb" })`
+  (400 `INVALID_JSON`, 413 `PAYLOAD_TOO_LARGE`), guard de `Origin` solo en
+  métodos unsafe (403; clientes sin `Origin` permitidos), validación Zod por
+  endpoint con detalles `{field,message}`, `ApiError` + manejador central con
+  formato `{error:{code,message,details?}}` (500 genérico y stack solo fuera de
+  producción), limiter de login en memoria 5/60s por IP+identificador
+  (`429` + `Retry-After`, reset al autenticar), rate limit nativo de Better Auth
+  (100/min; sign-in 10, sign-up 5), cookies `HttpOnly`/`SameSite=Lax`/`Secure`
+  bajo HTTPS y logger JSON con `requestId` + `x-request-id` (sin body/query/PII).
+  `server/shared/http.ts` registra la ruta completa con `originalUrl` (el
+  `req.path` interno del router la recortaba). Config nueva: `rateLimit.login.*`
+  y `LOG_LEVEL`; `.env`/`.env.example`/compose actualizados.
+- Pruebas: `typecheck`, `lint`, `format`, `npm test` (16/16), `npm run test:int`
+  (17/17: 12 previos + 5 hardening), `build`; imagen Docker y stack real con
+  `/health` 200 en `:3000`/`:8080`, login admin/`/api/me`, login vía Caddy con
+  `Origin` permitido, origin cruzado 403, registro inválido 400 con campos,
+  JSON inválido 400, 429 con `Retry-After`, `/api` 404 y logs estructurados.
+- Pendiente / siguiente: **INC-05** (catálogo de servicios).
+- Decisiones nuevas: ninguna que requiera ADR; el rate limiting en memoria se
+  mantiene para una única instancia y el nativo de Better Auth queda activo.

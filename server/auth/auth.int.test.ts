@@ -82,6 +82,12 @@ describe("autenticacion", () => {
     });
     expect(response.body.user.email).toBeUndefined();
 
+    const setCookie = response.headers["set-cookie"] as string | string[] | undefined;
+    expect(setCookie).toBeDefined();
+    const cookieHeader = Array.isArray(setCookie) ? setCookie.join(";") : String(setCookie);
+    expect(cookieHeader).toContain("HttpOnly");
+    expect(cookieHeader).toContain("SameSite=Lax");
+
     const me = await agent.get("/api/me").set("Origin", ORIGIN);
     expect(me.status).toBe(200);
     expect(me.body.user.role).toBe("CLIENT");

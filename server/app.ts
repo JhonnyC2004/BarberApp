@@ -3,14 +3,30 @@ import { toNodeHandler } from "better-auth/node";
 import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
 import { auth } from "./auth/auth.js";
 import { createAdminRouter, createAuthRouter } from "./auth/routes.js";
+import { loadConfig, type AppConfig } from "./shared/config.js";
+import { ApiError, resolveError, toErrorBody } from "./shared/errors.js";
+import { requestLogger } from "./shared/http.js";
+import { logger } from "./shared/logger.js";
+import { InMemoryRateLimiter, type RateLimitOptions } from "./shared/rate-limit.js";
+import { originGuard } from "./shared/security.js";
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  config?: AppConfig;
+  loginRateLimit?: RateLimitOptions;
+}
+
+export function createApp(options: CreateAppOptions = {}): Express {
+  const config = options.config ?? loadConfig();
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  app.use(requestLogger());
 
   app.all("/api/auth/*splat", toNodeHandler(auth));
 
-  app.use(express.json());
+  app.use("/api", originGuard(config.auth.trustedOrigins));
+  app.use(express.json({ limit: "100kb" }));
 
   app.get("/health", (_req, res) => {
     const body: HealthResponse = {
@@ -20,14 +36,37 @@ export function createApp(): Express {
     res.status(200).json(body);
   });
 
-  app.use("/api", createAuthRouter());
+  const loginLimiter = new InMemoryRateLimiter(options.loginRateLimit ?? config.rateLimit.login);
+  app.use("/api", createAuthRouter({ loginLimiter }));
   app.use("/api/admin", createAdminRouter());
 
+  app.use("/api", (_req, _res, next) => {
+    next(new ApiError(404, "NOT_FOUND", "Recurso no encontrado"));
+  });
+
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const body: ApiErrorResponse = {
-      error: { code: "INTERNAL_ERROR", message: "Error interno" },
-    };
-    res.status(500).json(body);
+    const resolved = resolveError(error);
+    const requestId = typeof res.locals.requestId === "string" ? res.locals.requestId : undefined;
+
+    if (resolved.status >= 500) {
+      logger.error("request_failed", {
+        requestId,
+        status: resolved.status,
+        code: resolved.code,
+        errorName: error instanceof Error ? error.name : typeof error,
+        ...(config.nodeEnv === "production" || !(error instanceof Error)
+          ? {}
+          : { stack: error.stack }),
+      });
+    } else if (resolved.status === 429) {
+      logger.warn("request_rate_limited", {
+        requestId,
+        code: resolved.code,
+      });
+    }
+
+    const body: ApiErrorResponse = toErrorBody(resolved);
+    res.status(resolved.status).json(body);
   });
 
   return app;

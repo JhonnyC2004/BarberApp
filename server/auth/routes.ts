@@ -1,47 +1,21 @@
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
-import { z } from "zod";
-import type { ApiErrorResponse, AuthResponse } from "../../shared/contracts.js";
+import type { AuthResponse } from "../../shared/contracts.js";
 import { prisma } from "../db/prisma.js";
+import { ApiError } from "../shared/errors.js";
+import type { InMemoryRateLimiter } from "../shared/rate-limit.js";
+import { validateBody } from "../shared/validation.js";
 import { auth } from "./auth.js";
+import {
+  loginSchema,
+  phoneSchema,
+  registerSchema,
+  resetPasswordSchema,
+  type LoginInput,
+  type RegisterInput,
+  type ResetPasswordInput,
+} from "./schemas.js";
 import { getCurrentUser, requireRole, toAuthUser } from "./session.js";
-
-const usernameSchema = z
-  .string()
-  .trim()
-  .min(3)
-  .max(30)
-  .regex(
-    /^(?=.*[A-Za-z])[A-Za-z0-9._]+$/,
-    "El usuario debe tener al menos una letra y solo letras, numeros, punto o guion bajo",
-  );
-
-const phoneSchema = z
-  .string()
-  .trim()
-  .regex(/^\+?[0-9]{7,15}$/);
-const passwordSchema = z.string().min(8).max(128);
-
-const registerSchema = z.object({
-  username: usernameSchema,
-  fullName: z.string().trim().min(1).max(120),
-  phone: phoneSchema.optional(),
-  password: passwordSchema,
-});
-
-const loginSchema = z.object({
-  identifier: z.string().trim().min(1).max(120),
-  password: z.string().min(1).max(128),
-});
-
-const resetPasswordSchema = z.object({
-  newPassword: passwordSchema,
-});
-
-function sendError(res: Response, status: number, code: string, message: string): void {
-  const body: ApiErrorResponse = { error: { code, message } };
-  res.status(status).json(body);
-}
 
 function syntheticEmail(username: string): string {
   return `${username.toLowerCase()}@barberia.local`;
@@ -63,17 +37,20 @@ function forwardSetCookies(res: Response, headers: Headers): void {
   }
 }
 
-export function createAuthRouter(): Router {
+function rateLimitKey(req: Request, identifier: string): string {
+  const ip = req.ip ?? req.socket.remoteAddress ?? "desconocido";
+  return `${ip}:${identifier.trim().toLowerCase()}`;
+}
+
+export interface AuthRouterOptions {
+  loginLimiter: InMemoryRateLimiter;
+}
+
+export function createAuthRouter(options: AuthRouterOptions): Router {
   const router = Router();
 
-  router.post("/register", async (req, res) => {
-    const parsed = registerSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendError(res, 400, "VALIDATION_ERROR", "Datos invalidos");
-      return;
-    }
-
-    const { username, fullName, phone, password } = parsed.data;
+  router.post("/register", validateBody(registerSchema), async (req, res) => {
+    const { username, fullName, phone, password } = req.body as RegisterInput;
     const normalized = username.toLowerCase();
 
     try {
@@ -90,8 +67,7 @@ export function createAuthRouter(): Router {
 
       const user = toAuthUser(result.response.user);
       if (!user) {
-        sendError(res, 500, "INTERNAL_ERROR", "Error interno");
-        return;
+        throw new ApiError(500, "INTERNAL_ERROR", "Error interno");
       }
 
       forwardSetCookies(res, result.headers);
@@ -99,78 +75,71 @@ export function createAuthRouter(): Router {
       res.status(201).json(body);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        sendError(res, 409, "USER_EXISTS", "Usuario o telefono ya registrado");
-        return;
+        throw new ApiError(409, "USER_EXISTS", "Usuario o telefono ya registrado");
       }
 
       const message = error instanceof Error ? error.message : "";
       if (/exist|duplicate|unique/i.test(message)) {
-        sendError(res, 409, "USER_EXISTS", "Usuario o telefono ya registrado");
-        return;
+        throw new ApiError(409, "USER_EXISTS", "Usuario o telefono ya registrado");
       }
 
-      sendError(res, 500, "INTERNAL_ERROR", "Error interno");
+      throw error;
     }
   });
 
-  router.post("/login", async (req, res) => {
-    const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendError(res, 400, "VALIDATION_ERROR", "Datos invalidos");
-      return;
+  router.post("/login", validateBody(loginSchema), async (req, res) => {
+    const { identifier, password } = req.body as LoginInput;
+    const limiterKey = rateLimitKey(req, identifier);
+    const decision = options.loginLimiter.consume(limiterKey);
+
+    if (!decision.allowed) {
+      res.setHeader("Retry-After", String(decision.retryAfterSeconds));
+      throw new ApiError(429, "RATE_LIMITED", "Demasiados intentos. Intenta de nuevo mas tarde.");
     }
 
-    const { identifier, password } = parsed.data;
+    let username = identifier;
 
-    try {
-      let username = identifier;
-
-      if (phoneSchema.safeParse(identifier).success) {
-        const user = await prisma.user.findUnique({
-          where: { phone: identifier },
-          select: { username: true },
-        });
-
-        if (!user?.username) {
-          sendError(res, 401, "INVALID_CREDENTIALS", "Credenciales invalidas");
-          return;
-        }
-
-        username = user.username;
-      }
-
-      const result = await auth.api.signInUsername({
-        body: { username, password },
-        returnHeaders: true,
+    if (phoneSchema.safeParse(identifier).success) {
+      const user = await prisma.user.findUnique({
+        where: { phone: identifier },
+        select: { username: true },
       });
 
-      const user = toAuthUser(result.response.user);
-      if (!user) {
-        sendError(res, 401, "INVALID_CREDENTIALS", "Credenciales invalidas");
-        return;
+      if (!user?.username) {
+        throw new ApiError(401, "INVALID_CREDENTIALS", "Credenciales invalidas");
       }
 
-      forwardSetCookies(res, result.headers);
-      const body: AuthResponse = { user };
-      res.status(200).json(body);
-    } catch {
-      sendError(res, 401, "INVALID_CREDENTIALS", "Credenciales invalidas");
+      username = user.username;
     }
+
+    const signedIn = await auth.api
+      .signInUsername({
+        body: { username, password },
+        returnHeaders: true,
+      })
+      .catch(() => {
+        throw new ApiError(401, "INVALID_CREDENTIALS", "Credenciales invalidas");
+      });
+
+    const user = toAuthUser(signedIn.response.user);
+    if (!user) {
+      throw new ApiError(401, "INVALID_CREDENTIALS", "Credenciales invalidas");
+    }
+
+    options.loginLimiter.reset(limiterKey);
+    forwardSetCookies(res, signedIn.headers);
+    const body: AuthResponse = { user };
+    res.status(200).json(body);
   });
 
   router.get("/me", async (req, res) => {
-    try {
-      const user = await getCurrentUser(req);
-      if (!user) {
-        sendError(res, 401, "UNAUTHENTICATED", "No autenticado");
-        return;
-      }
-
-      const body: AuthResponse = { user };
-      res.status(200).json(body);
-    } catch {
-      sendError(res, 500, "INTERNAL_ERROR", "Error interno");
+    const user = await getCurrentUser(req);
+    if (!user) {
+      throw new ApiError(401, "UNAUTHENTICATED", "No autenticado");
     }
+
+    const body: AuthResponse = { user };
+    res.status(200).json(body);
   });
 
   return router;
@@ -179,41 +148,43 @@ export function createAuthRouter(): Router {
 export function createAdminRouter(): Router {
   const router = Router();
 
-  router.post("/users/:id/reset-password", requireRole("ADMIN"), async (req, res) => {
-    const rawTargetId = req.params.id;
-    const targetId = Array.isArray(rawTargetId) ? rawTargetId[0] : rawTargetId;
-    if (!targetId) {
-      sendError(res, 400, "VALIDATION_ERROR", "Datos invalidos");
-      return;
-    }
+  router.post(
+    "/users/:id/reset-password",
+    requireRole("ADMIN"),
+    validateBody(resetPasswordSchema),
+    async (req, res) => {
+      const rawTargetId = req.params.id;
+      const targetId = Array.isArray(rawTargetId) ? rawTargetId[0] : rawTargetId;
+      if (!targetId) {
+        throw new ApiError(400, "VALIDATION_ERROR", "Datos invalidos");
+      }
 
-    const parsed = resetPasswordSchema.safeParse(req.body);
-    if (!parsed.success) {
-      sendError(res, 400, "VALIDATION_ERROR", "Datos invalidos");
-      return;
-    }
-
-    const target = await prisma.user.findUnique({ where: { id: targetId } });
-    if (!target) {
-      sendError(res, 404, "NOT_FOUND", "Usuario no encontrado");
-      return;
-    }
-
-    try {
-      const headers = fromNodeHeaders(req.headers);
-      await auth.api.setUserPassword({
-        body: { userId: target.id, newPassword: parsed.data.newPassword },
-        headers,
+      const target = await prisma.user.findUnique({
+        where: { id: targetId },
       });
-      await auth.api.revokeUserSessions({
-        body: { userId: target.id },
-        headers,
-      });
+      if (!target) {
+        throw new ApiError(404, "NOT_FOUND", "Usuario no encontrado");
+      }
+
+      const { newPassword } = req.body as ResetPasswordInput;
+
+      try {
+        const headers = fromNodeHeaders(req.headers);
+        await auth.api.setUserPassword({
+          body: { userId: target.id, newPassword },
+          headers,
+        });
+        await auth.api.revokeUserSessions({
+          body: { userId: target.id },
+          headers,
+        });
+      } catch {
+        throw new ApiError(400, "RESET_FAILED", "No se pudo actualizar la contrasena");
+      }
+
       res.status(204).end();
-    } catch {
-      sendError(res, 400, "RESET_FAILED", "No se pudo actualizar la contrasena");
-    }
-  });
+    },
+  );
 
   return router;
 }

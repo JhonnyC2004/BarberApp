@@ -25,7 +25,21 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24,
   },
   rateLimit: {
-    enabled: false,
+    enabled: true,
+    window: 60,
+    max: 100,
+    customRules: {
+      "/sign-in/username": { window: 60, max: 10 },
+      "/sign-in/email": { window: 60, max: 10 },
+      "/sign-up/email": { window: 60, max: 5 },
+    },
+  },
+  advanced: {
+    defaultCookieAttributes: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.auth.baseUrl.startsWith("https://"),
+    },
   },
   user: {
     additionalFields: {

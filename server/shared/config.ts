@@ -42,6 +42,13 @@ const authSchema = z.object({
     .default(["http://localhost:5173", "http://localhost:3000", "http://localhost:8080"]),
 });
 
+const rateLimitSchema = z.object({
+  login: z.object({
+    max: z.coerce.number().int().min(1).max(1000).default(5),
+    windowMs: z.coerce.number().int().min(1000).max(86_400_000).default(60_000),
+  }),
+});
+
 const configSchema = z
   .object({
     nodeEnv: z.enum(["development", "test", "production"]).default("development"),
@@ -49,6 +56,7 @@ const configSchema = z
     timezone: z.string().min(1).default("America/Guayaquil"),
     business: businessSchema,
     auth: authSchema,
+    rateLimit: rateLimitSchema,
   })
   .superRefine((value, ctx) => {
     if (value.nodeEnv === "production" && value.auth.secret === DEFAULT_DEV_AUTH_SECRET) {
@@ -77,6 +85,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       secret: env.BETTER_AUTH_SECRET,
       baseUrl: env.BETTER_AUTH_URL,
       trustedOrigins: parseOrigins(env.TRUSTED_ORIGINS),
+    },
+    rateLimit: {
+      login: {
+        max: env.RATE_LIMIT_LOGIN_MAX,
+        windowMs: env.RATE_LIMIT_LOGIN_WINDOW_MS,
+      },
     },
   });
 }
