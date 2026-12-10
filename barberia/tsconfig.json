@@ -8,5 +8,13 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["server", "client", "shared", "vite.config.mts", "vitest.config.mts"]
+  "include": [
+    "server",
+    "client",
+    "shared",
+    "prisma",
+    "vite.config.mts",
+    "vitest.config.mts",
+    "vitest.int.config.mts"
+  ]
 }

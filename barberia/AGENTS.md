@@ -13,8 +13,9 @@ desarrollador responsable del mantenimiento.
 
 ## 2. Estado actual
 
-- Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI) completado;
-  todavía no hay lógica de negocio.
+- Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI) e INC-02
+  (esquema Prisma, migraciones y no-solapamiento) completados; todavía no hay
+  lógica de negocio ni endpoints de dominio.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -51,6 +52,9 @@ hechos confirmados.
 - Estados de cita: `CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW` (sin `PENDING`).
 - La cita **congela** `duration_min` y `price_cents` (solo dinámica `active` por día).
 - Hosting: **VPS pequeño** + Docker Compose + Caddy + backups nocturnos.
+- Nota de seguridad: `npm audit` reporta 4 vulnerabilidades altas en
+  dependencias del **CLI de Prisma** (dev/build, no incluidas en runtime). El
+  arreglo exige Prisma 7 (cambio incompatible); se acepta hasta esa migración.
 
 ## 5. Reglas duras (no negociables)
 
@@ -95,9 +99,17 @@ hechos confirmados.
 | Tests | `npm test` |
 | Infra local (db/api/caddy) | `docker compose up --build` |
 | Bajar infra | `docker compose down -v` |
+| BD local (solo PostgreSQL) | `docker compose up -d db` |
+| Generar cliente Prisma | `npm run db:generate` |
+| Migraciones (dev) | `npm run db:migrate` |
+| Aplicar migraciones | `npm run db:deploy` |
+| Seed de datos base | `npm run db:seed` |
+| Prisma Studio | `npm run db:studio` |
+| Tests de integración | `npm run test:int` |
 
-> `test:unit`/`test:integration`, migraciones y seed se añaden en incrementos
-> posteriores (INC-02+).
+> Requiere copiar `.env.example` a `.env`. `npm run test` ejecuta solo unitarios;
+> `npm run test:int` necesita la BD arriba (`docker compose up -d db`) y aplica
+> migraciones antes de correr.
 
 ## 8. Definición de Terminado (DoD)
 

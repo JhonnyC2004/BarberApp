@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BARBER
+  CLIENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+model User {
+  id        String     @id @default(uuid())
+  username  String     @unique
+  phone     String?    @unique
+  fullName  String     @map("full_name")
+  role      Role       @default(CLIENT)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  barberAppointments Appointment[]       @relation("BarberAppointments")
+  clientAppointments Appointment[]       @relation("ClientAppointments")
+  createdExceptions  CalendarException[] @relation("CalendarExceptionsCreated")
+
+  @@map("users")
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  name        String
+  durationMin Int      @map("duration_min")
+  priceCents  Int      @map("price_cents")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  appointments Appointment[]
+
+  @@map("services")
+}
+
+model CalendarException {
+  id          String   @id @default(uuid())
+  date        DateTime @unique @db.Date
+  closed      Boolean  @default(true)
+  openTime    String?  @map("open_time")
+  closeTime   String?  @map("close_time")
+  note        String?
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User? @relation("CalendarExceptionsCreated", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("calendar_exceptions")
+}
+
+model Appointment {
+  id                 String            @id @default(uuid())
+  clientId           String            @map("client_id")
+  barberId           String            @map("barber_id")
+  serviceId          String            @map("service_id")
+  startsAt           DateTime          @map("starts_at") @db.Timestamptz(6)
+  endsAt             DateTime          @map("ends_at") @db.Timestamptz(6)
+  blockedUntil       DateTime          @map("blocked_until") @db.Timestamptz(6)
+  durationMin        Int               @map("duration_min")
+  priceCents         Int               @map("price_cents")
+  status             AppointmentStatus @default(CONFIRMED)
+  cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  cancellationReason String?           @map("cancellation_reason")
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  client  User    @relation("ClientAppointments", fields: [clientId], references: [id], onDelete: Restrict)
+  barber  User    @relation("BarberAppointments", fields: [barberId], references: [id], onDelete: Restrict)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@index([barberId, startsAt])
+  @@index([clientId, startsAt])
+  @@map("appointments")
+}

@@ -40,7 +40,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | ID | Incremento | Hito | Tamaño | Depende de | Estado |
 |----|-----------|------|:--:|-----------|:--:|
 | INC-01 | Bootstrap, Docker y CI | M0 | M | — | Hecho |
-| INC-02 | Esquema Prisma + migraciones + exclusión | M0 | M | 01 | Pendiente |
+| INC-02 | Esquema Prisma + migraciones + exclusión | M0 | M | 01 | Hecho |
 | INC-03 | Autenticación sin email + roles | M1 | M | 02 | Pendiente |
 | INC-04 | Middleware transversal | M1 | S | 03 | Pendiente |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Pendiente |
@@ -84,7 +84,7 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   `working-directory: barberia`).
 
 ### INC-02 — Esquema Prisma, migraciones y restricción de exclusión
-- **Estado:** Pendiente · **Hito:** M0 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M0 · **Tamaño:** M
 - **Objetivo:** modelo de datos base con no-solapamiento garantizado por la BD.
 - **Depende de:** INC-01.
 - **Alcance:** modelos `User, Service, Appointment, CalendarException`; enums de
@@ -99,6 +99,13 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - Seed re-ejecutable sin duplicar.
 - **Pruebas:** `I` migración desde BD vacía; `I` rechazo de solape (con y sin
   buffer); `I` reaplicación estable de migraciones.
+- **Cierre (2026-12-09):** Prisma 6.19.3; migración `20261210023117_init` con
+  `btree_gist`, restricción de exclusión parcial y CHECKs de negocio; seed
+  idempotente (admin, 3 barberos, 1 cliente, 2 servicios); 5 tests de
+  integración en verde desde BD vacía (cita contigua, solape exacto, solape por
+  buffer, cancelada no bloquea, otro barbero permitido). `typecheck`, `lint`, 6
+  unitarios, `build`, imagen Docker y stack completo (`/health` 200 en `:3000` y
+  `:8080`) verificados.
 
 ### INC-03 — Autenticación sin email + roles
 - **Estado:** Pendiente · **Hito:** M1 · **Tamaño:** M

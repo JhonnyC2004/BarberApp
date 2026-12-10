@@ -1,0 +1,61 @@
+name: barberia-ci
+
+on:
+  push:
+    paths:
+      - "barberia/**"
+      - ".github/workflows/barberia-ci.yml"
+  pull_request:
+    paths:
+      - "barberia/**"
+      - ".github/workflows/barberia-ci.yml"
+
+defaults:
+  run:
+    working-directory: barberia
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: barberia
+          POSTGRES_PASSWORD: barberia
+          POSTGRES_DB: barberia
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://barberia:barberia@localhost:5432/barberia?schema=public
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: barberia/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test (unit)
+        run: npm run test
+
+      - name: Test (integration)
+        run: npm run test:int
+
+      - name: Build
+        run: npm run build
