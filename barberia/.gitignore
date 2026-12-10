@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Entorno: nunca versionar secretos reales
+.env
+.env.*
+!.env.example

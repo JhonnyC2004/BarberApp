@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-barberia}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-barberia}
+      POSTGRES_DB: ${POSTGRES_DB:-barberia}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-barberia} -d ${POSTGRES_DB:-barberia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TZ: ${TZ:-America/Guayaquil}
+      BUSINESS_OPEN_TIME: ${BUSINESS_OPEN_TIME:-08:00}
+      BUSINESS_CLOSE_TIME: ${BUSINESS_CLOSE_TIME:-17:00}
+      BUSINESS_BUFFER_MINUTES: ${BUSINESS_BUFFER_MINUTES:-5}
+      CANCELLATION_WINDOW_HOURS: ${CANCELLATION_WINDOW_HOURS:-4}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-barberia}:${POSTGRES_PASSWORD:-barberia}@db:5432/${POSTGRES_DB:-barberia}?schema=public
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - api
+
+volumes:
+  db-data:
