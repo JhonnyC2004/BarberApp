@@ -1,8 +1,8 @@
 import "dotenv/config";
 import path from "node:path";
 import express from "express";
-import { createApp } from "./app";
-import { loadConfig } from "./shared/config";
+import { createApp } from "./app.js";
+import { loadConfig } from "./shared/config.js";
 
 const config = loadConfig();
 const app = createApp();

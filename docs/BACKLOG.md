@@ -41,7 +41,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 |----|-----------|------|:--:|-----------|:--:|
 | INC-01 | Bootstrap, Docker y CI | M0 | M | — | Hecho |
 | INC-02 | Esquema Prisma + migraciones + exclusión | M0 | M | 01 | Hecho |
-| INC-03 | Autenticación sin email + roles | M1 | M | 02 | Pendiente |
+| INC-03 | Autenticación sin email + roles | M1 | M | 02 | Hecho |
 | INC-04 | Middleware transversal | M1 | S | 03 | Pendiente |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Pendiente |
 | INC-06 | Calendario de negocio y feriados | M2 | S | 05 | Pendiente |
@@ -108,7 +108,7 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   `:8080`) verificados.
 
 ### INC-03 — Autenticación sin email + roles
-- **Estado:** Pendiente · **Hito:** M1 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M1 · **Tamaño:** M
 - **Objetivo:** registro/login por usuario/teléfono + contraseña, sesiones y roles.
 - **Depende de:** INC-02.
 - **Alcance:** integrar **Better Auth** (Prisma); identificador usuario/teléfono;
@@ -123,6 +123,20 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - El endpoint de reset del admin permite recuperar acceso.
 - **Pruebas:** `U/I` alta y login; `S` mass-assignment, errores genéricos,
   sesión expirada/revocada; `C` 401 sin sesión y 403 por rol.
+- **Cierre (2026-12-09):** Better Auth 1.7.30 con adaptador Prisma; server
+  migrado a ESM (`"type": "module"`, NodeNext) porque la librería es ESM-only.
+  Login por usuario o teléfono; email sintético interno
+  `${username}@barberia.local` (nunca expuesto ni usado para comunicaciones);
+  `role = CLIENT` fijado en servidor (payload con rol se ignora); sesión 7 días
+  con rotación a 1 día; logout vía `/api/auth/sign-out`; reset asistido por admin
+  (`POST /api/admin/users/:id/reset-password`) con `setUserPassword` +
+  revocación de sesiones; helpers `getCurrentUser`/`requireRole`. Migración
+  `20261210030200_auth` con backfill seguro de email; seed idempotente con
+  cuentas de credenciales (`admin1234`, `barbero1234`, `cliente1234` en dev).
+  Verificado: migraciones `init` + `auth` desde BD vacía, seed idempotente,
+  `typecheck`, `lint`, 6 unitarios, 12 integración (7 auth + 5 citas), `build`,
+  imagen Docker y stack real (`/health` 200 en `:3000`/`:8080`, login/logout por
+  API). Docker/producción exigen `BETTER_AUTH_SECRET`.
 
 ### INC-04 — Middleware transversal
 - **Estado:** Pendiente · **Hito:** M1 · **Tamaño:** S

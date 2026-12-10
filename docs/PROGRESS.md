@@ -74,3 +74,31 @@ anteriores; este archivo es la memoria del proyecto.
 - Pendiente / siguiente: **INC-03** (autenticación sin email + roles).
 - Decisiones nuevas: config de seed en `package.json` (deprecada en Prisma 7; al
   migrar a Prisma 7 pasar a `prisma.config.ts`); nada que requiera ADR nuevo.
+
+### 2026-12-09 — INC-03 completado (Better Auth + ESM)
+- Incremento: INC-03
+- Hecho: Better Auth 1.7.30 con `prismaAdapter`; server migrado a **ESM**
+  (`"type": "module"`, `tsconfig.server.json` NodeNext, imports relativos `.js`)
+  porque la librería es ESM-only y no soporta Express CJS. Login por **usuario o
+  teléfono**; email sintético interno `${username}@barberia.local` (no expuesto);
+  `role = CLIENT` fijado en servidor (mass-assignment ignorado); `admin` plugin
+  con access control custom (`ADMIN`/`BARBER`/`CLIENT`) y `defaultRole: CLIENT`;
+  sesión 7 días / rotación 1 día; logout `/api/auth/sign-out`; endpoints
+  `POST /api/register`, `POST /api/login`, `GET /api/me` y
+  `POST /api/admin/users/:id/reset-password` (reset + revocación de sesiones);
+  helpers `getCurrentUser`/`requireRole`. Esquema Prisma fusionado (User con
+  `username`/`email`/`banned`/`ban*`, modelos `Session`/`Account`/`Verification`)
+  y migración `20261210030200_auth` con backfill seguro de email. Seed reescrito
+  con `signUpEmail` + cuentas de credenciales. `rateLimit` de Better Auth
+  deshabilitado (INC-04 añadirá el propio).
+- Pruebas: `typecheck`, `lint`, `npm test` (6/6), `npm run test:int` (12/12: 7
+  auth + 5 citas), `build`; migraciones `init` + `auth` aplicadas desde BD vacía
+  y seed idempotente; Dockerfile ajustado para copiar el cliente Prisma generado
+  a runtime; `docker compose build api` y stack completo con `/health` 200 en
+  `:3000`/`:8080`, login/logout/`/api/me` reales (admin → ADMIN).
+  `.env`/`.env.example`/compose/CI actualizados con `BETTER_AUTH_SECRET`,
+  `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`.
+- Pendiente / siguiente: **INC-04** (middleware transversal: validación/errores
+  centralizados, CSRF/Origin, rate limiting, logging).
+- Decisiones nuevas: ADR-0003 actualizado con el checkpoint resuelto (ESM +
+  email sintético interno). No se activó el fallback `crypto.scrypt`.
