@@ -54,3 +54,23 @@ anteriores; este archivo es la memoria del proyecto.
 - Decisiones nuevas: Express 5 usa fallback de middleware (no wildcard `*`);
   configs ESM como `.mts`; CI en la raíz mientras `barberia` sea subcarpeta. Son
   detalles de implementación, sin ADR nuevo.
+
+### 2026-12-09 — INC-02 completado (esquema Prisma, migraciones y exclusión)
+- Incremento: INC-02
+- Hecho: Prisma 6.19.3 (`prisma`/`@prisma/client`); `prisma/schema.prisma` con
+  enums (`Role`, `UserStatus`, `AppointmentStatus`) y modelos `User`, `Service`,
+  `CalendarException`, `Appointment` (snapshots `duration_min`/`price_cents`,
+  `starts_at`/`ends_at`/`blocked_until` como `timestamptz`). Migración
+  `20261210023117_init` con `btree_gist`, restricción de exclusión parcial
+  `appointments_no_overlap` y CHECKs de negocio. Seed idempotente
+  (`prisma/seed.ts`) con admin, 3 barberos, 1 cliente y 2 servicios. Prueba de
+  integración `server/db/appointment-constraint.int.test.ts` + config
+  `vitest.int.config.mts`. Scripts `db:*`, `test:int`, `prebuild`,
+  `pretypecheck`; `package.json#prisma.seed`. CI con servicio PostgreSQL y paso
+  de integración.
+- Pruebas: desde BD vacía `db:deploy` + `db:seed` + `test:int` (5/5); `npm test`
+  (6/6); `typecheck`, `lint`, `build`; `docker compose build api` y stack
+  completo (`/health` 200 en `:3000` y `:8080`); `down -v` ejecutado.
+- Pendiente / siguiente: **INC-03** (autenticación sin email + roles).
+- Decisiones nuevas: config de seed en `package.json` (deprecada en Prisma 7; al
+  migrar a Prisma 7 pasar a `prisma.config.ts`); nada que requiera ADR nuevo.

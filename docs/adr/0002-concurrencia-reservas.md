@@ -74,7 +74,7 @@ ALTER TABLE "Appointment"
 
 ## Seguimiento
 
-- [ ] Implementar la migración SQL cruda en INC-02.
+- [x] Implementar la migración SQL cruda en INC-02 (`20261210023117_init`).
 - [ ] Test de concurrencia (dos reservas paralelas con buffer → una sola persiste)
   en INC-09.
 - [ ] Documentar el código de error `23P01` → `409` en el módulo `appointments`.
