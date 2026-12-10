@@ -45,7 +45,8 @@ beforeAll(async () => {
     create: {
       id: BARBER_ID,
       username: "it-barber",
-      fullName: "Barbero IT",
+      name: "Barbero IT",
+      email: "it-barber@barberia.local",
       role: Role.BARBER,
       status: UserStatus.ACTIVE,
     },
@@ -57,7 +58,8 @@ beforeAll(async () => {
     create: {
       id: OTHER_BARBER_ID,
       username: "it-barber-2",
-      fullName: "Barbero IT 2",
+      name: "Barbero IT 2",
+      email: "it-barber-2@barberia.local",
       role: Role.BARBER,
       status: UserStatus.ACTIVE,
     },
@@ -69,7 +71,8 @@ beforeAll(async () => {
     create: {
       id: CLIENT_ID,
       username: "it-client",
-      fullName: "Cliente IT",
+      name: "Cliente IT",
+      email: "it-client@barberia.local",
       role: Role.CLIENT,
       status: UserStatus.ACTIVE,
     },

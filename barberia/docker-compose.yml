@@ -28,6 +28,9 @@ services:
       BUSINESS_BUFFER_MINUTES: ${BUSINESS_BUFFER_MINUTES:-5}
       CANCELLATION_WINDOW_HOURS: ${CANCELLATION_WINDOW_HOURS:-4}
       DATABASE_URL: postgresql://${POSTGRES_USER:-barberia}:${POSTGRES_PASSWORD:-barberia}@db:5432/${POSTGRES_DB:-barberia}?schema=public
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is required}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      TRUSTED_ORIGINS: ${TRUSTED_ORIGINS:-http://localhost:5173,http://localhost:3000,http://localhost:8080}
     ports:
       - "3000:3000"
     depends_on:

@@ -1,74 +1,129 @@
-import { PrismaClient, Role, UserStatus } from "@prisma/client";
+import "dotenv/config";
+import { Role, UserStatus } from "@prisma/client";
+import { hashPassword } from "better-auth/crypto";
+import { auth } from "../server/auth/auth.js";
+import { prisma } from "../server/db/prisma.js";
 
-const prisma = new PrismaClient();
+interface SeedUser {
+  username: string;
+  name: string;
+  phone: string;
+  role: Role;
+  password: string;
+}
 
-async function main(): Promise<void> {
-  await prisma.user.upsert({
-    where: { id: "admin-1" },
-    update: {
-      username: "admin",
-      fullName: "Administrador",
-      role: Role.ADMIN,
-      status: UserStatus.ACTIVE,
-    },
-    create: {
-      id: "admin-1",
-      username: "admin",
-      fullName: "Administrador",
-      phone: "+593900000001",
-      role: Role.ADMIN,
-      status: UserStatus.ACTIVE,
-    },
+const ADMIN_PASSWORD = "admin1234";
+const BARBER_PASSWORD = "barbero1234";
+const CLIENT_PASSWORD = "cliente1234";
+
+const seedUsers: SeedUser[] = [
+  {
+    username: "admin",
+    name: "Administrador",
+    phone: "+593900000001",
+    role: Role.ADMIN,
+    password: ADMIN_PASSWORD,
+  },
+  {
+    username: "barbero1",
+    name: "Barbero Uno",
+    phone: "+593900000011",
+    role: Role.BARBER,
+    password: BARBER_PASSWORD,
+  },
+  {
+    username: "barbero2",
+    name: "Barbero Dos",
+    phone: "+593900000012",
+    role: Role.BARBER,
+    password: BARBER_PASSWORD,
+  },
+  {
+    username: "barbero3",
+    name: "Barbero Tres",
+    phone: "+593900000013",
+    role: Role.BARBER,
+    password: BARBER_PASSWORD,
+  },
+  {
+    username: "cliente1",
+    name: "Cliente Uno",
+    phone: "+593900000021",
+    role: Role.CLIENT,
+    password: CLIENT_PASSWORD,
+  },
+];
+
+const seedServices = [
+  { id: "svc-corte", name: "Corte de cabello", durationMin: 30, priceCents: 800 },
+  { id: "svc-barba", name: "Arreglo de barba", durationMin: 15, priceCents: 500 },
+];
+
+async function ensureCredentialAccount(userId: string, password: string): Promise<void> {
+  const existing = await prisma.account.findFirst({
+    where: { userId, providerId: "credential" },
   });
 
-  const barbers = [
-    { id: "barber-1", username: "barbero1", fullName: "Barbero Uno", phone: "+593900000011" },
-    { id: "barber-2", username: "barbero2", fullName: "Barbero Dos", phone: "+593900000012" },
-    { id: "barber-3", username: "barbero3", fullName: "Barbero Tres", phone: "+593900000013" },
-  ];
+  if (existing) {
+    return;
+  }
 
-  for (const barber of barbers) {
-    await prisma.user.upsert({
-      where: { id: barber.id },
-      update: {
-        username: barber.username,
-        fullName: barber.fullName,
-        phone: barber.phone,
-        role: Role.BARBER,
-        status: UserStatus.ACTIVE,
-      },
-      create: {
-        ...barber,
-        role: Role.BARBER,
+  const passwordHash = await hashPassword(password);
+  await prisma.account.create({
+    data: {
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: passwordHash,
+    },
+  });
+}
+
+async function ensureUser(seedUser: SeedUser): Promise<void> {
+  const email = `${seedUser.username}@barberia.local`;
+  const existing = await prisma.user.findUnique({
+    where: { username: seedUser.username },
+  });
+
+  if (existing) {
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        name: seedUser.name,
+        phone: seedUser.phone,
+        email: existing.email || email,
+        role: seedUser.role,
         status: UserStatus.ACTIVE,
       },
     });
+    await ensureCredentialAccount(existing.id, seedUser.password);
+    return;
   }
 
-  await prisma.user.upsert({
-    where: { id: "client-1" },
-    update: {
-      username: "cliente1",
-      fullName: "Cliente Uno",
-      role: Role.CLIENT,
-      status: UserStatus.ACTIVE,
-    },
-    create: {
-      id: "client-1",
-      username: "cliente1",
-      fullName: "Cliente Uno",
-      phone: "+593900000021",
-      role: Role.CLIENT,
-      status: UserStatus.ACTIVE,
+  const result = await auth.api.signUpEmail({
+    body: {
+      email,
+      password: seedUser.password,
+      name: seedUser.name,
+      username: seedUser.username,
+      phone: seedUser.phone,
     },
   });
 
-  const services = [
-    { id: "svc-corte", name: "Corte de cabello", durationMin: 30, priceCents: 800 },
-    { id: "svc-barba", name: "Arreglo de barba", durationMin: 15, priceCents: 500 },
-  ];
+  await prisma.session.deleteMany({ where: { userId: result.user.id } });
 
-  for (const service of services) {
+  await prisma.user.update({
+    where: { id: result.user.id },
+    data: { role: seedUser.role, status: UserStatus.ACTIVE },
+  });
+}
+
+async function main(): Promise<void> {
+  for (const seedUser of seedUsers) {
+    await ensureUser(seedUser);
+  }
+
+  for (const service of seedServices) {
     await prisma.service.upsert({
       where: { id: service.id },
       update: {

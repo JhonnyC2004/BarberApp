@@ -31,9 +31,16 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
   exige la contraseña actual.
 - **Fallback** si el flujo sin email de la librería no es viable: autenticación
   propia mínima con `crypto.scrypt` de Node + sesiones persistidas en la BD.
+- Implementación (INC-03): Better Auth 1.7.30 con `username` y `admin` plugins.
+  Login por usuario o teléfono; el teléfono se resuelve a usuario antes de
+  autenticar. Reset de admin con `setUserPassword` + `revokeUserSessions`.
 
-> **Checkpoint (INC-03):** validar explícitamente que el flujo sin email funciona
-> antes de avanzar. Si no, documentar y activar el fallback en un ADR nuevo.
+> **Checkpoint INC-03 (2026-12-09): resuelto.** Better Auth 1.7.30 es
+> **ESM-only** y su integración con Express no funciona en CJS; se migró el
+> server a ESM (`"type": "module"`, NodeNext). Su registro exige email, así que
+> se usa un **email sintético interno** `${username}@barberia.local`, nunca
+> expuesto ni usado para comunicaciones. El fallback `crypto.scrypt` no se
+> activó.
 
 ## Alternativas consideradas
 
@@ -58,6 +65,10 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 - Dependencia de la madurez de Better Auth en el escenario sin email.
 - El reset no es autoservicio: depende del admin.
 - La librería introduce su propio esquema de tablas (user/session/account).
+- Better Auth 1.7.x exige ESM: el server no puede volver a CJS sin cambiar de
+  librería.
+- El email sintético es un detalle interno; no debe filtrarse en respuestas ni
+  logs.
 
 **Riesgos y mitigaciones**
 - Inmadurez del flujo sin email → checkpoint en INC-03 + fallback definido.
@@ -67,6 +78,6 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 
 ## Seguimiento
 
-- [ ] Integrar Better Auth y validar login sin email (INC-03).
-- [ ] Implementar endpoint de reset asistido por admin (INC-03/INC-14).
+- [x] Integrar Better Auth y validar login sin email (INC-03).
+- [x] Implementar endpoint de reset asistido por admin (INC-03/INC-14).
 - [ ] Si se activa el fallback, crear ADR de reemplazo.

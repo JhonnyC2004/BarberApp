@@ -2,9 +2,24 @@ import { z } from "zod";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+export const DEFAULT_DEV_AUTH_SECRET = "dev-only-insecure-secret-change-me-please-1234";
+
 function toMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return (hours ?? 0) * 60 + (minutes ?? 0);
+}
+
+function parseOrigins(raw: string | undefined): string[] | undefined {
+  if (!raw) {
+    return undefined;
+  }
+
+  const origins = raw
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return origins.length > 0 ? origins : undefined;
 }
 
 const businessSchema = z
@@ -19,12 +34,31 @@ const businessSchema = z
     path: ["openTime"],
   });
 
-const configSchema = z.object({
-  nodeEnv: z.enum(["development", "test", "production"]).default("development"),
-  port: z.coerce.number().int().positive().max(65535).default(3000),
-  timezone: z.string().min(1).default("America/Guayaquil"),
-  business: businessSchema,
+const authSchema = z.object({
+  secret: z.string().min(32).default(DEFAULT_DEV_AUTH_SECRET),
+  baseUrl: z.url().default("http://localhost:3000"),
+  trustedOrigins: z
+    .array(z.url())
+    .default(["http://localhost:5173", "http://localhost:3000", "http://localhost:8080"]),
 });
+
+const configSchema = z
+  .object({
+    nodeEnv: z.enum(["development", "test", "production"]).default("development"),
+    port: z.coerce.number().int().positive().max(65535).default(3000),
+    timezone: z.string().min(1).default("America/Guayaquil"),
+    business: businessSchema,
+    auth: authSchema,
+  })
+  .superRefine((value, ctx) => {
+    if (value.nodeEnv === "production" && value.auth.secret === DEFAULT_DEV_AUTH_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        message: "BETTER_AUTH_SECRET must be set in production",
+        path: ["auth", "secret"],
+      });
+    }
+  });
 
 export type AppConfig = z.infer<typeof configSchema>;
 
@@ -38,6 +72,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       closeTime: env.BUSINESS_CLOSE_TIME,
       bufferMinutes: env.BUSINESS_BUFFER_MINUTES,
       cancellationWindowHours: env.CANCELLATION_WINDOW_HOURS,
+    },
+    auth: {
+      secret: env.BETTER_AUTH_SECRET,
+      baseUrl: env.BETTER_AUTH_URL,
+      trustedOrigins: parseOrigins(env.TRUSTED_ORIGINS),
     },
   });
 }

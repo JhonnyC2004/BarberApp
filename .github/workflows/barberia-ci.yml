@@ -33,6 +33,9 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://barberia:barberia@localhost:5432/barberia?schema=public
+      BETTER_AUTH_SECRET: ci-better-auth-secret-0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      TRUSTED_ORIGINS: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
 

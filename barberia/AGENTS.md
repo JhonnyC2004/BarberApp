@@ -13,9 +13,10 @@ desarrollador responsable del mantenimiento.
 
 ## 2. Estado actual
 
-- Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI) e INC-02
-  (esquema Prisma, migraciones y no-solapamiento) completados; todavía no hay
-  lógica de negocio ni endpoints de dominio.
+- Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI), INC-02
+  (esquema Prisma, migraciones y no-solapamiento) e INC-03 (Better Auth + roles)
+  completados. Ya existen endpoints de autenticación; la lógica de negocio de
+  citas empieza en INC-05.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -40,9 +41,11 @@ hechos confirmados.
 - Un **solo paquete** con carpetas `server/`, `client/`, `shared/`.
 - Pruebas unificadas en **Vitest**.
 - Roles: `ADMIN`, `BARBER`, `CLIENT`.
-- Login por **usuario/teléfono + contraseña**. **Sin email** en el sistema.
-- Auth con **Better Auth** (fallback: `crypto.scrypt` + sesiones en BD).
-  Reset de contraseña **asistido por admin** (expuesto como endpoint en el MVP).
+- Login por **usuario/teléfono + contraseña**. **Sin email** visible para el
+  usuario; Better Auth usa internamente `${username}@barberia.local`.
+- Auth con **Better Auth** (ESM-only; el server es ESM). Reset de contraseña
+  **asistido por admin** (`setUserPassword` + revocación de sesiones). Fallback
+  no activado: `crypto.scrypt` + sesiones en BD.
 - Concurrencia de reservas garantizada por **restricción de exclusión** de
   PostgreSQL (`btree_gist`) sobre `[starts_at, blocked_until)`, parcial
   `status <> 'CANCELLED'`.
@@ -107,9 +110,10 @@ hechos confirmados.
 | Prisma Studio | `npm run db:studio` |
 | Tests de integración | `npm run test:int` |
 
-> Requiere copiar `.env.example` a `.env`. `npm run test` ejecuta solo unitarios;
-> `npm run test:int` necesita la BD arriba (`docker compose up -d db`) y aplica
-> migraciones antes de correr.
+> Requiere copiar `.env.example` a `.env` y definir `BETTER_AUTH_SECRET` (>=32
+> caracteres). `npm run test` ejecuta solo unitarios; `npm run test:int` necesita
+> la BD arriba (`docker compose up -d db`) y aplica migraciones antes de correr.
+> `docker compose up` exige `BETTER_AUTH_SECRET` (sin default inseguro).
 
 ## 8. Definición de Terminado (DoD)
 
