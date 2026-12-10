@@ -19,7 +19,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const config = options.config ?? loadConfig();
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
+  app.set("trust proxy", config.nodeEnv === "production" ? 1 : false);
 
   app.use(requestLogger());
 
