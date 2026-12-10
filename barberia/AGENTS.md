@@ -14,9 +14,10 @@ desarrollador responsable del mantenimiento.
 ## 2. Estado actual
 
 - Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI), INC-02
-  (esquema Prisma, migraciones y no-solapamiento) e INC-03 (Better Auth + roles)
-  completados. Ya existen endpoints de autenticación; la lógica de negocio de
-  citas empieza en INC-05.
+  (esquema Prisma, migraciones y no-solapamiento), INC-03 (Better Auth + roles) e
+  INC-04 (middleware transversal: validación, errores, Origin, rate limit y
+  logging) completados. La API tiene auth y hardening; la lógica de negocio de
+  citas empieza en INC-05 (catálogo de servicios).
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).

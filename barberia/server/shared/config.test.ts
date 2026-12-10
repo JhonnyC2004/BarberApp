@@ -13,6 +13,10 @@ describe("loadConfig", () => {
       bufferMinutes: 5,
       cancellationWindowHours: 4,
     });
+    expect(config.rateLimit.login).toEqual({
+      max: 5,
+      windowMs: 60000,
+    });
   });
 
   it("lee variables del entorno", () => {
@@ -22,11 +26,17 @@ describe("loadConfig", () => {
       BUSINESS_CLOSE_TIME: "18:00",
       BUSINESS_BUFFER_MINUTES: "10",
       CANCELLATION_WINDOW_HOURS: "2",
+      RATE_LIMIT_LOGIN_MAX: "3",
+      RATE_LIMIT_LOGIN_WINDOW_MS: "30000",
     });
 
     expect(config.port).toBe(4000);
     expect(config.business.bufferMinutes).toBe(10);
     expect(config.business.cancellationWindowHours).toBe(2);
+    expect(config.rateLimit.login).toEqual({
+      max: 3,
+      windowMs: 30000,
+    });
   });
 
   it("rechaza un puerto invalido", () => {

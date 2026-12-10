@@ -5,7 +5,7 @@ import { createApp } from "./app.js";
 import { loadConfig } from "./shared/config.js";
 
 const config = loadConfig();
-const app = createApp();
+const app = createApp({ config });
 
 if (config.nodeEnv === "production") {
   const clientDir = path.resolve(process.cwd(), "dist/client");

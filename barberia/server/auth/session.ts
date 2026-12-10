@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { z } from "zod";
 import { APP_ROLES, type AppRole, type AuthUser } from "../../shared/contracts.js";
+import { ApiError } from "../shared/errors.js";
 import { auth } from "./auth.js";
 
 const roleSchema = z.enum(APP_ROLES);
@@ -42,12 +43,12 @@ export function requireRole(...allowed: AppRole[]) {
     try {
       const user = await getCurrentUser(req);
       if (!user) {
-        res.status(401).json({ error: { code: "UNAUTHENTICATED", message: "No autenticado" } });
+        next(new ApiError(401, "UNAUTHENTICATED", "No autenticado"));
         return;
       }
 
       if (!allowed.includes(user.role)) {
-        res.status(403).json({ error: { code: "FORBIDDEN", message: "Sin permisos" } });
+        next(new ApiError(403, "FORBIDDEN", "Sin permisos"));
         return;
       }
 
