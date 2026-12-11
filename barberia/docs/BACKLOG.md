@@ -243,8 +243,9 @@ reutiliza `05/06`.
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** M
 - **Objetivo:** cálculo de slots correcto y testeable sin BD.
 - **Depende de:** INC-06.
-- **Alcance:** función pura `(fecha, barbero, servicio, buffer, citas,
-  excepciones) → slots`; reutiliza **la lógica** de `practica-sdd` (no la firma):
+- **Alcance:** función pura `(fecha, barbero, servicio, horarioBase, buffer,
+  citas, excepciones, bloqueos, ventanaReserva) → slots`; reutiliza **la lógica**
+  de `practica-sdd` (no la firma):
   rangos bloqueados `[inicio, fin+buffer)`, intervalos semiabiertos; respeta
   horario, feriados y duración 15/30; el buffer debe caber antes del cierre
   (`blocked_until` ≤ cierre del horario base o de la excepción). Recibe como
@@ -442,7 +443,7 @@ reutiliza `05/06`.
   valores de dev) y **sin reactivar ni reescribir usuarios existentes** (hoy
   el seed reaplica `status: ACTIVE` y roles; en producción debe limitarse a
   crear el admin inicial si falta); compose de producción **sin publicar el
-  puerto de la API** (solo Caddy); README + ADRs (0001–0004) + runbook.
+  puerto de la API** (solo Caddy); README + ADRs (0001–0005) + runbook.
 - **Criterios de aceptación:**
   - App accesible por HTTPS; backup ejecutado y **restore verificado** en entorno
   limpio; documentación suficiente para operar solo.

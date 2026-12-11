@@ -348,3 +348,19 @@ anteriores; este archivo es la memoria del proyecto.
   (serialización app-level con advisory locks) y ADR-0002 intacto.
 - Pendiente / siguiente: **INC-07** (motor de disponibilidad puro). INC-09/10
   deberán reutilizar `lockBarber`/`lockDate` al revalidar contra citas.
+
+### 2026-12-11 — INC-06 commiteado con CI en verde + pase documental
+- Incremento: INC-06 (cierre) y planificación
+- Hecho: commit `d577b1d` con INC-06 (calendario, feriados y bloqueos) y push a
+  `main`; CI `barberia-ci` en verde (run `48816099824`, unitarios e integración
+  contra PostgreSQL incluidos). Pase documental: INC-16 apunta a ADRs
+  0001–0005; ADR-0001/0002 referencian ADR-0005; `blocks` añadido a la lista de
+  módulos de `AGENTS.md`; firma de INC-07 alineada con lo que recibe el motor
+  (horario base, bloqueos y ventana de reserva); deuda temporal documentada
+  (`blocks`→`users`, `calendar`→`appointments` hasta que existan esos módulos).
+- Pruebas: local `typecheck`, `lint`, 43 unitarios, `format:check` y `build`;
+  integración en CI (Docker no disponible en la sesión local).
+- Pendiente / siguiente: definir anticipación mínima, horizonte máximo y A4;
+  decidir dónde se expone el listado de barberos activos (A2). INC-07 aún no
+  iniciado.
+- Decisiones nuevas: ninguna que requiera ADR.
