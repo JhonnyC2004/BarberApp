@@ -29,7 +29,7 @@ bloqueado por barbero:
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 ALTER TABLE "Appointment"
-  ADD CONSTRAINT appointment_no_overlap
+  ADD CONSTRAINT appointments_no_overlap
   EXCLUDE USING gist (
     barber_id WITH =,
     tstzrange(starts_at, blocked_until, '[)') WITH &&

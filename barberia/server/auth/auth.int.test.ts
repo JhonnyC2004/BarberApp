@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { Role } from "@prisma/client";
+import { Role, UserStatus } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
@@ -233,6 +233,50 @@ describe("autenticacion", () => {
       .set("Origin", ORIGIN)
       .send({ identifier: targetUsername, password: "newpassword123" });
     expect(newLogin.status).toBe(200);
+  });
+
+  it("rechaza login y sesiones existentes de un usuario INACTIVE", async () => {
+    const agent = request.agent(app);
+    const username = uniqueUsername("inactive");
+    const body = registerBody(username);
+
+    const registered = await agent.post("/api/register").set("Origin", ORIGIN).send(body);
+    expect(registered.status).toBe(201);
+    const userId = registered.body.user.id as string;
+
+    await agent.get("/api/me").set("Origin", ORIGIN).expect(200);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { status: UserStatus.INACTIVE },
+    });
+
+    const me = await agent.get("/api/me").set("Origin", ORIGIN);
+    expect(me.status).toBe(401);
+
+    const login = await request(app)
+      .post("/api/login")
+      .set("Origin", ORIGIN)
+      .send({ identifier: username, password: PASSWORD });
+    expect(login.status).toBe(401);
+    expect(login.body.error.code).toBe("INVALID_CREDENTIALS");
+
+    const phoneLogin = await request(app)
+      .post("/api/login")
+      .set("Origin", ORIGIN)
+      .send({ identifier: body.phone as string, password: PASSWORD });
+    expect(phoneLogin.status).toBe(401);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { status: UserStatus.ACTIVE },
+    });
+
+    const reactivated = await request(app)
+      .post("/api/login")
+      .set("Origin", ORIGIN)
+      .send({ identifier: username, password: PASSWORD });
+    expect(reactivated.status).toBe(200);
   });
 
   it("prohibe el reset de contrasena a un cliente", async () => {

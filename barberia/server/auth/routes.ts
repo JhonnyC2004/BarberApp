@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
+import { UserStatus } from "@prisma/client";
 import type { AuthResponse } from "../../shared/contracts.js";
 import { prisma } from "../db/prisma.js";
 import { ApiError } from "../shared/errors.js";
@@ -102,14 +103,23 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     if (phoneSchema.safeParse(identifier).success) {
       const user = await prisma.user.findUnique({
         where: { phone: identifier },
-        select: { username: true },
+        select: { username: true, status: true },
       });
 
-      if (!user?.username) {
+      if (!user?.username || user.status === UserStatus.INACTIVE) {
         throw new ApiError(401, "INVALID_CREDENTIALS", "Credenciales invalidas");
       }
 
       username = user.username;
+    } else {
+      const user = await prisma.user.findFirst({
+        where: { username: { equals: identifier, mode: "insensitive" } },
+        select: { status: true },
+      });
+
+      if (user?.status === UserStatus.INACTIVE) {
+        throw new ApiError(401, "INVALID_CREDENTIALS", "Credenciales invalidas");
+      }
     }
 
     const signedIn = await auth.api

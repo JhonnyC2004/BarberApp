@@ -14,10 +14,10 @@ desarrollador responsable del mantenimiento.
 ## 2. Estado actual
 
 - Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI), INC-02
-  (esquema Prisma, migraciones y no-solapamiento), INC-03 (Better Auth + roles) e
+  (esquema Prisma, migraciones y no-solapamiento), INC-03 (Better Auth + roles),
   INC-04 (middleware transversal: validación, errores, Origin, rate limit y
-  logging) completados. La API tiene auth y hardening; la lógica de negocio de
-  citas empieza en INC-05 (catálogo de servicios).
+  logging) e INC-05 (catálogo de servicios) completados. La API tiene auth,
+  hardening y catálogo; el siguiente paso es el calendario de negocio (INC-06).
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -52,7 +52,7 @@ hechos confirmados.
   `status <> 'CANCELLED'`.
 - Buffer **global** de 5 min (configurable). Horario base 08:00–17:00 en
   `America/Guayaquil`; feriados los gestiona el admin. Cancelación del cliente
-  hasta **4 h antes** (configurable).
+  hasta **4 h antes inclusive** (configurable; `ahora ≤ inicio − 4 h`).
 - Estados de cita: `CONFIRMED`, `CANCELLED`, `COMPLETED`, `NO_SHOW` (sin `PENDING`).
 - Cierre de atención (`COMPLETED`/`NO_SHOW`): lo realiza el `BARBER` sobre
   **sus** citas o el `ADMIN`; el `CLIENT` no cierra sus citas. No depende de
@@ -72,8 +72,8 @@ hechos confirmados.
   `CONFIRMED`, se **rechaza** mostrando cuáles, para que el `ADMIN` las
   resuelva antes (misma regla para feriados/cierres de calendario). La
   exclusión sigue siendo la verdad cita-vs-cita; bloqueo-vs-cita se valida en
-  la transacción de la app (riesgo residual aceptado y documentado, sin tocar
-  `btree_gist`).
+  la transacción de la app (riesgo residual acotado por
+  `pg_advisory_xact_lock` por barbero o fecha, sin tocar `btree_gist`).
 - Cierre rápido en la agenda del barbero: aviso de cita vencida con
   **botones** de `COMPLETED`/`NO_SHOW` (sin gestos/swipe). El `ADMIN` dispone
   de "pendientes de cierre" y de reasignación manual de una cita `CONFIRMED`
@@ -81,9 +81,12 @@ hechos confirmados.
 - `User.status` (`ACTIVE`/`INACTIVE`) es la **fuente de verdad** del estado de
   cuenta en el dominio; `banned`/`ban*` de Better Auth queda solo como
   bloqueo de seguridad a nivel auth. Un usuario `INACTIVE` **no inicia
-  sesión** y, al pasar a `INACTIVE`, se **revocan sus sesiones** (aplica a
-  INC-08/09/11/13/14; el rechazo de login se cierra en INC-15).
-- La cita **congela** `duration_min` y `price_cents` (solo dinámica `active` por día).
+  sesión** ni usa sesiones existentes (validado en login y en
+  `getCurrentUser`) y, al pasar a `INACTIVE`, se **revocan sus sesiones**
+  (INC-14). INC-15 solo audita el resto de endpoints.
+- La cita **congela** `duration_min` y `price_cents` al reservarse; cambios
+  posteriores del servicio no la afectan. La bandera `active` del servicio solo
+  controla si se ofrece para nuevas reservas.
 - Hosting: **VPS pequeño** + Docker Compose + Caddy + backups nocturnos.
 - Nota de seguridad: `npm audit` reporta 4 vulnerabilidades altas en
   dependencias del **CLI de Prisma** (dev/build, no incluidas en runtime). El
@@ -95,11 +98,13 @@ hechos confirmados.
 - **Rol fijado en el servidor.** El registro siempre crea `CLIENT`; el `role`
   nunca se acepta desde el payload (anti mass-assignment).
 - **Toda consulta filtra por propietario además del rol** (anti-IDOR). El rol
-  por sí solo no autoriza a leer/modificar datos de otro.
+  por sí solo no autoriza a leer/modificar datos de otro; el `ADMIN` es la
+  excepción explícita y opera sobre todo el negocio.
 - **La base de datos es la verdad del no-solapamiento entre citas.** La
   validación en la app es solo para UX; no reemplaza la restricción de
   exclusión. Única excepción documentada: bloqueo-vs-cita se valida en la
-  transacción de la app (INC-06/09).
+  transacción de la app (INC-06/09) serializada con `pg_advisory_xact_lock`
+  por barbero o fecha.
 - **No registrar PII ni secretos** en logs. Secretos solo en `.env` (no versionado).
 - **Validar toda entrada con Zod** en el borde de la API.
 - **No agregar dependencias** sin justificarlas y sin consentimiento del humano.
