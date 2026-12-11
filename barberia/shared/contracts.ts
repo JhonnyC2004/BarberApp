@@ -34,6 +34,39 @@ export interface ServiceListResponse {
   services: ServiceDto[];
 }
 
+export interface CalendarExceptionDto {
+  id: string;
+  date: string;
+  closed: boolean;
+  openTime: string | null;
+  closeTime: string | null;
+  note: string | null;
+}
+
+export interface CalendarExceptionResponse {
+  exception: CalendarExceptionDto;
+}
+
+export interface CalendarExceptionListResponse {
+  exceptions: CalendarExceptionDto[];
+}
+
+export interface BarberBlockDto {
+  id: string;
+  barberId: string;
+  startsAt: string;
+  endsAt: string;
+  reason: string | null;
+}
+
+export interface BarberBlockResponse {
+  block: BarberBlockDto;
+}
+
+export interface BarberBlockListResponse {
+  blocks: BarberBlockDto[];
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;

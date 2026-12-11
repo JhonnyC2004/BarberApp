@@ -46,6 +46,7 @@ model User {
   barberAppointments Appointment[]       @relation("BarberAppointments")
   clientAppointments Appointment[]       @relation("ClientAppointments")
   createdExceptions  CalendarException[] @relation("CalendarExceptionsCreated")
+  blocks             BarberBlock[]       @relation("BarberBlocks")
 
   @@map("users")
 }
@@ -127,6 +128,21 @@ model CalendarException {
   createdBy User? @relation("CalendarExceptionsCreated", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("calendar_exceptions")
+}
+
+model BarberBlock {
+  id        String   @id @default(uuid())
+  barberId  String   @map("barber_id")
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt    DateTime @map("ends_at") @db.Timestamptz(6)
+  reason    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  barber User @relation("BarberBlocks", fields: [barberId], references: [id], onDelete: Cascade)
+
+  @@index([barberId, startsAt])
+  @@map("barber_blocks")
 }
 
 model Appointment {
