@@ -33,9 +33,26 @@ centralizan en `server/shared/locks.ts`. Si el rango pisa citas `CONFIRMED`, la
 API responde **409** con la lista de citas en `error.details`; no se borra ni
 modifica nada en silencio.
 
-INC-09 (reservas) e INC-10 (reasignación) deben reutilizar estos locks: reserva
-y reasignación toman el lock del barbero y, al revalidar calendario, el lock de
-la fecha. La exclusión `btree_gist` sigue siendo la verdad cita-vs-cita.
+### Orden canónico y formato de claves
+
+Cuando una operación necesita más de un lock (p. ej. reserva o reasignación que
+además revalida el calendario), el orden es **siempre**:
+
+1. `barber:<barberId>` (lock del barbero).
+2. `date:<YYYY-MM-DD>` (lock de la fecha de negocio).
+
+Nunca se toma primero el lock de fecha y después el de barbero. Este orden único
+evita *deadlocks* entre reservas, bloqueos, cambios de calendario y
+reasignaciones. El formato de la clave de fecha es literal
+`date:` + fecha de negocio `YYYY-MM-DD` (en `America/Guayaquil`), sin hora ni
+zona; el formato de la clave de barbero es `barber:` + `id` del usuario. Ambas
+se construyen solo con `barberLockKey`/`dateLockKey` de `server/shared/locks.ts`
+para no divergir.
+
+INC-09 (reservas) e INC-10 (reasignación) deben reutilizar estos locks:
+reserva y reasignación toman el lock del barbero y, al revalidar calendario, el
+lock de la fecha (respetando el orden anterior). La exclusión `btree_gist`
+sigue siendo la verdad cita-vs-cita.
 
 ## Alternativas consideradas
 

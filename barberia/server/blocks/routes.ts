@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { Prisma, Role, type BarberBlock } from "@prisma/client";
+import { Prisma, Role, UserStatus, type BarberBlock } from "@prisma/client";
 import type { AuthUser, BarberBlockDto } from "../../shared/contracts.js";
 import { requireRole } from "../auth/session.js";
 import { prisma } from "../db/prisma.js";
@@ -51,11 +51,15 @@ function resolveTargetBarberId(user: AuthUser, requested: string | undefined): s
 async function ensureBarber(tx: Prisma.TransactionClient, barberId: string): Promise<void> {
   const barber = await tx.user.findUnique({
     where: { id: barberId },
-    select: { role: true },
+    select: { role: true, status: true },
   });
 
   if (!barber || barber.role !== Role.BARBER) {
     throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
+  }
+
+  if (barber.status !== UserStatus.ACTIVE) {
+    throw new ApiError(409, "BARBER_INACTIVE", "El barbero no esta activo");
   }
 }
 
@@ -144,16 +148,6 @@ export function createBlocksRouter(): Router {
     }
     assertBlockAccess(user, existing);
 
-    const startsAt = input.startsAt ?? existing.startsAt;
-    const endsAt = input.endsAt ?? existing.endsAt;
-    if (startsAt >= endsAt) {
-      throw new ApiError(400, "VALIDATION_ERROR", "Datos invalidos", [
-        { field: "endsAt", message: "Debe ser posterior a startsAt" },
-      ]);
-    }
-
-    const reason = input.reason === undefined ? existing.reason : input.reason;
-
     const block = await prisma.$transaction(async (tx) => {
       await lockBarber(tx, existing.barberId);
 
@@ -162,6 +156,16 @@ export function createBlocksRouter(): Router {
         throw new ApiError(404, "NOT_FOUND", "Bloqueo no encontrado");
       }
       assertBlockAccess(user, current);
+
+      const startsAt = input.startsAt ?? current.startsAt;
+      const endsAt = input.endsAt ?? current.endsAt;
+      if (startsAt >= endsAt) {
+        throw new ApiError(400, "VALIDATION_ERROR", "Datos invalidos", [
+          { field: "endsAt", message: "Debe ser posterior a startsAt" },
+        ]);
+      }
+
+      const reason = input.reason === undefined ? current.reason : input.reason;
 
       const conflicts = await findBarberBlockConflicts(tx, {
         barberId: current.barberId,

@@ -190,7 +190,7 @@ reutiliza `05/06`.
   contra PostgreSQL real (auth, exclusión, hardening y servicios), incluidos
   límites de duración/precio, trim de nombre, DTO exacto, RBAC
   cliente/barbero/anónimo y baja lógica idempotente. `PATCH`/`DELETE` capturan
-  `P2025 → 404` sin `findUnique` previo (`docs/review.md`, P2-4/P2-6).
+  `P2025 → 404` sin `findUnique` previo (hallazgos P2-4/P2-6 de la revisión QA).
 - **Decisiones no bloqueantes (INC-05):** `Service.name` **no** es único (se
   permiten duplicados; no hay requisito de unicidad en el backlog) y
   `MAX_PRICE_CENTS` solo se valida en la app (la BD mantiene únicamente
@@ -238,6 +238,23 @@ reutiliza `05/06`.
   conflicto → **409** con la lista de citas en `error.details`. Verificado:
   `typecheck`, `lint`, `format:check`, **43 unitarios** y **43 de integración**
   contra PostgreSQL real, y migraciones aplicadas desde una BD vacía.
+- **Parche de integridad y cierre (2026-12-11):**
+  - `PATCH /api/blocks/:id` y `PATCH /api/admin/calendar-exceptions/:id` releen
+    el registro **dentro** de la transacción tras el advisory lock y recalculan
+    los campos desde esa lectura fresca (sin *lost update*).
+  - Timestamps de bloqueos: ISO 8601 con **offset explícito** obligatorio
+    (`Z` o `±HH:MM`); se rechazan fechas sin zona y solo-fecha.
+  - Migración `20261211130000_calendar_blocks_hardening` con CHECK de formato
+    `HH:MM` (`^([01][0-9]|2[0-3]):[0-5][0-9]$`) en `open_time`/`close_time`.
+  - `PATCH` usa schemas estrictos: campos desconocidos/no editables → **400**.
+  - Crear bloqueo para un barbero `INACTIVE` → **409** `BARBER_INACTIVE`.
+  - ADR-0005 documenta el orden canónico de locks (barbero y luego fecha) y el
+    formato exacto de las claves para INC-09/INC-10.
+  - Verificado: `typecheck`, `lint`, `format:check`, **47 unitarios** y
+    **52 de integración** (incluye PATCH concurrente en bloqueos/excepciones,
+    timestamps/horas, barbero inactivo y conflicto con buffer).
+  - **Diferido (fuera de este parche):** paginación/filtros de listados (INC-11),
+    índices extra por `starts_at` y caché de `Intl.DateTimeFormat`.
 
 ### INC-07 — Motor de disponibilidad (dominio puro)
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** M
@@ -476,6 +493,10 @@ reutiliza `05/06`.
 - Reset de contraseña como **endpoint** en el MVP (UI post-MVP).
 - **Un solo paquete** (`server/`, `client/`, `shared/`).
 - Métricas básicas **post-MVP** (INC-17).
+- Flujo multiagente por incremento (`AGENTS.md` §10): Constructor implementa →
+  Tester/Auditor prueba/audita y reporta en `docs/REVIEW_CURRENT.md` →
+  Constructor corrige `C-*`/`M-*` → cierre con limpieza del handoff. Agentes y
+  comandos en `.opencode/agents/` y `.opencode/commands/`.
 
 ## Fuera de alcance del MVP (no implementar sin aprobación)
 

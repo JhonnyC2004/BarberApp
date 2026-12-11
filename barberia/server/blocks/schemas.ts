@@ -3,7 +3,12 @@ import { z } from "zod";
 const instantSchema = z
   .string({ error: "Requerido" })
   .trim()
-  .refine((value) => !Number.isNaN(Date.parse(value)), "Fecha invalida")
+  .pipe(
+    z.iso.datetime({
+      offset: true,
+      error: "Debe ser fecha y hora ISO 8601 con offset (p. ej. 2027-01-01T10:00:00Z)",
+    }),
+  )
   .transform((value) => new Date(value));
 
 const reasonSchema = z.string().trim().max(200, "Maximo 200 caracteres").nullish();
@@ -26,6 +31,7 @@ export const updateBarberBlockSchema = z
     endsAt: instantSchema.optional(),
     reason: reasonSchema,
   })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: "Debe enviar al menos un campo",
   })

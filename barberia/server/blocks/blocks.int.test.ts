@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { AppointmentStatus, Role } from "@prisma/client";
+import { AppointmentStatus, Role, UserStatus } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
@@ -17,6 +17,7 @@ let phoneSequence = 0;
 let serviceId = "";
 let barber1Id = "";
 let barber2Id = "";
+let inactiveBarberId = "";
 let clientId = "";
 
 function nextPhone(): string {
@@ -107,6 +108,13 @@ beforeAll(async () => {
   await prisma.user.update({ where: { id: barber2Id }, data: { role: Role.BARBER } });
   barber2 = request.agent(app);
   await login(barber2, barber2User.username);
+
+  const inactiveUser = await registerUser("inactive");
+  inactiveBarberId = inactiveUser.id;
+  await prisma.user.update({
+    where: { id: inactiveBarberId },
+    data: { role: Role.BARBER, status: UserStatus.INACTIVE },
+  });
 
   const clientUser = await registerUser("client");
   clientId = clientUser.id;
@@ -277,5 +285,83 @@ describe("bloqueos de barbero", () => {
 
     const second = await barber1.delete(`/api/blocks/${id}`).set("Origin", ORIGIN);
     expect(second.status).toBe(404);
+  });
+
+  it("rechaza un bloqueo sobre un barbero inactivo", async () => {
+    const response = await admin
+      .post("/api/blocks")
+      .set("Origin", ORIGIN)
+      .send({
+        barberId: inactiveBarberId,
+        startsAt: at(DATE, "08:00"),
+        endsAt: at(DATE, "09:00"),
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("BARBER_INACTIVE");
+    expect(await prisma.barberBlock.count({ where: { barberId: inactiveBarberId } })).toBe(0);
+  });
+
+  it("rechaza timestamps sin offset explicito", async () => {
+    const response = await barber1.post("/api/blocks").set("Origin", ORIGIN).send({
+      startsAt: "2027-05-10T10:00:00",
+      endsAt: "2027-05-10T11:00:00",
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("respeta el blocked_until de la cita al validar un bloqueo", async () => {
+    const response = await barber1
+      .post("/api/blocks")
+      .set("Origin", ORIGIN)
+      .send({ startsAt: at(DATE, "10:30"), endsAt: at(DATE, "11:00") });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("APPOINTMENT_CONFLICT");
+  });
+
+  it("rechaza campos no editables en PATCH", async () => {
+    const created = await barber1
+      .post("/api/blocks")
+      .set("Origin", ORIGIN)
+      .send({ startsAt: at(DATE, "18:00"), endsAt: at(DATE, "19:00") });
+    expect(created.status).toBe(201);
+
+    const response = await barber1
+      .patch(`/api/blocks/${created.body.block.id as string}`)
+      .set("Origin", ORIGIN)
+      .send({ barberId: barber2Id });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("evita lost update en PATCH concurrente", async () => {
+    const created = await barber2
+      .post("/api/blocks")
+      .set("Origin", ORIGIN)
+      .send({ startsAt: at(DATE, "10:00"), endsAt: at(DATE, "11:00") });
+    expect(created.status).toBe(201);
+    const id = created.body.block.id as string;
+
+    const [first, second] = await Promise.all([
+      barber2
+        .patch(`/api/blocks/${id}`)
+        .set("Origin", ORIGIN)
+        .send({ startsAt: at(DATE, "09:00") }),
+      barber2
+        .patch(`/api/blocks/${id}`)
+        .set("Origin", ORIGIN)
+        .send({ endsAt: at(DATE, "12:00") }),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const stored = await prisma.barberBlock.findUnique({ where: { id } });
+    expect(stored?.startsAt.toISOString()).toBe(at(DATE, "09:00"));
+    expect(stored?.endsAt.toISOString()).toBe(at(DATE, "12:00"));
   });
 });

@@ -54,4 +54,27 @@ describe("schemas de calendario", () => {
     expect(updateCalendarExceptionSchema.safeParse({ closed: false }).success).toBe(true);
     expect(updateCalendarExceptionSchema.safeParse({ note: "Cambio" }).success).toBe(true);
   });
+
+  it("rechaza horas ambiguas o fuera de formato", () => {
+    for (const time of ["9:00", "09:0", "24:00", "09:60", "0900"]) {
+      expect(
+        createCalendarExceptionSchema.safeParse({
+          date: "2026-12-24",
+          closed: false,
+          openTime: time,
+          closeTime: "17:00",
+        }).success,
+      ).toBe(false);
+    }
+  });
+
+  it("rechaza campos no editables al actualizar", () => {
+    for (const payload of [
+      { date: "2026-12-25" },
+      { closed: true, id: "otro-id" },
+      { openTime: "10:00", createdById: "otro-admin" },
+    ]) {
+      expect(updateCalendarExceptionSchema.safeParse(payload).success).toBe(false);
+    }
+  });
 });
