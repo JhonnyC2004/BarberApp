@@ -7,13 +7,16 @@ anteriores; este archivo es la memoria del proyecto.
 ## Plantilla de entrada
 
 ```
-### AAAA-MM-DD — <título corto>
-- Incremento: INC-XX (o "planificación")
-- Hecho: <qué se completó>
-- Pruebas: <qué se ejecutó y resultado>
-- Pendiente / siguiente: <próximo paso concreto>
-- Decisiones nuevas: <ADR creado/actualizado o "ninguna">
+### AAAA-MM-DD — [INC-XX: Título corto]
+- **Estado:** Hecho
+- **Hecho:** [Resumen concreto de módulos, endpoints o vistas implementadas.]
+- **Pruebas:** [Comandos ejecutados y conteo de tests en verde.]
+- **Pendiente / siguiente:** [Siguiente incremento del backlog, ej. INC-06.]
+- **Decisiones nuevas:** [ADR creado/actualizado o "ninguna".]
 ```
+
+(Las entradas antiguas del registro usan el formato previo —`Incremento`/
+`Hecho`/`Pruebas`/`Pendiente`/`Decisiones`— y se conservan tal cual.)
 
 ---
 
@@ -364,3 +367,65 @@ anteriores; este archivo es la memoria del proyecto.
   decidir dónde se expone el listado de barberos activos (A2). INC-07 aún no
   iniciado.
 - Decisiones nuevas: ninguna que requiera ADR.
+
+### 2026-12-11 — Parche de integridad de INC-06 (previo a INC-07)
+- Incremento: INC-06 (parche de corrección; sin abrir INC-07)
+- Hecho:
+  - **Lost update corregido** en `PATCH /api/blocks/:id` y
+    `PATCH /api/admin/calendar-exceptions/:id`: el registro se relee dentro de
+    la transacción después del `pg_advisory_xact_lock` y los campos se
+    recalculan desde esa lectura fresca.
+  - **Timestamps sin ambigüedad:** los bloqueos exigen ISO 8601 con offset
+    explícito (`Z` o `±HH:MM`); se rechazan fechas sin zona y solo-fecha.
+  - **Formato `HH:MM` en BD:** migración
+    `20261211130000_calendar_blocks_hardening` con CHECK
+    `^([01][0-9]|2[0-3]):[0-5][0-9]$` sobre `open_time`/`close_time`.
+  - **PATCH estricto:** campos desconocidos o no editables → 400 (`.strict()`),
+    en bloqueos y excepciones.
+  - **Barbero inactivo:** crear bloqueo para un `User.status = INACTIVE` →
+    409 `BARBER_INACTIVE` (sin escribir nada).
+  - **ADR-0005:** documentado el orden canónico de locks (`barber:<id>` y luego
+    `date:<YYYY-MM-DD>`) y el formato exacto de claves para INC-09/INC-10.
+  - **Diferido:** paginación/filtros (INC-11), índices extra por `starts_at` y
+    caché de `Intl.DateTimeFormat`.
+- Pruebas: `typecheck`, `lint`, `format:check`, `npm test` **47/47** y
+  `npm run test:int` **52/52** contra PostgreSQL real (migración nueva aplicada
+  con `migrate deploy`). Cobertura nueva: PATCH concurrente en bloqueos y
+  excepciones, timestamps con/sin offset, horas ambiguas a nivel API y BD,
+  campos no editables, barbero inactivo y conflicto por `blocked_until`
+  (buffer).
+- Pendiente / siguiente: **INC-07** (motor de disponibilidad puro), aún sin
+  abrir. Siguen pendientes A4 y los valores de la ventana de reserva.
+- Decisiones nuevas: ADR-0005 ampliada (orden de locks); ninguna otra decisión
+  que requiera ADR.
+
+### 2026-12-11 — [Planificación: flujo multiagente (plantilla)]
+- **Estado:** Hecho
+- **Hecho:** Integración de la plantilla «Multi Agente» (pts. 2, 4, 5, 6) adaptada
+  al proyecto, sin reemplazar `AGENTS.md` ni esta bitácora:
+  - Agentes OpenCode en `.opencode/agents/`: `arquitecto.md` (solo lectura,
+    `edit: deny`), `desarrollador.md` (Backend/Frontend; se llama así porque un
+    agente `constructor` rompe el merge de config de OpenCode:
+    `Attempted to assign to readonly property`, verificado) y
+    `tester-auditor.md` (QA + Revisor Senior + Seguridad; permisos: solo escribe
+    `*.test.ts(x)` y `docs/REVIEW_CURRENT.md`, nunca producción).
+  - `docs/REVIEW_CURRENT.md`: handoff activo Tester/Auditor ↔ Constructor con la
+    plantilla oficial (`C-*` bloqueantes, `M-*` mayores). La antigua
+    `docs/review.md` (revisión cerrada de INC-05) se eliminó: su contenido ya
+    estaba aplicado en código/tests o documentado en `BACKLOG.md`/`AGENTS.md`
+    §7, sin nada pendiente que migrar al handoff activo.
+  - Comandos del flujo de 4 pasos en `.opencode/commands/`
+    (`/inc-construir`, `/inc-auditar`, `/inc-corregir`, `/inc-cerrar`) y
+    `opencode.json` mínimo (`instructions: AGENTS.md + PROGRESS.md`,
+    `default_agent: desarrollador`, sin modelo fijado).
+  - `AGENTS.md` §10 (roles, tabla de permisos y flujo) y ajustes en §2/§3/§5/§8;
+    `docs/BACKLOG.md` registra el flujo en «Decisiones de proceso»; la plantilla
+    de entrada de este archivo se alinea al pto. 6 (entradas antiguas intactas).
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check` y
+  `npm test` (43/43) en verde; `opencode agent list` carga los tres agentes
+  (exit 0). `test:int` no ejecutado (sin cambios de código de producción).
+- **Pendiente / siguiente:** **INC-07** (motor de disponibilidad) — antes,
+  definir anticipación mínima, horizonte máximo y A4 (`starts_at` vs
+  `blocked_until`).
+- **Decisiones nuevas:** ninguna que requiera ADR (es proceso de trabajo, no
+  arquitectura de runtime); documentada en `AGENTS.md` §10.

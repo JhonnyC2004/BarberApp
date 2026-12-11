@@ -162,14 +162,20 @@ export function createAdminCalendarRouter(options: CalendarRouterOptions): Route
       }
 
       const date = businessDateFromUtcDate(existing.date);
-      const closed = input.closed ?? existing.closed;
-      const openTime = input.openTime !== undefined ? input.openTime : existing.openTime;
-      const closeTime = input.closeTime !== undefined ? input.closeTime : existing.closeTime;
-      const note = input.note === undefined ? existing.note : input.note;
-      const hours = normalizeHours(closed, openTime, closeTime);
 
       const exception = await prisma.$transaction(async (tx) => {
         await lockDate(tx, date);
+
+        const current = await tx.calendarException.findUnique({ where: { id } });
+        if (!current) {
+          throw new ApiError(404, "NOT_FOUND", "Excepcion de calendario no encontrada");
+        }
+
+        const closed = input.closed ?? current.closed;
+        const openTime = input.openTime !== undefined ? input.openTime : current.openTime;
+        const closeTime = input.closeTime !== undefined ? input.closeTime : current.closeTime;
+        const note = input.note === undefined ? current.note : input.note;
+        const hours = normalizeHours(closed, openTime, closeTime);
 
         const resolved = resolveBusinessDay(config.business, { closed, ...hours });
         const conflicts = await findCalendarConflicts(tx, {

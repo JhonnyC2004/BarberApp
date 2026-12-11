@@ -15,6 +15,8 @@ const TZ = "America/Guayaquil";
 const DATE_A = "2027-04-21";
 const DATE_B = "2027-04-22";
 const DATE_C = "2027-04-23";
+const DATE_D = "2027-04-24";
+const DATE_E = "2027-04-25";
 
 let phoneSequence = 0;
 let serviceId = "";
@@ -92,7 +94,11 @@ async function cleanup(): Promise<void> {
 
   await prisma.calendarException.deleteMany({
     where: {
-      date: { in: [DATE_A, DATE_B, DATE_C].map((date) => new Date(`${date}T00:00:00.000Z`)) },
+      date: {
+        in: [DATE_A, DATE_B, DATE_C, DATE_D, DATE_E].map(
+          (date) => new Date(`${date}T00:00:00.000Z`),
+        ),
+      },
     },
   });
 
@@ -266,5 +272,81 @@ describe("calendario de negocio", () => {
       .send({ date: DATE_A, closed: true });
     expect(duplicate.status).toBe(409);
     expect(duplicate.body.error.code).toBe("CALENDAR_EXCEPTION_EXISTS");
+  });
+
+  it("rechaza horas ambiguas en el borde", async () => {
+    const response = await admin
+      .post("/api/admin/calendar-exceptions")
+      .set("Origin", ORIGIN)
+      .send({ date: DATE_D, closed: false, openTime: "9:00", closeTime: "17:00" });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: "openTime" })]),
+    );
+  });
+
+  it("la base de datos rechaza formatos de hora fuera de HH:MM", async () => {
+    await expect(
+      prisma.$executeRaw`
+        INSERT INTO "calendar_exceptions" ("id", "date", "closed", "open_time", "close_time", "created_at")
+        VALUES (
+          ${`itcal_${uniqueSuffix()}`},
+          ${new Date(`${DATE_E}T00:00:00.000Z`)},
+          false,
+          '09:00',
+          '24:00',
+          now()
+        )
+      `,
+    ).rejects.toThrow();
+  });
+
+  it("rechaza campos no editables en PATCH", async () => {
+    const created = await admin
+      .post("/api/admin/calendar-exceptions")
+      .set("Origin", ORIGIN)
+      .send({ date: DATE_D, closed: true });
+    expect(created.status).toBe(201);
+
+    const response = await admin
+      .patch(`/api/admin/calendar-exceptions/${created.body.exception.id as string}`)
+      .set("Origin", ORIGIN)
+      .send({ date: DATE_E });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("evita lost update en PATCH concurrente de una excepcion", async () => {
+    const created = await admin
+      .post("/api/admin/calendar-exceptions")
+      .set("Origin", ORIGIN)
+      .send({ date: DATE_E, closed: true });
+    expect(created.status).toBe(201);
+    const id = created.body.exception.id as string;
+
+    const [first, second] = await Promise.all([
+      admin
+        .patch(`/api/admin/calendar-exceptions/${id}`)
+        .set("Origin", ORIGIN)
+        .send({ closed: false, openTime: "09:00", closeTime: "12:00" }),
+      admin
+        .patch(`/api/admin/calendar-exceptions/${id}`)
+        .set("Origin", ORIGIN)
+        .send({ note: "Actualizado" }),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+
+    const stored = await prisma.calendarException.findUnique({ where: { id } });
+    expect(stored).toMatchObject({
+      closed: false,
+      openTime: "09:00",
+      closeTime: "12:00",
+      note: "Actualizado",
+    });
   });
 });

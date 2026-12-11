@@ -64,6 +64,7 @@ export const updateCalendarExceptionSchema = z
     closeTime: wallTimeSchema.nullish(),
     note: noteSchema,
   })
+  .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: "Debe enviar al menos un campo",
   });

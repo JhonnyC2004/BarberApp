@@ -48,10 +48,35 @@ describe("schemas de bloqueos de barbero", () => {
     ).toBe(false);
   });
 
+  it("exige offset explicito en los timestamps", () => {
+    for (const value of ["2027-03-15", "2027-03-15T14:00:00", "2027-03-15T14:00"]) {
+      expect(createBarberBlockSchema.safeParse({ startsAt: value, endsAt: END }).success).toBe(
+        false,
+      );
+    }
+
+    expect(
+      createBarberBlockSchema.safeParse({
+        startsAt: "2027-03-15T10:00:00-04:00",
+        endsAt: "2027-03-15T12:00:00-04:00",
+      }).success,
+    ).toBe(true);
+  });
+
   it("valida la actualizacion parcial", () => {
     expect(updateBarberBlockSchema.safeParse({}).success).toBe(false);
     expect(updateBarberBlockSchema.safeParse({ reason: null }).success).toBe(true);
     expect(updateBarberBlockSchema.safeParse({ startsAt: START }).success).toBe(true);
     expect(updateBarberBlockSchema.safeParse({ startsAt: END, endsAt: START }).success).toBe(false);
+  });
+
+  it("rechaza campos no editables al actualizar", () => {
+    for (const payload of [
+      { barberId: "otro-barbero" },
+      { startsAt: START, barberId: "otro-barbero" },
+      { endsAt: END, createdAt: START },
+    ]) {
+      expect(updateBarberBlockSchema.safeParse(payload).success).toBe(false);
+    }
   });
 });

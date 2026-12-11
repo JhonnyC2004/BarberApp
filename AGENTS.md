@@ -22,6 +22,10 @@ desarrollador responsable del mantenimiento.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+- Reporte de revisión/handoff activo: [`docs/REVIEW_CURRENT.md`](docs/REVIEW_CURRENT.md)
+  (lo escribe el Tester/Auditor; se limpia al cerrar cada incremento).
+- Roles multiagente de OpenCode: `.opencode/agents/` (ver §10); comandos del flujo
+  en `.opencode/commands/` (`/inc-construir`, `/inc-auditar`, `/inc-corregir`, `/inc-cerrar`).
 
 ## 3. Cómo continuar en una nueva sesión
 
@@ -30,9 +34,13 @@ desarrollador responsable del mantenimiento.
    estén `Hecho`. No saltear el orden.
 3. Cambiar su estado a `En curso` en el backlog y anotar en `PROGRESS.md`.
 4. Implementar **solo ese incremento** (no adelantar el siguiente).
-5. Ejecutar la Definición de Terminado (§8), actualizar tests y estado.
-6. Si se tomó/alteró una decisión de arquitectura, crear o actualizar un ADR.
-7. Anotar el cierre en `PROGRESS.md` (fecha, qué se hizo, qué quedó pendiente).
+5. Pasar la revisión cruzada (§10): el Tester/Auditor escribe pruebas y audita el
+   diff en `docs/REVIEW_CURRENT.md` (sin tocar producción); el Constructor corrige
+   los hallazgos `C-*`/`M-*` y re-ejecuta la suite.
+6. Ejecutar la Definición de Terminado (§8), actualizar tests y estado.
+7. Si se tomó/alteró una decisión de arquitectura, crear o actualizar un ADR.
+8. Anotar el cierre en `PROGRESS.md` (fecha, qué se hizo, qué quedó pendiente) y
+   limpiar `docs/REVIEW_CURRENT.md` (plantilla sin revisión activa).
 
 Si algo es ambiguo: **preguntar antes de inventar**. No presentar supuestos como
 hechos confirmados.
@@ -115,6 +123,10 @@ hechos confirmados.
   Pendiente (A8): confirmar la redacción de si el MVP registra citas en nombre
   de otro cliente; interpretación actual: **no**.
 - **Actualizar `docs/BACKLOG.md` y `docs/PROGRESS.md`** al terminar cada incremento.
+- **Separación de poderes:** quien escribe código de producción no audita su
+  propio trabajo. El Arquitecto y el Tester/Auditor no escriben producción
+  (permisos en `.opencode/agents/`); el Tester/Auditor solo escribe tests y
+  `docs/REVIEW_CURRENT.md`, y el handoff entre ambos es ese archivo (§10).
 
 ## 6. Convenciones
 
@@ -166,11 +178,15 @@ hechos confirmados.
 Un incremento está terminado cuando:
 
 - [ ] Cumple sus criterios de aceptación del backlog.
+- [ ] Revisión cruzada aprobada: `docs/REVIEW_CURRENT.md` sin hallazgos `C-*`
+  abiertos (los `M-*` corregidos o aceptados explícitamente por el humano).
 - [ ] `typecheck`, `lint` y los tests del incremento pasan; CI en verde.
 - [ ] Migraciones (si aplica) aplican desde cero sin errores.
 - [ ] No rompe incrementos previos.
 - [ ] No hay secretos versionados ni PII en logs.
 - [ ] Backlog y `PROGRESS.md` actualizados; ADR actualizado si cambió una decisión.
+- [ ] `docs/REVIEW_CURRENT.md` limpio (plantilla sin revisión activa) y, si el
+  humano lo pide, commit del incremento creado.
 
 ## 9. Estrategia de pruebas (Vitest)
 
@@ -181,3 +197,42 @@ Un incremento está terminado cuando:
 - `C` contrato HTTP: parámetros, códigos, formato de errores.
 - `S` seguridad: authz por rol y por propietario, mass-assignment, CSRF, rate limit.
 - `E2E` Playwright: solo flujos críticos (reservar, cancelar, agenda, admin).
+
+## 10. Roles multiagente y flujo de trabajo (OpenCode)
+
+La memoria compartida es el disco: `AGENTS.md` (reglas), `docs/BACKLOG.md` (qué y
+en qué orden), `docs/PROGRESS.md` (bitácora), `docs/adr/` (por qué) y
+`docs/REVIEW_CURRENT.md` (handoff Tester/Auditor ↔ Constructor).
+
+| Rol del playbook | Agente (`.opencode/agents/`) | Puede escribir | Momento |
+|---|---|---|---|
+| Arquitecto | `arquitecto.md` | Nada (`edit: deny`) | Diseño/contratos antes de un módulo complejo |
+| Backend / Frontend | `desarrollador.md` | Código de producción del incremento | Construcción (`/inc-construir`) |
+| Testing (QA) | `tester-auditor.md` | Solo `*.test.ts(x)` | Pruebas tras implementar |
+| Revisor Senior | `tester-auditor.md` | Nada en producción | Auditoría del `git diff` antes del cierre |
+| Seguridad | `tester-auditor.md` | Nada en producción | Endpoints, auth y cierre de hitos |
+
+> El agente Constructor se llama `desarrollador` a propósito: un agente
+> `constructor` rompe el merge de configuración de OpenCode
+> (`Attempted to assign to readonly property`). No renombrarlo.
+
+QA, Revisor Senior y Seguridad son tres sombreros de un mismo agente revisor
+(nunca el Constructor): escribe tests, audita y reporta en
+`docs/REVIEW_CURRENT.md` sin tocar producción (restringido por permisos).
+
+Flujo por incremento (4 pasos, comandos en `.opencode/commands/`):
+
+1. **Construir:** `/inc-construir INC-XX` — marca `En curso`, implementa solo ese
+   alcance, corre `typecheck`/`lint`/`format:check`/`test`.
+2. **Probar y auditar:** `/inc-auditar INC-XX` — el Tester/Auditor añade pruebas,
+   audita el diff y escribe `docs/REVIEW_CURRENT.md` (`C-*` bloqueantes, `M-*`
+   mayores).
+3. **Corregir:** `/inc-corregir INC-XX` — el Constructor corrige `C-*`/`M-*` y
+   re-ejecuta la suite.
+4. **Cerrar:** `/inc-cerrar INC-XX` — verifica la DoD (§8), actualiza
+   `BACKLOG.md`/`PROGRESS.md`, limpia `REVIEW_CURRENT.md` y crea ADR si aplica.
+   Commit solo si el humano lo pide.
+
+Reglas de oro: un incremento a la vez; separación de poderes; handoff solo por
+`docs/REVIEW_CURRENT.md` (sin copy-paste entre terminales); cierre limpio de los
+tres archivos de estado.
