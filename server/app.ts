@@ -3,6 +3,7 @@ import { toNodeHandler } from "better-auth/node";
 import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
 import { auth } from "./auth/auth.js";
 import { createAdminRouter, createAuthRouter } from "./auth/routes.js";
+import { createAdminServicesRouter, createPublicServicesRouter } from "./services/routes.js";
 import { loadConfig, type AppConfig } from "./shared/config.js";
 import { ApiError, resolveError, toErrorBody } from "./shared/errors.js";
 import { requestLogger } from "./shared/http.js";
@@ -38,7 +39,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   const loginLimiter = new InMemoryRateLimiter(options.loginRateLimit ?? config.rateLimit.login);
   app.use("/api", createAuthRouter({ loginLimiter }));
+  app.use("/api", createPublicServicesRouter());
   app.use("/api/admin", createAdminRouter());
+  app.use("/api/admin", createAdminServicesRouter());
 
   app.use("/api", (_req, _res, next) => {
     next(new ApiError(404, "NOT_FOUND", "Recurso no encontrado"));

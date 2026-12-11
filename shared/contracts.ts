@@ -18,6 +18,22 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+export interface ServiceDto {
+  id: string;
+  name: string;
+  durationMin: number;
+  priceCents: number;
+  active: boolean;
+}
+
+export interface ServiceResponse {
+  service: ServiceDto;
+}
+
+export interface ServiceListResponse {
+  services: ServiceDto[];
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;

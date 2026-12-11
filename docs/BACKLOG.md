@@ -43,7 +43,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-02 | Esquema Prisma + migraciones + exclusión | M0 | M | 01 | Hecho |
 | INC-03 | Autenticación sin email + roles | M1 | M | 02 | Hecho |
 | INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
-| INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Pendiente |
+| INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Hecho |
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Pendiente |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Pendiente |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Pendiente |
@@ -58,8 +58,9 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
 
 **Grafo de dependencias:**
-`01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12 → 13/14 → 15 → 16`,
-con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/06`.
+`01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12/13/14 → 15 → 16`,
+con `17` después de `14`. Tras `11`, `12`, `13` y `14` pueden paralelizarse; `14`
+reutiliza `05/06`.
 
 ---
 
@@ -168,7 +169,7 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   `/api` 404 y logs estructurados con ruta completa.
 
 ### INC-05 — Catálogo de servicios
-- **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** S
+- **Estado:** Hecho · **Hito:** M2 · **Tamaño:** S
 - **Objetivo:** CRUD de servicios (admin) y listado público.
 - **Depende de:** INC-02, INC-03, INC-04.
 - **Alcance:** `duration_min` validado 15–30, `price_cents` (USD), `active`; baja
@@ -178,6 +179,22 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - Admin crea/edita/activa/desactiva; cliente ve solo activos.
   - Duración fuera de rango → 400; no-admin → 403.
 - **Pruebas:** `U` validación; `I` CRUD; `S` RBAC; `C` activo/inactivo.
+- **Cierre (2026-12-10):** módulo `server/services/` con `GET /api/services`
+  (público, solo activos) y `GET/POST/PATCH/DELETE /api/admin/services`
+  (`requireRole("ADMIN")`). Validación Zod (`durationMin` entero 15–30,
+  `priceCents` entero ≥0, nombre ≤80, `active` opcional; campos desconocidos
+  descartados). `DELETE` aplica baja lógica (`active=false`, la fila se
+  conserva) y el admin puede reactivar con `PATCH {active:true}`. DTOs en
+  `shared/contracts.ts`; router montado en `server/app.ts`. Verificado:
+  `typecheck`, `lint`, `format:check`, **27 unitarios** y **31 de integración**
+  contra PostgreSQL real (auth, exclusión, hardening y servicios), incluidos
+  límites de duración/precio, trim de nombre, DTO exacto, RBAC
+  cliente/barbero/anónimo y baja lógica idempotente. `PATCH`/`DELETE` capturan
+  `P2025 → 404` sin `findUnique` previo (`docs/review.md`, P2-4/P2-6).
+- **Decisiones no bloqueantes (INC-05):** `Service.name` **no** es único (se
+  permiten duplicados; no hay requisito de unicidad en el backlog) y
+  `MAX_PRICE_CENTS` solo se valida en la app (la BD mantiene únicamente
+  `CHECK price_cents >= 0`). Revisar si se endurece en una migración futura.
 
 ### INC-06 — Calendario de negocio, feriados y bloqueos
 - **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** M
@@ -188,7 +205,13 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   `BarberBlock` (bloqueo one-off por barbero, `[starts_at, ends_at)` en
   `timestamptz`): el `BARBER` gestiona los suyos y el `ADMIN` cualquiera. Alta
   rechazada si el rango pisa citas `CONFIRMED` (409 con la lista), igual que
-  feriados/cierres que dejen citas dentro.
+  feriados/cierres que dejen citas dentro. La validación contra citas corre en
+  la misma transacción que toma `pg_advisory_xact_lock` del barbero (o de la
+  fecha, para feriados/cierres), serializando con reservas y reasignaciones.
+- **Convención de calendario (resuelto 2026-12-10):** `CalendarException.date`
+  es fecha de negocio y `open_time`/`close_time` son hora de pared en
+  `America/Guayaquil`; se convierten a `timestamptz` en el borde y nunca se
+  comparan como strings en la lógica de negocio.
 - **Criterios de aceptación:**
   - Fecha feriada → cerrada; apertura especial funciona.
   - Horario base aplicado; solo admin modifica (salvo el barbero con sus
@@ -238,9 +261,9 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - Día cerrado → lista vacía; respuesta estable para la UI.
 - **Pruebas:** `C` contrato del endpoint; `I` con datos reales (vacío, ocupado,
   feriado).
-- **Decisión pendiente (A2):** si la disponibilidad excluye barberos
-  `INACTIVE` o solo se rechaza la reserva en INC-09. Resolver antes de
-  implementar.
+- **A2 (resuelto 2026-12-10):** la disponibilidad excluye barberos `INACTIVE`
+  (y los listados de barberos muestran solo activos); INC-09 revalida el
+  estado igualmente al reservar.
 
 ### INC-09 — Reserva de cita (núcleo)
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L
@@ -256,9 +279,11 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   garantía de idempotencia. Validar barbero activo (`User.status = ACTIVE`,
   fuente de verdad del estado de cuenta) y slot válido dentro de la ventana de
   reserva (anticipación mínima / horizonte máximo, valores por definir antes
-  de INC-07/09); revalidar dentro de la transacción que el slot no caiga en un
-  `BarberBlock` (bloqueo-vs-cita es garantía de app; la exclusión cubre
-  cita-vs-cita).
+  de INC-07/09); revalidar dentro de la transacción (bajo
+  `pg_advisory_xact_lock` por barbero) el calendario, la ventana de reserva y
+  que el slot no caiga en un `BarberBlock` (bloqueo-vs-cita es garantía de
+  app; la exclusión cubre cita-vs-cita). Códigos: solape, slot bloqueado o
+  fuera de ventana → 409; sin sesión → 401.
 - **Criterios de aceptación:**
   - Reserva válida persiste; solape → 409.
   - Dos solicitudes paralelas → **una sola** persiste.
@@ -282,21 +307,23 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   auditoría en el MVP). `CANCELLED` es **terminal**: no se reactiva, y una
   cita ya cerrada no se cancela directamente (para corregirla, el `ADMIN` la
   revierte primero a `CONFIRMED`). El `CLIENT` no cierra sus citas. El `ADMIN`
-  puede reasignar una cita `CONFIRMED` a otro barbero `ACTIVE` (destino
-  ocupado → `23P01` → 409). Updates condicionales + transacción; cancelada
+  puede reasignar una cita `CONFIRMED` a otro barbero `ACTIVE`: la transacción
+  toma el lock del barbero destino y revalida sus `BarberBlock` antes de mover
+  (destino ocupado → `23P01` → 409; bloqueo en el rango → 409). Updates
+  condicionales + transacción; cancelada
   libera el slot (solo `CANCELLED` libera; `COMPLETED`/`NO_SHOW` no liberan la
   franja).
 - **Criterios de aceptación:**
-  - Dentro de ventana cancela; fuera de ventana → 403/409.
+  - Dentro de ventana cancela; fuera de ventana → 409.
   - Cancelada no bloquea nueva reserva del mismo slot; reactivar una
     `CANCELLED` o cancelar una cita cerrada → rechazado.
   - Transiciones inválidas rechazadas; cada rol solo sobre lo suyo: barbero
-    sobre cita ajena → 403/404 (IDOR); cliente marcando cierre → 403.
+    sobre cita ajena → 404 (IDOR); cliente marcando cierre → 403.
   - Cierre antes de tiempo → rechazado (`COMPLETED` con `ahora < ends_at`,
     `NO_SHOW` con `ahora < starts_at`); reversión de cierre solo por `ADMIN`,
     rol `CLIENT`/`BARBER` → 403.
   - Reasignación solo `ADMIN`, solo desde `CONFIRMED`, destino activo; choque
-    de horario → 409.
+    de horario o de bloqueo → 409.
 - **Decisión pendiente (B6):** reasignación retroactiva (pasado) y/o futura,
   y si se quiere rastro mínimo (`reassigned_from`), antes de implementar.
 - **Decisión pendiente (B7):** confirmar que una cita pasada desatendida se
@@ -311,16 +338,18 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Alcance:** cliente ve solo sus citas; barbero su agenda por fecha; admin
   todas (incluidas las `CONFIRMED` futuras de barberos inactivos, para su
   gestión/cancelación por `ADMIN` sin borrado silencioso); filtros por
-  fecha/estado; filtro de "vencidas sin cerrar" (`CONFIRMED` con
-  `ends_at <= now`) para `ADMIN`; paginación simple.
+  fecha/estado; filtro de "vencidas sin cerrar" (`CONFIRMED` ya finalizadas;
+  definición exacta en B8) para `ADMIN`; paginación simple.
 - **Criterios de aceptación:**
-  - Cada rol ve exclusivamente lo permitido; cita ajena → 404/403.
+  - Cada rol ve exclusivamente lo permitido; cita ajena → 404.
   - Filtros correctos; admin ve las futuras del barbero inactivo y puede
     cancelarlas con override.
 - **Pruebas:** `C` contratos; `I` filtros; `S` **IDOR** (cliente contra cita
   ajena, barbero contra otra agenda).
-- **Decisión pendiente (B8):** definir "vencida" (`ends_at <= now` vs
-  `blocked_until <= now`).
+- **Decisión pendiente (B8):** definir "vencida" para el filtro y la lista de
+  pendientes de cierre (`ends_at <= now` vs `blocked_until <= now`;
+  `blocked_until` = `ends_at` + buffer). Considerar que `NO_SHOW` se permite
+  desde `starts_at` y `COMPLETED` desde `ends_at` (INC-10).
 
 ### INC-12 — UI cliente
 - **Estado:** Pendiente · **Hito:** M5 · **Tamaño:** L
@@ -356,7 +385,8 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
 - **Depende de:** INC-05, INC-06, INC-10, INC-11.
 - **Alcance:** gestión de staff/barberos (incluye activar/desactivar vía
   `User.status`, fuente de verdad del estado de cuenta; al desactivar se
-  revocan las sesiones del usuario); CRUD de servicios;
+  revocan las sesiones del usuario, y login/`getCurrentUser` ya rechazan
+  `INACTIVE`); CRUD de servicios;
   feriados/excepciones; gestión de bloqueos de barbero; agenda global;
   cancelación con override y reversión de cierres; lista de pendientes de
   cierre; reasignación manual de barbero. SPA **responsive** (móvil y
@@ -367,8 +397,9 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   - Conflictos y validaciones visibles.
 - **Pruebas:** `E2E` admin (crear servicio, togglear feriado, cancelar override,
   reasignar con choque → 409); `S` matriz RBAC en UI y API.
-- **Decisión pendiente (B9):** si todos los barberos atienden todos los
-  servicios (la reasignación lo asume).
+- **B9 (resuelto 2026-12-10):** en el MVP todos los barberos `ACTIVE`
+  atienden todos los servicios activos; no existe relación barbero-servicio.
+  La reasignación y la disponibilidad pueden asumirlo.
 
 ### INC-15 — Endurecimiento de seguridad
 - **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M
@@ -378,8 +409,9 @@ con `17` después de `14`. `12` y `13` pueden paralelizarse; `14` reutiliza `05/
   mass-assignment; cabeceras de seguridad; gestión de secretos; ajuste de rate
   limits y topes por cliente; `Secure`/`SameSite`; auditoría de dependencias;
   auditoría de los endpoints expuestos por el admin plugin de Better Auth
-  (`/api/auth/*`) para confirmar que cada uno es deseado; rechazo de login
-  para usuarios `INACTIVE`; `trust proxy` solo detrás del reverse proxy
+  (`/api/auth/*`) para confirmar que cada uno es deseado; auditoría del
+  rechazo de login y de sesión para usuarios `INACTIVE` (ya implementado en
+  login y `getCurrentUser`); `trust proxy` solo detrás del reverse proxy
   (Caddy).
 - **Criterios de aceptación:**
   - Checklist de seguridad aprobado; ningún endpoint filtra datos ajenos.

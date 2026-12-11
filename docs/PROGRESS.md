@@ -218,3 +218,98 @@ anteriores; este archivo es la memoria del proyecto.
 - Pendiente / siguiente: resolver B4–B9 al llegar a sus incrementos.
   **INC-05** (catálogo de servicios) sigue listo para abrir.
 - Decisiones nuevas: ninguna que requiera ADR nuevo; ADR-0002 intacto.
+
+### 2026-12-10 — Correcciones de consistencia documental (revisión arquitectónica)
+- Incremento: planificación (sin abrir incremento nuevo)
+- Hecho:
+  - `BACKLOG.md`: grafo de dependencias alineado con la tabla
+    (`11 → 12/13/14`; `12`, `13` y `14` paralelizables tras `11`).
+  - `BACKLOG.md` (INC-11): el filtro de "vencidas sin cerrar" ya no fija la
+    definición de "vencida"; se remite a B8, con la nota de que `NO_SHOW` se
+    permite desde `starts_at` y `COMPLETED` desde `ends_at` (INC-10).
+  - `ADR-0002`: el nombre real de la restricción es `appointments_no_overlap`
+    (coincide con la migración `20261210023117_init`).
+  - Corrección de la entrada de INC-03: el rate limit nativo de Better Auth
+    **no** quedó deshabilitado; está activo desde INC-04 (100/min; sign-in 10,
+    sign-up 5).
+- Pruebas: no aplica (solo documentación).
+- Pendiente / siguiente: punto 2 del plan aprobado (validar `User.status` en
+  login y `getCurrentUser` al introducir la desactivación; el resto se audita
+  en INC-15). **INC-05** sigue listo para abrir.
+- Decisiones nuevas: ninguna que requiera ADR.
+
+### 2026-12-10 — Hardening de `User.status` y decisiones de reservas/bloqueos
+- Incremento: planificación + endurecimiento puntual de auth (sin abrir
+  incremento nuevo)
+- Hecho:
+  - Código: `User.status` se valida en login (usuario o teléfono) y en
+    `getCurrentUser`; un usuario `INACTIVE` recibe 401 genérico
+    (`INVALID_CREDENTIALS`) y sus sesiones existentes dejan de autenticar.
+    Test de integración nuevo en `auth.int.test.ts` (login por usuario y por
+    teléfono, sesión existente y reactivación). INC-15 solo audita el resto.
+  - `BACKLOG` INC-06: bloqueos/feriados se validan bajo
+    `pg_advisory_xact_lock` (barbero o fecha); convención de
+    `CalendarException` (fecha de negocio y horas de pared en
+    `America/Guayaquil` convertidas a `timestamptz` en el borde).
+  - `BACKLOG` INC-08: A2 resuelta (disponibilidad y listados solo con
+    barberos activos; INC-09 revalida).
+  - `BACKLOG` INC-09/INC-10: lock por barbero y revalidación de calendario,
+    ventana y `BarberBlock` dentro de la transacción; reasignación revalida
+    los bloqueos del barbero destino.
+  - Códigos de error únicos: ventana/estado/bloqueo/choque → 409; IDOR → 404;
+    violación de rol → 403.
+  - B9 resuelta: en el MVP todo barbero `ACTIVE` atiende todo servicio activo
+    (sin relación barbero-servicio).
+  - `AGENTS.md`: 4 h inclusive, excepción `ADMIN` a la regla de propiedad,
+    redacción de snapshots y de `User.status`.
+- Pruebas: `typecheck`, `lint` y 16 unitarios en verde. `test:int` no
+  ejecutado: Docker/PostgreSQL no disponible en la sesión (el test nuevo corre
+  en CI con la BD).
+- Pendiente / siguiente: **INC-05** (catálogo de servicios). A4 (horizonte
+  sobre `starts_at` vs `blocked_until`), B4–B8 y A6/A8 siguen pendientes en
+  sus incrementos.
+- Decisiones nuevas: ninguna que requiera ADR (ADR-0002 intacto; el lock es
+  serialización de app y no cambia la garantía de exclusión).
+
+### 2026-12-10 — QA de INC-05 y `test:int` en verde
+- Incremento: INC-05 (revisión QA; sin cambios de comportamiento)
+- Hecho: tests ampliados en `server/services/` (6 unitarios de schemas y 6 de
+  integración: `PATCH` inválido, RBAC barbero/anónimo, límites de precio,
+  `trim` del nombre, `DELETE` idempotente y contrato del DTO). Revisión
+  completa en `docs/review.md`.
+- Pruebas: `typecheck`, `lint`, `format:check` y `npm test` (27/27) en verde;
+  `npm run test:int` con PostgreSQL real: **31/31** (incluye el test de auth
+  `INACTIVE` y los nuevos de servicios).
+- Pendiente / siguiente: decidir unicidad de `Service.name` (P2); opcional
+  simplificar el `PATCH` (`P2025` → 404). **INC-06** es el siguiente
+  incremento.
+- Decisiones nuevas: ninguna que requiera ADR.
+
+### 2026-12-10 — INC-05 completado (catálogo de servicios)
+- Incremento: INC-05
+- Hecho: nuevo módulo `server/services/` con:
+  - `GET /api/services` público que lista **solo activos** (orden por nombre).
+  - `GET/POST/PATCH/DELETE /api/admin/services` protegidos con
+    `requireRole("ADMIN")`; `GET` admin incluye activos e inactivos.
+  - Validación Zod en `server/services/schemas.ts`: nombre 1–80, `durationMin`
+    entero 15–30, `priceCents` entero 0–1.000.000, `active` opcional; el update
+    exige al menos un campo y descarta campos desconocidos.
+  - `DELETE` es **baja lógica** (`active=false`, la fila se conserva para no
+    romper citas); reactivación vía `PATCH {active:true}`.
+  - DTOs (`ServiceDto`, `ServiceResponse`, `ServiceListResponse`) en
+    `shared/contracts.ts`; routers montados en `server/app.ts` sin tocar el
+    router de auth.
+- Pruebas: `typecheck`, `lint`, `format:check`, `npm test` **27/27** y
+  `npm run test:int` **31/31** contra PostgreSQL real (Docker Compose). Se
+  ampliaron los tests según `docs/review.md`: trim/longitud/tipos de nombre,
+  límites y tipos de `durationMin`/`priceCents`, DTO exacto del listado, PATCH
+  inválidos, mutaciones anónimas/`BARBER` y baja lógica idempotente.
+- Correcciones de revisión: `PATCH`/`DELETE` ahora usan un único `update` y
+  capturan `P2025 → 404` (sin `findUnique` previo, P2-4); contrato exacto del
+  listado público cubierto en integración (P2-6).
+- Pendiente / siguiente: **INC-06** (calendario de negocio, feriados y
+  bloqueos).
+- Decisiones nuevas: ninguna que requiera ADR. Se interpreta "baja lógica (no
+  borrar si hay citas)" como `active=false` sin borrado físico en ningún caso.
+  No bloqueantes: `Service.name` no es único (duplicados permitidos) y
+  `MAX_PRICE_CENTS` solo se valida en la app (la BD mantiene `price_cents >= 0`).

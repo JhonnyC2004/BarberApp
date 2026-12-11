@@ -1,7 +1,9 @@
 import type { NextFunction, Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
+import { UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { APP_ROLES, type AppRole, type AuthUser } from "../../shared/contracts.js";
+import { prisma } from "../db/prisma.js";
 import { ApiError } from "../shared/errors.js";
 import { auth } from "./auth.js";
 
@@ -32,6 +34,15 @@ export async function getCurrentUser(req: Request): Promise<AuthUser | null> {
   });
 
   if (!session) {
+    return null;
+  }
+
+  const account = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { status: true },
+  });
+
+  if (account?.status !== UserStatus.ACTIVE) {
     return null;
   }
 
