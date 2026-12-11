@@ -429,3 +429,30 @@ anteriores; este archivo es la memoria del proyecto.
   `blocked_until`).
 - **Decisiones nuevas:** ninguna que requiera ADR (es proceso de trabajo, no
   arquitectura de runtime); documentada en `AGENTS.md` §10.
+
+### 2026-12-11 — [INC-07: Motor de disponibilidad (dominio puro)]
+- **Estado:** En curso (pendiente de revisión cruzada del Tester/Auditor)
+- **Hecho:**
+  - Ventana de reserva en config con defaults aprobados: `bookingWindow`
+    (`minLeadMinutes: 60`, `horizonDays: 30`), leída de
+    `BOOKING_MIN_LEAD_MINUTES` / `BOOKING_HORIZON_DAYS`; se rechaza
+    `minLeadMinutes > horizonDays * 1440`. `.env.example` y `docker-compose.yml`
+    actualizados con ambas variables.
+  - `businessDateInTimeZone(instant, timeZone)` en `server/calendar/` para
+    obtener la fecha de negocio (`YYYY-MM-DD`) de un instante en la zona del
+    negocio (Guayaquil).
+  - Motor puro en `server/availability/availability.ts`:
+    `getAvailableSlots(params)` genera una rejilla de inicios cada 15 min
+    anclada a `openTime` (o a la apertura de la excepción), con `now` inyectado,
+    citas activas (`status <> 'CANCELLED'`), bloqueos del barbero, buffer que
+    debe caber antes del cierre, anticipación inclusiva y horizonte por día de
+    negocio (+30 incluido, +31 excluido, evaluado sobre `startsAt`). Devuelve
+    `{ startsAt, endsAt, blockedUntil }` por slot.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check` y
+  `npm test` (**62/62**) en verde. `test:int` no aplica (INC-07 es dominio puro
+  sin BD).
+- **Pendiente / siguiente:** revisión cruzada (`/inc-auditar INC-07`); después,
+  **INC-08** (endpoint de disponibilidad) para conectar el motor a datos reales.
+- **Decisiones nuevas:** **A4 resuelta** (horizonte sobre `startsAt` comparando
+  fecha de negocio con `now + 30 días`; `blocked_until` solo contra el cierre).
+  Sin ADR nuevo.
