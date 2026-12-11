@@ -313,3 +313,38 @@ anteriores; este archivo es la memoria del proyecto.
   borrar si hay citas)" como `active=false` sin borrado físico en ningún caso.
   No bloqueantes: `Service.name` no es único (duplicados permitidos) y
   `MAX_PRICE_CENTS` solo se valida en la app (la BD mantiene `price_cents >= 0`).
+
+### 2026-12-10 — INC-06 completado (calendario, feriados y bloqueos)
+- Incremento: INC-06
+- Hecho:
+  - `BarberBlock` en Prisma + migración `20261211024921_calendar_blocks` con
+    `CHECK ends_at > starts_at`; `calendar_exceptions` con CHECK de horas
+    coherentes (`closed` sin horas o apertura con `open_time < close_time`).
+  - Dominio de calendario en `server/calendar/`: horario base + excepción,
+    fechas de negocio reales y conversión hora de pared `America/Guayaquil` →
+    UTC (`Intl`), sin comparar strings de fecha en la lógica de negocio.
+  - Admin: `GET/POST/PATCH/DELETE /api/admin/calendar-exceptions`. Al crear,
+    editar o borrar se valida el horario resultante contra citas `CONFIRMED`;
+    si quedan citas fuera/cerradas → **409** con `error.details` (lista). La
+    fecha es única (`CALENDAR_EXCEPTION_EXISTS`) y no se puede duplicar.
+  - Bloqueos: `GET/POST/PATCH/DELETE /api/blocks` con `requireRole("BARBER",
+    "ADMIN")`; el `BARBER` solo gestiona los suyos y el `ADMIN` cualquiera.
+    Un `BARBER` no puede crear/editar bloqueos de otro (se fuerza su propio id).
+    Bloqueo que pisa una cita `CONFIRMED` → **409** con la lista.
+  - Serialización con `pg_advisory_xact_lock` vía `server/shared/locks.ts`
+    (`barber:<id>` para bloqueos, `date:<YYYY-MM-DD>` para excepciones), en la
+    misma transacción que la validación y la escritura (ADR-0005).
+  - DTOs de calendario y bloqueos en `shared/contracts.ts`; routers montados en
+    `server/app.ts`.
+- Pruebas: `typecheck`, `lint`, `format:check`, `npm test` **43/43** y
+  `npm run test:int` **43/43** contra PostgreSQL real. Cobertura nueva:
+  resolución de horario/fechas/TZ, CRUD de excepciones y bloqueos, ownership
+  barbero/admin, RBAC cliente/anónimo, rechazo 409 con lista de citas,
+  contigüidad permitida y bloqueo/actualización idempotente/404. Migraciones
+  aplicadas desde una BD vacía (`barberia_migcheck`) y constraints verificados.
+- Decisiones: **B4 resuelta** (barbero gestiona sus bloqueos y admin cualquiera,
+  sin restricción pasado/futuro; motivo opcional; sin buffer adicional para el
+  bloqueo, pero se respeta el `blocked_until` de la cita). Nueva **ADR-0005**
+  (serialización app-level con advisory locks) y ADR-0002 intacto.
+- Pendiente / siguiente: **INC-07** (motor de disponibilidad puro). INC-09/10
+  deberán reutilizar `lockBarber`/`lockDate` al revalidar contra citas.

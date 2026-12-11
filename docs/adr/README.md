@@ -14,6 +14,7 @@ reescriben: si una decisión cambia, se crea un nuevo ADR que **reemplaza**
 | [0002](0002-concurrencia-reservas.md) | Concurrencia en reservas de citas | Aceptado |
 | [0003](0003-autenticacion.md) | Autenticación sin email | Aceptado |
 | [0004](0004-hosting.md) | Hosting y operación | Aceptado |
+| [0005](0005-serializacion-bloqueos-calendario.md) | Serialización app-level para bloqueos y calendario | Aceptado |
 
 ## Cómo crear un ADR
 

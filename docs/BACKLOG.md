@@ -44,7 +44,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-03 | Autenticación sin email + roles | M1 | M | 02 | Hecho |
 | INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Hecho |
-| INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Pendiente |
+| INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Pendiente |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Pendiente |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
@@ -197,7 +197,7 @@ reutiliza `05/06`.
   `CHECK price_cents >= 0`). Revisar si se endurece en una migración futura.
 
 ### INC-06 — Calendario de negocio, feriados y bloqueos
-- **Estado:** Pendiente · **Hito:** M2 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M2 · **Tamaño:** M
 - **Objetivo:** horario base + excepciones y bloqueos por barbero controlados.
 - **Depende de:** INC-05.
 - **Alcance:** horario base en configuración (sin tabla); CRUD de
@@ -222,8 +222,22 @@ reutiliza `05/06`.
   `I` rechazo de bloqueo con cita dentro; `S` RBAC (barbero solo los suyos).
 - **A5 (resuelto 2026-12-10):** feriado/cierre/reducción de horario con citas
   dentro → se rechaza el cambio mostrando cuáles; el `ADMIN` resuelve antes.
-- **Decisión pendiente (B4):** quién edita/borra bloqueos pasados y futuros,
-  si el motivo es obligatorio y si el buffer aplica tras el bloqueo.
+- **B4 (resuelto 2026-12-10):** en el MVP el `BARBER` gestiona sus bloqueos y el
+  `ADMIN` cualquiera, sin restricción extra por pasado/futuro; el motivo es
+  **opcional**; el bloqueo no añade buffer (su rango es exacto) pero la
+  validación cita-vs-bloqueo respeta el `blocked_until` de la cita.
+- **Cierre (2026-12-10):** modelo `BarberBlock` y migración
+  `20261211024921_calendar_blocks` (CHECK `ends_at > starts_at`, CHECK de horas
+  coherentes en `calendar_exceptions`); endpoints admin
+  `GET/POST/PATCH/DELETE /api/admin/calendar-exceptions` y endpoints
+  `GET/POST/PATCH/DELETE /api/blocks` (BARBER solo los suyos, ADMIN cualquiera).
+  La resolución de horario base + excepción vive en `server/calendar/`
+  (conversión fecha/hora de pared de `America/Guayaquil` → `timestamptz`).
+  Las validaciones bloqueo-vs-cita y calendario-vs-cita corren en transacción
+  bajo `pg_advisory_xact_lock` (`barber:<id>` / `date:<YYYY-MM-DD>`, ADR-0005);
+  conflicto → **409** con la lista de citas en `error.details`. Verificado:
+  `typecheck`, `lint`, `format:check`, **43 unitarios** y **43 de integración**
+  contra PostgreSQL real, y migraciones aplicadas desde una BD vacía.
 
 ### INC-07 — Motor de disponibilidad (dominio puro)
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** M
