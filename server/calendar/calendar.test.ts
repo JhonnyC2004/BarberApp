@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addBusinessDays,
   businessDateFromUtcDate,
+  businessDateInTimeZone,
   businessDateToUtcDate,
   businessDayRange,
   isBusinessDate,
@@ -47,6 +48,20 @@ describe("calendario de negocio", () => {
     expect(zonedDateTimeToUtc("2026-12-10", "17:00", TZ).toISOString()).toBe(
       "2026-12-10T22:00:00.000Z",
     );
+  });
+
+  it("obtiene la fecha de negocio de un instante en la zona del negocio", () => {
+    expect(businessDateInTimeZone(new Date("2026-12-11T04:30:00.000Z"), TZ)).toBe("2026-12-10");
+    expect(businessDateInTimeZone(new Date("2026-12-11T05:00:00.000Z"), TZ)).toBe("2026-12-11");
+  });
+
+  it("calcula la fecha de negocio en el cruce de anio", () => {
+    expect(businessDateInTimeZone(new Date("2027-01-01T03:00:00.000Z"), TZ)).toBe("2026-12-31");
+    expect(businessDateInTimeZone(new Date("2027-01-01T06:00:00.000Z"), TZ)).toBe("2027-01-01");
+  });
+
+  it("falla con una zona horaria desconocida en vez de devolver una fecha silenciosa", () => {
+    expect(() => businessDateInTimeZone(new Date(), "Guayaquil")).toThrow(RangeError);
   });
 
   it("calcula el rango UTC de un dia de negocio", () => {

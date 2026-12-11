@@ -13,6 +13,10 @@ describe("loadConfig", () => {
       bufferMinutes: 5,
       cancellationWindowHours: 4,
     });
+    expect(config.bookingWindow).toEqual({
+      minLeadMinutes: 60,
+      horizonDays: 30,
+    });
     expect(config.rateLimit.login).toEqual({
       max: 5,
       windowMs: 60000,
@@ -26,6 +30,8 @@ describe("loadConfig", () => {
       BUSINESS_CLOSE_TIME: "18:00",
       BUSINESS_BUFFER_MINUTES: "10",
       CANCELLATION_WINDOW_HOURS: "2",
+      BOOKING_MIN_LEAD_MINUTES: "120",
+      BOOKING_HORIZON_DAYS: "45",
       RATE_LIMIT_LOGIN_MAX: "3",
       RATE_LIMIT_LOGIN_WINDOW_MS: "30000",
     });
@@ -33,6 +39,10 @@ describe("loadConfig", () => {
     expect(config.port).toBe(4000);
     expect(config.business.bufferMinutes).toBe(10);
     expect(config.business.cancellationWindowHours).toBe(2);
+    expect(config.bookingWindow).toEqual({
+      minLeadMinutes: 120,
+      horizonDays: 45,
+    });
     expect(config.rateLimit.login).toEqual({
       max: 3,
       windowMs: 30000,
@@ -51,5 +61,31 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({ BUSINESS_OPEN_TIME: "18:00", BUSINESS_CLOSE_TIME: "09:00" }),
     ).toThrow();
+  });
+
+  it("rechaza valores no enteros en la ventana de reserva", () => {
+    expect(() => loadConfig({ BOOKING_MIN_LEAD_MINUTES: "30.5" })).toThrow();
+    expect(() => loadConfig({ BOOKING_HORIZON_DAYS: "abc" })).toThrow();
+  });
+
+  it("rechaza valores fuera de rango en la ventana de reserva", () => {
+    expect(() => loadConfig({ BOOKING_MIN_LEAD_MINUTES: "-1" })).toThrow();
+    expect(() => loadConfig({ BOOKING_MIN_LEAD_MINUTES: "10081" })).toThrow();
+    expect(() => loadConfig({ BOOKING_HORIZON_DAYS: "0" })).toThrow();
+    expect(() => loadConfig({ BOOKING_HORIZON_DAYS: "366" })).toThrow();
+  });
+
+  it("rechaza una anticipacion mayor que el horizonte", () => {
+    expect(() =>
+      loadConfig({ BOOKING_MIN_LEAD_MINUTES: "1441", BOOKING_HORIZON_DAYS: "1" }),
+    ).toThrow();
+    expect(() =>
+      loadConfig({ BOOKING_MIN_LEAD_MINUTES: "1440", BOOKING_HORIZON_DAYS: "1" }),
+    ).not.toThrow();
+  });
+
+  it("usa los valores por defecto cuando la ventana de reserva viene vacia", () => {
+    const config = loadConfig({ BOOKING_MIN_LEAD_MINUTES: "", BOOKING_HORIZON_DAYS: "" });
+    expect(config.bookingWindow).toEqual({ minLeadMinutes: 60, horizonDays: 30 });
   });
 });

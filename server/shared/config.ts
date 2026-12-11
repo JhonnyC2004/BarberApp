@@ -9,6 +9,10 @@ function toMinutes(time: string): number {
   return (hours ?? 0) * 60 + (minutes ?? 0);
 }
 
+function emptyEnvToUndefined(value: unknown): unknown {
+  return value === "" ? undefined : value;
+}
+
 function parseOrigins(raw: string | undefined): string[] | undefined {
   if (!raw) {
     return undefined;
@@ -49,12 +53,26 @@ const rateLimitSchema = z.object({
   }),
 });
 
+const MINUTES_PER_DAY = 24 * 60;
+
+const bookingWindowSchema = z.object({
+  minLeadMinutes: z.preprocess(
+    emptyEnvToUndefined,
+    z.coerce.number().int().min(0).max(10_080).default(60),
+  ),
+  horizonDays: z.preprocess(
+    emptyEnvToUndefined,
+    z.coerce.number().int().min(1).max(365).default(30),
+  ),
+});
+
 const configSchema = z
   .object({
     nodeEnv: z.enum(["development", "test", "production"]).default("development"),
     port: z.coerce.number().int().positive().max(65535).default(3000),
     timezone: z.string().min(1).default("America/Guayaquil"),
     business: businessSchema,
+    bookingWindow: bookingWindowSchema,
     auth: authSchema,
     rateLimit: rateLimitSchema,
   })
@@ -64,6 +82,14 @@ const configSchema = z
         code: "custom",
         message: "BETTER_AUTH_SECRET must be set in production",
         path: ["auth", "secret"],
+      });
+    }
+
+    if (value.bookingWindow.minLeadMinutes > value.bookingWindow.horizonDays * MINUTES_PER_DAY) {
+      ctx.addIssue({
+        code: "custom",
+        message: "minLeadMinutes must not exceed horizonDays * 1440",
+        path: ["bookingWindow", "minLeadMinutes"],
       });
     }
   });
@@ -80,6 +106,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       closeTime: env.BUSINESS_CLOSE_TIME,
       bufferMinutes: env.BUSINESS_BUFFER_MINUTES,
       cancellationWindowHours: env.CANCELLATION_WINDOW_HOURS,
+    },
+    bookingWindow: {
+      minLeadMinutes: env.BOOKING_MIN_LEAD_MINUTES,
+      horizonDays: env.BOOKING_HORIZON_DAYS,
     },
     auth: {
       secret: env.BETTER_AUTH_SECRET,

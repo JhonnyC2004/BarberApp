@@ -45,7 +45,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Hecho |
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
-| INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Pendiente |
+| INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | En curso |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Pendiente |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Pendiente |
@@ -257,19 +257,22 @@ reutiliza `05/06`.
     índices extra por `starts_at` y caché de `Intl.DateTimeFormat`.
 
 ### INC-07 — Motor de disponibilidad (dominio puro)
-- **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** M
+- **Estado:** En curso · **Hito:** M3 · **Tamaño:** M
 - **Objetivo:** cálculo de slots correcto y testeable sin BD.
 - **Depende de:** INC-06.
 - **Alcance:** función pura `(fecha, barbero, servicio, horarioBase, buffer,
-  citas, excepciones, bloqueos, ventanaReserva) → slots`; reutiliza **la lógica**
-  de `practica-sdd` (no la firma):
-  rangos bloqueados `[inicio, fin+buffer)`, intervalos semiabiertos; respeta
-  horario, feriados y duración 15/30; el buffer debe caber antes del cierre
-  (`blocked_until` ≤ cierre del horario base o de la excepción). Recibe como
-  parámetros la **anticipación mínima** y el **horizonte máximo** de la ventana
-  de reserva (valores configurables, a definir antes de INC-07/09) y excluye
-  los slots fuera de esa ventana. Recibe además los `BarberBlock` del barbero
-  y los resta como rangos ocupados.
+  citas, excepciones, bloqueos, ventanaReserva, now) → slots`; reutiliza **la
+  lógica** de `practica-sdd` (no la firma): rejilla de inicios cada **15 min
+  anclada a `openTime`** (o a la apertura de la excepción), rangos bloqueados
+  `[inicio, fin+buffer)`, intervalos semiabiertos; respeta horario, feriados y
+  duración 15/30; solo las citas con `status <> 'CANCELLED'` ocupan; el buffer
+  debe caber antes del cierre (`blocked_until` ≤ cierre del horario base o de la
+  excepción). Devuelve `{ startsAt, endsAt, blockedUntil }` por slot. Recibe
+  como parámetros la **anticipación mínima** (60 min) y el **horizonte máximo**
+  (30 días) desde config (`BOOKING_MIN_LEAD_MINUTES` /
+  `BOOKING_HORIZON_DAYS`) y excluye los slots fuera de esa ventana; el instante
+  actual (`now`) se inyecta para que el cálculo sea determinista. Recibe además
+  los `BarberBlock` del barbero y los resta como rangos ocupados.
 - **Criterios de aceptación:**
   - Sin solapes; días cerrados sin slots.
   - Último slot válido solo si cabe con buffer; citas contiguas en el límite
@@ -277,10 +280,16 @@ reutiliza `05/06`.
   - Slot con `blocked_until` posterior al cierre → excluido; slot anterior a
     la anticipación mínima o posterior al horizonte máximo → excluido.
   - Slot dentro de un bloqueo del barbero → excluido.
+  - Borde de anticipación **inclusivo**: `startsAt === now + anticipación`
+    entra; un minuto/paso antes no.
+  - Horizonte por día de negocio: día **+30 incluido**, **+31 excluido**.
+  - **A4:** el horizonte se evalúa sobre `startsAt`; `blocked_until` solo se
+    compara contra el cierre del horario.
 - **Pruebas:** `U` exhaustivas: límites, buffer, día completo, feriado, contiguos,
-  bordes de cierre (sin BD).
-- **Decisión pendiente (A4):** si el horizonte máximo se evalúa sobre
-  `starts_at` o sobre `blocked_until`. Resolver antes de implementar.
+  bordes de cierre, anticipación, horizonte y bloqueos (sin BD).
+- **A4 (resuelto 2026-12-11):** el horizonte máximo se evalúa sobre `startsAt`
+  comparando la fecha de negocio del slot con `now + 30 días` (día +30 incluido,
+  +31 excluido); `blocked_until` solo se compara contra el cierre del horario.
 
 ### INC-08 — Endpoint de disponibilidad
 - **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** S
@@ -296,6 +305,10 @@ reutiliza `05/06`.
 - **A2 (resuelto 2026-12-10):** la disponibilidad excluye barberos `INACTIVE`
   (y los listados de barberos muestran solo activos); INC-09 revalida el
   estado igualmente al reservar.
+- **M-05 (seguimiento de INC-07):** el motor asume citas/bloqueos ya filtrados
+  por el barbero consultado. El endpoint debe filtrar por `barberId` (anti-IDOR)
+  y cubrirlo con una prueba de integración, además de validar con Zod
+  `barber`/`date`/`service`.
 
 ### INC-09 — Reserva de cita (núcleo)
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L
@@ -309,9 +322,10 @@ reutiliza `05/06`.
   cita existente con su **estado actual** (aunque luego haya sido cancelada);
   unicidad `(usuario, clave)` ante reintentos paralelos; sin header no hay
   garantía de idempotencia. Validar barbero activo (`User.status = ACTIVE`,
-  fuente de verdad del estado de cuenta) y slot válido dentro de la ventana de
-  reserva (anticipación mínima / horizonte máximo, valores por definir antes
-  de INC-07/09); revalidar dentro de la transacción (bajo
+  fuente de verdad del estado de cuenta), slot válido dentro de la ventana de
+  reserva (anticipación mínima 60 min / horizonte máximo 30 días, desde config)
+  y **pertenencia a la rejilla de 15 min anclada a `openTime`** (misma regla que
+  INC-07); revalidar dentro de la transacción (bajo
   `pg_advisory_xact_lock` por barbero) el calendario, la ventana de reserva y
   que el slot no caiga en un `BarberBlock` (bloqueo-vs-cita es garantía de
   app; la exclusión cubre cita-vs-cita). Códigos: solape, slot bloqueado o
