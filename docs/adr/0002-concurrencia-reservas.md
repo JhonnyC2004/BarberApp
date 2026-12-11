@@ -5,7 +5,7 @@
 - **Decisores:** Desarrollador responsable
 - **Reemplaza a:** ninguno
 - **Reemplazado por:** ninguno
-- **Relacionados:** ADR-0001
+- **Relacionados:** ADR-0001, ADR-0005
 
 ## Contexto
 

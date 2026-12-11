@@ -120,8 +120,13 @@ hechos confirmados.
 
 - TypeScript `strict`; evitar `any` injustificado.
 - Arquitectura **modular por dominio** (auth, users, clients, services, calendar,
-  availability, appointments, admin, shared). Un módulo no lee tablas de otro
-  directamente: usa su interfaz pública.
+  blocks, availability, appointments, admin, shared). Un módulo no lee tablas de
+  otro directamente: usa su interfaz pública.
+- **Deuda temporal conocida:** mientras no existan los módulos `users` y
+  `appointments`, `blocks` consulta la tabla `users` y `calendar` consulta
+  `appointments` directamente. Al crearse esos módulos (INC-09/INC-11/INC-14)
+  esas lecturas deben migrar a su interfaz pública; no ampliar la deuda a nuevos
+  módulos.
 - Fechas almacenadas en **UTC** (`timestamptz`); se presentan en
   `America/Guayaquil`. No comparar fechas como strings en la lógica de negocio.
 - Dinero en **centavos de USD** (`price_cents`).
