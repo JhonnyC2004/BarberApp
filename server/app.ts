@@ -3,6 +3,7 @@ import { toNodeHandler } from "better-auth/node";
 import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
 import { auth } from "./auth/auth.js";
 import { createAdminRouter, createAuthRouter } from "./auth/routes.js";
+import { createAvailabilityRouter } from "./availability/routes.js";
 import { createBlocksRouter } from "./blocks/routes.js";
 import { createAdminCalendarRouter } from "./calendar/routes.js";
 import { createAdminServicesRouter, createPublicServicesRouter } from "./services/routes.js";
@@ -12,10 +13,12 @@ import { requestLogger } from "./shared/http.js";
 import { logger } from "./shared/logger.js";
 import { InMemoryRateLimiter, type RateLimitOptions } from "./shared/rate-limit.js";
 import { originGuard } from "./shared/security.js";
+import { createPublicUsersRouter } from "./users/routes.js";
 
 export interface CreateAppOptions {
   config?: AppConfig;
   loginRateLimit?: RateLimitOptions;
+  readRateLimit?: RateLimitOptions;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -40,8 +43,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   const loginLimiter = new InMemoryRateLimiter(options.loginRateLimit ?? config.rateLimit.login);
+  const readLimiter = new InMemoryRateLimiter(options.readRateLimit ?? config.rateLimit.read);
   app.use("/api", createAuthRouter({ loginLimiter }));
   app.use("/api", createPublicServicesRouter());
+  app.use("/api", createPublicUsersRouter({ readLimiter }));
+  app.use("/api", createAvailabilityRouter({ config, readLimiter }));
   app.use("/api/admin", createAdminRouter());
   app.use("/api/admin", createAdminServicesRouter());
   app.use("/api/admin", createAdminCalendarRouter({ config }));

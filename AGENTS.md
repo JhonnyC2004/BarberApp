@@ -16,9 +16,10 @@ desarrollador responsable del mantenimiento.
 - Fase: **implementación incremental**. INC-01 (bootstrap, Docker y CI), INC-02
   (esquema Prisma, migraciones y no-solapamiento), INC-03 (Better Auth + roles),
   INC-04 (middleware transversal: validación, errores, Origin, rate limit y
-  logging), INC-05 (catálogo de servicios) e INC-06 (calendario de negocio,
-  feriados y bloqueos) completados. La API tiene auth, hardening, catálogo y
-  calendario; el siguiente paso es el motor de disponibilidad (INC-07).
+  logging), INC-05 (catálogo de servicios), INC-06 (calendario de negocio,
+  feriados y bloqueos) e INC-07 (motor de disponibilidad puro) completados.
+  INC-08 (endpoint de disponibilidad y listado de barberos) está en curso. La
+  API tiene auth, hardening, catálogo, calendario y motor de disponibilidad.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).

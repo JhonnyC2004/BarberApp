@@ -21,6 +21,10 @@ describe("loadConfig", () => {
       max: 5,
       windowMs: 60000,
     });
+    expect(config.rateLimit.read).toEqual({
+      max: 60,
+      windowMs: 60000,
+    });
   });
 
   it("lee variables del entorno", () => {
@@ -34,6 +38,8 @@ describe("loadConfig", () => {
       BOOKING_HORIZON_DAYS: "45",
       RATE_LIMIT_LOGIN_MAX: "3",
       RATE_LIMIT_LOGIN_WINDOW_MS: "30000",
+      RATE_LIMIT_READ_MAX: "20",
+      RATE_LIMIT_READ_WINDOW_MS: "15000",
     });
 
     expect(config.port).toBe(4000);
@@ -46,6 +52,10 @@ describe("loadConfig", () => {
     expect(config.rateLimit.login).toEqual({
       max: 3,
       windowMs: 30000,
+    });
+    expect(config.rateLimit.read).toEqual({
+      max: 20,
+      windowMs: 15000,
     });
   });
 

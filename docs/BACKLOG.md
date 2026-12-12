@@ -45,8 +45,8 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-04 | Middleware transversal | M1 | S | 03 | Hecho |
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Hecho |
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
-| INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | En curso |
-| INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Pendiente |
+| INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Hecho |
+| INC-08 | Endpoint de disponibilidad | M3 | S | 07 | En curso |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Pendiente |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Pendiente |
@@ -257,7 +257,7 @@ reutiliza `05/06`.
     índices extra por `starts_at` y caché de `Intl.DateTimeFormat`.
 
 ### INC-07 — Motor de disponibilidad (dominio puro)
-- **Estado:** En curso · **Hito:** M3 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M3 · **Tamaño:** M
 - **Objetivo:** cálculo de slots correcto y testeable sin BD.
 - **Depende de:** INC-06.
 - **Alcance:** función pura `(fecha, barbero, servicio, horarioBase, buffer,
@@ -290,25 +290,50 @@ reutiliza `05/06`.
 - **A4 (resuelto 2026-12-11):** el horizonte máximo se evalúa sobre `startsAt`
   comparando la fecha de negocio del slot con `now + 30 días` (día +30 incluido,
   +31 excluido); `blocked_until` solo se compara contra el cierre del horario.
+- **Cierre (2026-12-11):** motor puro en `server/availability/availability.ts`
+  con rejilla de 15 min, buffer antes del cierre, anticipación inclusiva,
+  horizonte por fecha de negocio, citas/bloqueos como rangos semiabiertos y
+  guardas de entrada (`date` real, `durationMin > 0`, `bufferMinutes >= 0`);
+  `businessDateInTimeZone` en `server/calendar/`; ventana de reserva en config
+  (`BOOKING_MIN_LEAD_MINUTES=60`, `BOOKING_HORIZON_DAYS=30`, variables vacías
+  usan el default). Revisión cruzada aprobada tras corregir M-01..M-04; M-05 se
+  trasladó a INC-08. Verificado: `typecheck`, `lint`, `format:check`, **76/76**
+  unitarios y **52/52** de integración contra PostgreSQL real.
 
 ### INC-08 — Endpoint de disponibilidad
-- **Estado:** Pendiente · **Hito:** M3 · **Tamaño:** S
-- **Objetivo:** exponer el motor vía HTTP con datos reales.
+- **Estado:** En curso · **Hito:** M3 · **Tamaño:** S
+- **Objetivo:** exponer el motor vía HTTP con datos reales y listar los barberos
+  reservables.
 - **Depende de:** INC-05, INC-06, INC-07.
-- **Alcance:** `GET /availability?barber=&date=&service=`; carga
-  citas/excepciones/servicio/bloqueos y delega en el motor.
+- **Alcance (aprobado 2026-12-11):**
+  - `GET /api/availability?barberId=&serviceId=&date=` público: carga
+    excepción de calendario, citas no canceladas y bloqueos **del barbero
+    consultado**, el servicio activo y delega en el motor.
+  - `GET /api/barbers` público: `{ id, name }` solo de usuarios `BARBER` con
+    `User.status = ACTIVE`.
+  - Validación de query con Zod (`validateQuery`): `barberId`/`serviceId`
+    obligatorios y `date` fecha de negocio real (`YYYY-MM-DD`).
+  - **Semántica:** barbero inexistente, no `BARBER` o `INACTIVE` → **404**;
+    servicio inexistente o inactivo → **404**; día cerrado o sin slots → **200**
+    `{ slots: [] }`; query inválida → **400** `VALIDATION_ERROR`.
+  - Rate limit de lectura `rateLimit.read` (`max: 60`, `windowMs: 60_000`, por
+    IP), configurable por `RATE_LIMIT_READ_MAX` / `RATE_LIMIT_READ_WINDOW_MS` e
+    inyectable con `readRateLimit?` en `CreateAppOptions` (pruebas de 429).
 - **Criterios de aceptación:**
   - Slots coherentes con el motor; parámetros inválidos → 400.
   - Día cerrado → lista vacía; respuesta estable para la UI.
-- **Pruebas:** `C` contrato del endpoint; `I` con datos reales (vacío, ocupado,
-  feriado).
+  - La disponibilidad de un barbero **no** se ve afectada por citas/bloqueos de
+    otro (filtro por `barberId`, anti-IDOR), cubierto por integración.
+  - `GET /api/barbers` no expone barberos `INACTIVE` ni otros roles.
+- **Pruebas:** `C` contrato del endpoint (400/404/200 vacío); `I` con datos
+  reales (vacío, ocupado, feriado, apertura especial) y **anti-IDOR cruzado**
+  entre dos barberos; `S` rate limit de lectura (429).
 - **A2 (resuelto 2026-12-10):** la disponibilidad excluye barberos `INACTIVE`
   (y los listados de barberos muestran solo activos); INC-09 revalida el
   estado igualmente al reservar.
-- **M-05 (seguimiento de INC-07):** el motor asume citas/bloqueos ya filtrados
-  por el barbero consultado. El endpoint debe filtrar por `barberId` (anti-IDOR)
-  y cubrirlo con una prueba de integración, además de validar con Zod
-  `barber`/`date`/`service`.
+- **M-05 (resuelto en INC-08):** el motor asume citas/bloqueos ya filtrados por
+  el barbero consultado. El endpoint filtra por `barberId` y lo cubre con una
+  prueba de integración cruzada, además de la validación Zod de la query.
 
 ### INC-09 — Reserva de cita (núcleo)
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L

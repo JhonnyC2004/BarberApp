@@ -6,6 +6,7 @@ import { prisma } from "../db/prisma.js";
 import { ApiError } from "../shared/errors.js";
 import { lockBarber } from "../shared/locks.js";
 import { validateBody } from "../shared/validation.js";
+import { findBarberAccount } from "../users/queries.js";
 import { findBarberBlockConflicts, toConflictDetails } from "../calendar/conflicts.js";
 import {
   createBarberBlockSchema,
@@ -49,10 +50,7 @@ function resolveTargetBarberId(user: AuthUser, requested: string | undefined): s
 }
 
 async function ensureBarber(tx: Prisma.TransactionClient, barberId: string): Promise<void> {
-  const barber = await tx.user.findUnique({
-    where: { id: barberId },
-    select: { role: true, status: true },
-  });
+  const barber = await findBarberAccount(tx, barberId);
 
   if (!barber || barber.role !== Role.BARBER) {
     throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");

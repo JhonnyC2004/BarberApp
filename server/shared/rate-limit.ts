@@ -1,3 +1,6 @@
+import type { NextFunction, Request, Response } from "express";
+import { ApiError } from "./errors.js";
+
 export interface RateLimitOptions {
   max: number;
   windowMs: number;
@@ -85,4 +88,30 @@ export class InMemoryRateLimiter {
   private secondsUntil(resetAt: number, now: number): number {
     return Math.max(1, Math.ceil((resetAt - now) / 1000));
   }
+}
+
+/** Clave por IP para limites globales (login ya usa IP + identificador). */
+export function ipRateLimitKey(req: Request): string {
+  return req.ip ?? req.socket.remoteAddress ?? "desconocido";
+}
+
+/**
+ * Middleware de rate limit por IP. Responde 429 con `Retry-After` y el mismo
+ * formato de error uniforme que el resto de la API.
+ */
+export function rateLimitMiddleware(
+  limiter: InMemoryRateLimiter,
+  message = "Demasiadas solicitudes. Intenta de nuevo mas tarde.",
+) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const decision = limiter.consume(ipRateLimitKey(req));
+
+    if (!decision.allowed) {
+      res.setHeader("Retry-After", String(decision.retryAfterSeconds));
+      next(new ApiError(429, "RATE_LIMITED", message));
+      return;
+    }
+
+    next();
+  };
 }
