@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db/prisma.js";
 
 export interface BarberBlockRange {
@@ -10,8 +11,9 @@ export async function findBarberBlocksInRange(
   barberId: string,
   rangeStart: Date,
   rangeEnd: Date,
+  client: Prisma.TransactionClient = prisma,
 ): Promise<BarberBlockRange[]> {
-  return prisma.barberBlock.findMany({
+  return client.barberBlock.findMany({
     where: {
       barberId,
       startsAt: { lt: rangeEnd },

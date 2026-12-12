@@ -47,7 +47,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Hecho |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Hecho |
-| INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
+| INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | En curso |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Pendiente |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Pendiente |
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Pendiente |
@@ -341,7 +341,7 @@ reutiliza `05/06`.
   bloqueantes**. `docs/REVIEW_CURRENT.md` limpio (sin revisión activa).
 
 ### INC-09 — Reserva de cita (núcleo)
-- **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L
+- **Estado:** En curso · **Hito:** M4 · **Tamaño:** L
 - **Objetivo:** crear citas sin doble reserva ni duplicados, con idempotencia
   opcional.
 - **Depende de:** INC-02, INC-08.

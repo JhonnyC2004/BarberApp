@@ -18,9 +18,10 @@ desarrollador responsable del mantenimiento.
   INC-04 (middleware transversal: validación, errores, Origin, rate limit y
   logging), INC-05 (catálogo de servicios), INC-06 (calendario de negocio,
   feriados y bloqueos), INC-07 (motor de disponibilidad puro) e INC-08
-  (endpoint de disponibilidad y listado de barberos) completados. El siguiente
-  paso es INC-09 (reserva de cita con concurrencia e idempotencia). La API tiene
-  auth, hardening, catálogo, calendario y disponibilidad.
+  (endpoint de disponibilidad y listado de barberos) completados. INC-09
+  (reserva de cita con concurrencia e idempotencia) está implementado y
+  pendiente de revisión cruzada. La API tiene auth, hardening, catálogo,
+  calendario, disponibilidad y reserva de citas.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -136,11 +137,9 @@ hechos confirmados.
 - Arquitectura **modular por dominio** (auth, users, clients, services, calendar,
   blocks, availability, appointments, admin, shared). Un módulo no lee tablas de
   otro directamente: usa su interfaz pública.
-- **Deuda temporal conocida:** mientras no existan los módulos `users` y
-  `appointments`, `blocks` consulta la tabla `users` y `calendar` consulta
-  `appointments` directamente. Al crearse esos módulos (INC-09/INC-11/INC-14)
-  esas lecturas deben migrar a su interfaz pública; no ampliar la deuda a nuevos
-  módulos.
+- **Interfaces públicas:** `users` y `appointments` ya existen; `blocks` y
+  `calendar` consumen sus interfaces. Deuda temporal de lecturas cruzadas:
+  ninguna conocida; no ampliarla en módulos nuevos.
 - Fechas almacenadas en **UTC** (`timestamptz`); se presentan en
   `America/Guayaquil`. No comparar fechas como strings en la lógica de negocio.
 - Dinero en **centavos de USD** (`price_cents`).

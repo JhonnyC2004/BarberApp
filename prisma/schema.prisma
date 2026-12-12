@@ -158,6 +158,8 @@ model Appointment {
   status             AppointmentStatus @default(CONFIRMED)
   cancelledAt        DateTime?         @map("cancelled_at") @db.Timestamptz(6)
   cancellationReason String?           @map("cancellation_reason")
+  idempotencyKey     String?           @map("idempotency_key")
+  idempotencyHash    String?           @map("idempotency_hash")
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -165,6 +167,7 @@ model Appointment {
   barber  User    @relation("BarberAppointments", fields: [barberId], references: [id], onDelete: Restrict)
   service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
 
+  @@unique([clientId, idempotencyKey])
   @@index([barberId, startsAt])
   @@index([clientId, startsAt])
   @@map("appointments")

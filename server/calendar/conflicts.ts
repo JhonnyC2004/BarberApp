@@ -1,5 +1,6 @@
-import { AppointmentStatus, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import type { ApiErrorDetail } from "../../shared/contracts.js";
+import { findConfirmedAppointmentsInRange } from "../appointments/queries.js";
 import { businessDayRange, zonedDateTimeToUtc, type ResolvedBusinessDay } from "./calendar.js";
 
 export interface AppointmentConflict {
@@ -27,20 +28,7 @@ export async function findCalendarConflicts(
 ): Promise<AppointmentConflict[]> {
   const { start: dayStart, end: dayEnd } = businessDayRange(params.date, params.timeZone);
 
-  const appointments = await tx.appointment.findMany({
-    where: {
-      status: AppointmentStatus.CONFIRMED,
-      startsAt: { lt: dayEnd },
-      blockedUntil: { gt: dayStart },
-    },
-    select: {
-      id: true,
-      barberId: true,
-      startsAt: true,
-      endsAt: true,
-      blockedUntil: true,
-    },
-  });
+  const appointments = await findConfirmedAppointmentsInRange(dayStart, dayEnd, tx);
 
   if (params.resolved.closed) {
     return appointments.map((appointment) => ({
@@ -70,17 +58,19 @@ export async function findBarberBlockConflicts(
   tx: Prisma.TransactionClient,
   params: BlockConflictParams,
 ): Promise<AppointmentConflict[]> {
-  const appointments = await tx.appointment.findMany({
-    where: {
-      barberId: params.barberId,
-      status: AppointmentStatus.CONFIRMED,
-      startsAt: { lt: params.endsAt },
-      blockedUntil: { gt: params.startsAt },
-    },
-    select: { id: true, barberId: true, startsAt: true, endsAt: true },
-  });
+  const appointments = await findConfirmedAppointmentsInRange(
+    params.startsAt,
+    params.endsAt,
+    tx,
+    params.barberId,
+  );
 
-  return appointments;
+  return appointments.map((appointment) => ({
+    id: appointment.id,
+    barberId: appointment.barberId,
+    startsAt: appointment.startsAt,
+    endsAt: appointment.endsAt,
+  }));
 }
 
 export function toConflictDetails(conflicts: AppointmentConflict[]): ApiErrorDetail[] {
