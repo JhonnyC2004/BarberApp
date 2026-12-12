@@ -458,7 +458,7 @@ anteriores; este archivo es la memoria del proyecto.
   Sin ADR nuevo.
 
 ### 2026-12-11 — [INC-08: Endpoint de disponibilidad y listado de barberos]
-- **Estado:** En curso (pendiente de revisión cruzada)
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-11)
 - **Hecho:**
   - **Cierre de INC-07:** revisión cruzada aprobada; se corrigieron M-01..M-04
     (estado de cita derivado de Prisma, validación de fecha de negocio, variables
@@ -486,13 +486,15 @@ anteriores; este archivo es la memoria del proyecto.
   - `.env.example` y `docker-compose.yml` documentan las variables de rate
     limit de lectura.
 - **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
-  `npm test` (**76/76**) y `npm run test:int` (**61/61**, 9 nuevas) contra
-  PostgreSQL real; `npm run build` en verde. Cobertura nueva: listado de
-  barberos activos, 400/404/200 vacío, día cerrado, apertura especial,
-  ocupación por cita/bloqueo, anti-IDOR cruzado entre dos barberos y 429 con
+  `npm test` (**85/85**, 12 archivos) y `npm run test:int` (**64/64**, 7
+  archivos) contra PostgreSQL real; `npm run build` en verde. Cobertura nueva:
+  listado de barberos activos, 400/404/200 vacío, día cerrado, apertura
+  especial, ocupación por cita/bloqueo, anti-IDOR cruzado entre dos barberos,
+  `CANCELLED` no ocupa, fecha pasada/fuera de horizonte → vacío y 429 con
   límite inyectado.
-- **Pendiente / siguiente:** revisión cruzada (`/inc-auditar INC-08`); después,
-  **INC-09** (reserva de cita con concurrencia e idempotencia).
+- **Pendiente / siguiente:** **INC-09** (reserva de cita con concurrencia e
+  idempotencia), aún sin iniciar. `M-01` y `M-02` de la revisión quedaron
+  aceptados como diferidos no bloqueantes.
 - **Decisiones nuevas:** ninguna que requiera ADR; se mantiene ADR-0002
   (exclusión) y ADR-0005 (locks). La ventana de lectura (60/min por IP) es
   configuración operativa.
