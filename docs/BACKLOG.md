@@ -46,7 +46,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-05 | Catálogo de servicios | M2 | S | 02,03,04 | Hecho |
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Hecho |
-| INC-08 | Endpoint de disponibilidad | M3 | S | 07 | En curso |
+| INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Hecho |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Pendiente |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Pendiente |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Pendiente |
@@ -301,7 +301,7 @@ reutiliza `05/06`.
   unitarios y **52/52** de integración contra PostgreSQL real.
 
 ### INC-08 — Endpoint de disponibilidad
-- **Estado:** En curso · **Hito:** M3 · **Tamaño:** S
+- **Estado:** Hecho · **Hito:** M3 · **Tamaño:** S
 - **Objetivo:** exponer el motor vía HTTP con datos reales y listar los barberos
   reservables.
 - **Depende de:** INC-05, INC-06, INC-07.
@@ -334,36 +334,67 @@ reutiliza `05/06`.
 - **M-05 (resuelto en INC-08):** el motor asume citas/bloqueos ya filtrados por
   el barbero consultado. El endpoint filtra por `barberId` y lo cubre con una
   prueba de integración cruzada, además de la validación Zod de la query.
+- **Cierre (2026-12-11):** verificado con `typecheck`, `lint`, `format:check`,
+  **85/85** unitarios (12 archivos) y **64/64** de integración (7 archivos)
+  contra PostgreSQL real. `M-01` (bucket de lectura compartido por IP) y `M-02`
+  (cast de `res.locals.query`) quedan **aceptados como diferidos no
+  bloqueantes**. `docs/REVIEW_CURRENT.md` limpio (sin revisión activa).
 
 ### INC-09 — Reserva de cita (núcleo)
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** L
-- **Objetivo:** crear citas sin doble reserva ni duplicados.
+- **Objetivo:** crear citas sin doble reserva ni duplicados, con idempotencia
+  opcional.
 - **Depende de:** INC-02, INC-08.
-- **Alcance:** `POST /appointments` autenticado como `CLIENT`; transacción;
-  pre-chequeo para UX; `blocked_until` + snapshots; capturar violación de
-  exclusión (`23P01`) → **409**; `Idempotency-Key` **opcional al enviar**,
-  vinculada a `(usuario, clave)` + hash canonicalizado del payload: reuso por
-  el mismo usuario con payload distinto → 409; reintento idéntico devuelve la
-  cita existente con su **estado actual** (aunque luego haya sido cancelada);
-  unicidad `(usuario, clave)` ante reintentos paralelos; sin header no hay
-  garantía de idempotencia. Validar barbero activo (`User.status = ACTIVE`,
-  fuente de verdad del estado de cuenta), slot válido dentro de la ventana de
-  reserva (anticipación mínima 60 min / horizonte máximo 30 días, desde config)
-  y **pertenencia a la rejilla de 15 min anclada a `openTime`** (misma regla que
-  INC-07); revalidar dentro de la transacción (bajo
-  `pg_advisory_xact_lock` por barbero) el calendario, la ventana de reserva y
-  que el slot no caiga en un `BarberBlock` (bloqueo-vs-cita es garantía de
-  app; la exclusión cubre cita-vs-cita). Códigos: solape, slot bloqueado o
-  fuera de ventana → 409; sin sesión → 401.
+- **Alcance (fijado 2026-12-11):**
+  - `POST /api/appointments` autenticado como `CLIENT`: **401** sin sesión y
+    **403** si el rol es distinto de `CLIENT`.
+  - Body `.strict()` `{ barberId, serviceId, startsAt }`; `startsAt` ISO 8601
+    **con offset explícito** (`Z` o `±HH:MM`). `clientId` se toma **siempre de
+    la sesión** y el body no admite `clientId` (cierra **A8**: no se reserva a
+    nombre de otro cliente).
+  - Respuesta: **201** `{ appointment }` al crear y **200** `{ appointment }`
+    en replay idéntico.
+  - Errores: **400** validación (body o `Idempotency-Key`); **401** sin
+    sesión; **403** rol distinto de `CLIENT`; **404** barbero inexistente, no
+    `BARBER` o `INACTIVE`, o servicio inexistente/inactivo; **409** cuando el
+    slot no está disponible (fuera de la rejilla de 15 min, fuera de horario o
+    de la ventana de reserva, dentro de un `BarberBlock` o en solape) o por
+    violación de exclusión `23P01`. **Nunca 500** por conflicto de agenda.
+  - **Idempotencia opcional** con header `Idempotency-Key`: opcional al
+    enviar; si viene, se aplica `trim` y debe ser no vacío y **≤ 128
+    caracteres** (inválida → **400**). Alcance `(clientId, idempotencyKey)` +
+    **hash SHA-256 canónico** sobre `{ barberId, serviceId, startsAt }` con
+    `startsAt` normalizado a UTC (`toISOString()`). Solo se persiste junto con
+    la cita creada: `400`/`404`/`409` **no consumen la clave**. Replay idéntico
+    (`mismo clientId`, misma clave y mismo hash) devuelve la cita existente con
+    su **estado actual** (incluso si luego fue `CANCELLED`) con **200**,
+    **antes** de revalidar disponibilidad. Mismo `(clientId, key)` con hash
+    distinto → **409**. Sin header no hay garantía de idempotencia.
+  - **Transacción única:** `lockBarber` (`barber:<id>`) y luego `lockDate`
+    (`date:<YYYY-MM-DD>` en `America/Guayaquil`), todas las lecturas con `tx`,
+    reutilización del motor `getAvailableSlots` como oráculo del slot,
+    congelación de snapshots (`durationMin`, `priceCents`) desde el servicio y
+    cálculo de `endsAt`/`blockedUntil` (buffer global). La exclusión de BD sigue
+    siendo la verdad cita-vs-cita; bloqueo-vs-cita se valida en la transacción
+    (ADR-0002/ADR-0005).
+  - Rate limit de escritura: **diferido a INC-15**.
 - **Criterios de aceptación:**
-  - Reserva válida persiste; solape → 409.
+  - Reserva válida persiste (201) con snapshots congelados; solape → 409.
   - Dos solicitudes paralelas → **una sola** persiste.
-  - Reintento idéntico no duplica y devuelve la cita existente (estado
-    actual); reutilización de la misma clave por el mismo usuario con payload
-    distinto → 409; sin sesión → 401.
-- **Pruebas:** `U` construcción de rango/reglas; `I` creación/conflicto; `I`
-  **concurrencia** (paralelo con buffer); `I` idempotencia; `I` slot bloqueado
-  → rechazado; `S` authz.
+  - Idempotencia: reintento idéntico no duplica y devuelve la cita con su
+    estado actual (200; incluso `CANCELLED`); misma clave con payload distinto
+    → 409; clave inválida → 400; `400`/`404`/`409` no consumen la clave.
+  - `clientId` siempre de la sesión; un `clientId` en el payload se rechaza
+    (`.strict()`, sin mass-assignment) y no se reserva a nombre de otro (A8).
+  - Sin sesión → 401; rol distinto de `CLIENT` → 403.
+  - Barbero/servicio inexistente o inactivo → 404; conflicto de agenda → 409
+    (nunca 500).
+- **Pruebas:** `U` construcción de rango, hash canónico y validación de la
+  clave; `I` creación/conflicto; `I` **concurrencia** (paralelo con buffer);
+  `I` idempotencia y replay tras `CANCELLED`; `I` bloqueo-vs-reserva →
+  rechazado; `S` authz por rol y ownership/mass-assignment.
+- **A8 (resuelto 2026-12-11):** `clientId` siempre de la sesión; el MVP **no**
+  registra citas en nombre de otro cliente.
 
 ### INC-10 — Cancelación y transiciones de estado
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** M
