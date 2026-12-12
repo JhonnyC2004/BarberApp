@@ -67,6 +67,25 @@ export interface BarberBlockListResponse {
   blocks: BarberBlockDto[];
 }
 
+export interface BarberDto {
+  id: string;
+  name: string;
+}
+
+export interface BarberListResponse {
+  barbers: BarberDto[];
+}
+
+export interface AvailabilitySlotDto {
+  startsAt: string;
+  endsAt: string;
+  blockedUntil: string;
+}
+
+export interface AvailabilityResponse {
+  slots: AvailabilitySlotDto[];
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;

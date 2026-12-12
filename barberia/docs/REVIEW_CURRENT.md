@@ -1,126 +1,116 @@
-# Reporte de Pruebas y Revisión — INC-07: Motor de disponibilidad (dominio puro)
+# Reporte de Pruebas y Revisión — INC-08
 
 > Handoff temporal entre el Tester/Auditor y el Constructor (ver `AGENTS.md` §10).
 > El Tester/Auditor escribe este archivo; el Constructor lo lee y corrige.
 > Al cerrar el incremento se limpia este archivo (vuelve a "sin revisión activa").
 
-- **Incremento:** INC-07
+- **Incremento:** INC-08 — Endpoint de disponibilidad y listado de barberos
 - **Fecha:** 2026-12-11
-- **Estado general:** APROBADO (sin hallazgos `C-*`; hay `M-*` a corregir o aceptar)
-
-## Pruebas ejecutadas
-
-| Comando | Resultado |
-|---|---|
-| `npm run typecheck` (`tsc --noEmit`) | En verde |
-| `npm run lint` (`eslint .`) | En verde |
-| `npm run format:check` (`prettier --check .`) | En verde |
-| `npm test` | **73/73** unitarios (10 archivos) |
-| `npm run test:int` | **52/52** contra PostgreSQL real (Docker disponible en esta sesión); sin regresiones |
-
-Base previa al aporte de auditoría: 62/62. Se añadieron **11 pruebas** (8 en
-`server/availability/availability.test.ts`, 2 en `server/calendar/calendar.test.ts`
-y el ajuste del caso de estados).
+- **Estado general:** APROBADO (sin `C-*`; 2 `M-*` no bloqueantes)
 
 ## 1. Hallazgos Críticos (Bloquean cierre — corregir obligatorio)
 
-_Sin hallazgos._
+_Sin hallazgos._ No se encontraron defectos funcionales, de seguridad ni de
+contrato que bloqueen el cierre del incremento.
 
-No hay endpoints, auth, BD, logs ni PII nuevos: el incremento es una función pura
-más config y un helper de calendario. La superficie de ataque queda para INC-08.
+Puntos verificados sin hallazgo:
+
+- **Validación en el borde:** `availabilityQuerySchema` exige
+  `barberId`/`serviceId` (no vacíos, ≤100) y `date` como fecha de negocio real;
+  parámetros repetidos (arrays) o fechas imposibles (`2026-02-30`) → 400
+  `VALIDATION_ERROR` con detalle por campo. Desconocidos se descartan.
+- **Anti-IDOR:** citas y bloqueos se consultan siempre filtrando por
+  `barberId` (`server/availability/routes.ts:50-51`), cubierto por integración
+  cruzada entre dos barberos.
+- **Autorización/enumeración:** barbero inexistente, `CLIENT` o `INACTIVE` →
+  mismo 404; servicio inactivo/inexistente → 404. `GET /api/barbers` solo
+  expone `{ id, name }` de `BARBER` activos (`server/users/queries.ts:11-24`).
+- **Rate limit:** ambos endpoints públicos pasan por `rateLimitMiddleware`
+  (429 + `Retry-After`, formato de error uniforme).
+- **Mass-assignment / datos sensibles:** endpoints de solo lectura; no hay PII
+  ni internos en respuestas ni logs.
+- **Intervalos semiabiertos y TZ:** el rango del día se calcula en
+  `America/Guayaquil` y se convierte a `timestamptz`
+  (`server/calendar/calendar.ts:150-155`); las consultas usan
+  `startsAt < rangeEnd` / `blockedUntil > rangeStart` (correcto para
+  `[starts, end)`). Cita `CANCELLED` no ocupa.
+- **Índices:** `Appointment` y `BarberBlock` ya tienen `@@index([barberId,
+  startsAt])`; la consulta del endpoint está soportada.
 
 ## 2. Hallazgos Mayores / Mejoras Recomendadas
 
-- **[M-01]** `server/availability/availability.ts:14` — `AvailabilityAppointmentStatus`
-  duplica el enum `AppointmentStatus` de Prisma. Si se añade un estado nuevo, el
-  compilador no lo señala y el filtro `status !== "CANCELLED"` lo tratará como
-  ocupante en silencio.
-  - **Acción sugerida:** derivar la unión de `AppointmentStatus` (import solo de
-    tipo) o de una constante compartida; la pureza no exige duplicar el enum.
+### M-01 — El rate limit de lectura es un bucket compartido entre endpoints
 
-- **[M-02]** `server/availability/availability.ts:84-88` — no se valida que `date`
-  sea una fecha de negocio real (`isBusinessDate` existe y no se usa):
-  `businessDateToUtcDate("2026-02-30")` normaliza a `2026-03-02` y podría devolver
-  slots de un día inexistente.
-  - **Acción sugerida:** validar con Zod en el borde HTTP (INC-08) y documentar
-    el contrato de entrada del motor; opcionalmente fallar rápido aquí.
+- **Ubicación:** `server/app.ts:46` (instancia única) aplicada en
+  `server/app.ts:49` (`/api/barbers`) y `server/app.ts:50`
+  (`/api/availability`).
+- **Impacto:** el presupuesto de 60 req/min por IP es **conjunto** para ambos
+  endpoints: una pantalla que consulte barberos y disponibilidad consume 2 por
+  vista, y varios clientes detrás de una misma IP/NAT comparten el bucket. No
+  es un fallo (protege la BD en conjunto), pero la semántica no está
+  documentada y puede sorprender en operación.
+- **Acción sugerida:** documentar que el límite es compartido por IP en
+  `docs/BACKLOG.md`/`.env.example`, o instanciar un limiter por endpoint si se
+  desea un presupuesto independiente. No bloqueante.
 
-- **[M-03]** `server/shared/config.ts:55` — con `z.coerce.number()`,
-  `BOOKING_MIN_LEAD_MINUTES=""` coacciona a `0` (pasa `min(0)`) y desactiva la
-  anticipación mínima en silencio en vez de usar el default `60`. Es el mismo
-  patrón preexistente de otras variables, pero aquí desactiva una restricción
-  operativa. (`BOOKING_HORIZON_DAYS=""` sí falla por `min(1)`.)
-  - **Acción sugerida:** preprocesar `""` → `undefined` en el loader (helper
-    compartido) para que aplique el default.
+### M-02 — Cast de `res.locals.query` en la ruta de disponibilidad
 
-- **[M-04]** `server/availability/availability.ts:70` — el contrato puro no valida
-  entradas degeneradas (`durationMin <= 0`, `bufferMinutes < 0`): con valores
-  negativos puede producir slots con `endsAt < startsAt`. Hoy config y catálogo
-  los validan aguas arriba, pero el motor no lo garantiza.
-  - **Acción sugerida:** documentarlo en el JSDoc o añadir guardas baratas al
-    inicio (`durationMin > 0`, `bufferMinutes >= 0`).
-
-- **[M-05]** `docs/BACKLOG.md` (INC-08, seguimiento de seguridad) — el motor
-  asume que `appointments` y `blocks` ya vienen filtrados por el barbero
-  consultado (comentario en `availability.ts:48-51`). Si el endpoint olvida el
-  filtro por `barberId` (anti-IDOR), la disponibilidad filtraría la ocupación de
-  otros barberos.
-  - **Acción sugerida:** cubrir en INC-08 con una prueba de integración que
-    verifique el filtro por propietario, además de la validación Zod de
-    `barber`/`date`/`service`.
-
-- **[M-06]** (diferido, ya aceptado antes) `server/calendar/calendar.ts:46-52` —
-  `businessDateInTimeZone` construye un `Intl.DateTimeFormat` por invocación. El
-  motor lo llama una vez por consulta; se mantiene diferido hasta medir.
-  - **Acción sugerida:** caché por zona si aparece como cuello de botella.
+- **Ubicación:** `server/availability/routes.ts:32`
+  (`res.locals.query as AvailabilityQuery`).
+- **Impacto:** el cast anula el chequeo de tipos entre el esquema Zod y el
+  consumidor; si el esquema cambia y la ruta no, TypeScript no lo detecta. El
+  riesgo real es bajo porque `validateQuery` valida justo antes.
+- **Acción sugerida:** tipar `validateQuery` de forma genérica
+  (`<S extends z.ZodType>`) y anotar `res.locals` con el tipo inferido
+  (`Response<unknown, { query: z.infer<S> }>`) para eliminar el cast. No
+  bloqueante.
 
 ## 3. Cobertura de Pruebas Añadida / Faltante
 
-Añadida (auditoría):
+### Pruebas añadidas (solo archivos de test)
 
-- [x] `blocked_until` cabe **exacto** en el cierre (último slot 16:45 con 15 min y buffer 0) y se pierde con buffer 1
-- [x] Borde semiabierto por ambos extremos de una cita (`[10:00, 10:35)`: entra 09:30 y 10:45, no 10:30)
-- [x] Solo `CANCELLED` libera el cupo (`CONFIRMED`/`COMPLETED`/`NO_SHOW` ocupan)
-- [x] Bloqueo que cruza medianoche desde el día anterior
-- [x] Bloqueo que empieza justo en el cierre (no afecta) y bloqueo que cubre todo el día (lista vacía)
-- [x] Anticipación con precisión de instante (30 s descartan el slot de 10:00)
-- [x] Anticipación 0: conserva el inicio actual y descarta los pasados
-- [x] Horizonte anclado a la **fecha de negocio** de `now`, no a la fecha UTC (22:00 local)
-- [x] `now` pasado el cierre o duración mayor que el día → lista vacía
-- [x] `businessDateInTimeZone` en cruce de año y con zona desconocida (`RangeError`)
+| Archivo | Nivel | Casos |
+|---|---|---|
+| `server/availability/schemas.test.ts` (nuevo) | `U` | query válida + trim + descarte de desconocidos; campos obligatorios; fechas no reales (`2026-02-30`, `2026-13-01`, `2026-1-1`, ISO con hora…); bisiesto válido; ids vacíos/largos/no-string; `date` repetida como array |
+| `server/shared/validation.test.ts` (nuevo) | `U` | `validateQuery` guarda la query parseada en `res.locals.query` y continúa; query inválida → `ApiError` 400 `VALIDATION_ERROR` con detalles por campo y sin tocar `res.locals` |
+| `server/shared/rate-limit.test.ts` (ampliado) | `U` | `ipRateLimitKey` prioriza `req.ip` → `socket.remoteAddress` → `"desconocido"`; middleware deja pasar con cupo; 429 `RATE_LIMITED` + `Retry-After` al agotarlo |
+| `server/availability/availability.int.test.ts` (ampliado) | `I`/`C`/`S` | `/api/barbers` excluye `INACTIVE` y `CLIENT`; query repetida → 400; cita `CANCELLED` no ocupa; fecha pasada y fuera de horizonte → 200 `{slots:[]}`; 429 también en `/api/availability`; config del negocio/ventana fijada en el test para no depender del `.env` local |
 
-Faltante (fuera de alcance, para INC-08):
+### Comandos ejecutados (todos en verde)
 
-- [ ] Integración del endpoint: parámetros inválidos → 400, día cerrado → lista vacía, filtro por barbero (anti-IDOR)
+- `npm run typecheck` OK
+- `npm run lint` OK
+- `npm run format:check` OK
+- `npm test` → **85/85** (12 archivos; línea base INC-08: 76, +9 nuevos)
+- `npm run test:int` (PostgreSQL real, Docker Compose `db` healthy) →
+  **64/64** (7 archivos; línea base: 61, +3 nuevos)
+
+### Cobertura existente que se conserva
+
+- 404 barbero inexistente/no barbero/inactivo; 404 servicio inexistente/inactivo.
+- 400 por campos faltantes y fecha inválida.
+- Día cerrado → 200 vacío; apertura especial (10:00–12:00) respetada.
+- Ocupación por cita con buffer y anti-IDOR cruzado entre dos barberos.
+- Bloqueos aplicados solo al barbero dueño.
+
+### Faltante / opcional (no bloqueante)
+
+- No se asserta el orden por nombre de `/api/barbers` (depende de la colación
+  de la BD; bajo valor).
+- No hay caso explícito `ADMIN` excluido de `/api/barbers` (el filtro por rol
+  `BARBER` y el caso `CLIENT` ya cubierto lo hacen equivalente; registrarlo
+  obligaría a otra alta sujeta al rate limit de sign-up de Better Auth).
 
 ## 4. Veredicto para el Constructor
 
-- [x] Sin ítems `C-*` abiertos.
-- [ ] Ítems `M-*` corregidos o aceptados explícitamente (M-01..M-04 corregibles en este incremento; M-05 va a INC-08; M-06 diferido).
-- [ ] Actualizar el conteo de pruebas en `docs/PROGRESS.md` (73/73 unitarios) al cerrar.
-- [ ] Limpiar este archivo al cerrar el incremento.
+**APROBADO** para cierre. No hay `C-*` que corregir. Los `M-01` y `M-02` son
+mejoras no bloqueantes: pueden aceptarse explícitamente por el humano o
+corregirse antes del cierre (M-01 documental/config, M-02 de tipado). Las
+verificaciones de la DoD del incremento están cubiertas: criterios de
+aceptación del backlog probados, suite unitaria e integración en verde,
+typecheck/lint/formato limpios, sin cambios en código de producción por parte
+del Tester/Auditor.
 
-## 5. Correcciones del Constructor (2026-12-11)
-
-- **[M-01] Corregido:** `AvailabilityAppointmentStatus` ahora se deriva del enum
-  `AppointmentStatus` de Prisma mediante `import type`, sin duplicar la unión.
-- **[M-02] Corregido:** `getAvailableSlots` valida `isBusinessDate(date)` y lanza
-  `RangeError` ante fechas inexistentes/formato inválido; el contrato de entrada
-  queda documentado en el JSDoc (el borde HTTP seguirá validando con Zod en
-  INC-08).
-- **[M-03] Corregido:** helper `emptyEnvToUndefined` en `config.ts`: `""` en
-  `BOOKING_MIN_LEAD_MINUTES` / `BOOKING_HORIZON_DAYS` equivale a ausente y aplica
-  los defaults `60` / `30`.
-- **[M-04] Corregido:** guardas baratas al inicio del motor: `durationMin` finito
-  y `> 0`, `bufferMinutes` finito y `>= 0`; en caso contrario, `RangeError`.
-- **[M-05] Trasladado a INC-08:** anotado en `docs/BACKLOG.md` (filtro por
-  `barberId` anti-IDOR + prueba de integración y validación Zod del endpoint).
-- **[M-06] Sin cambios:** se mantiene diferido por decisión previa (caché de
-  `Intl.DateTimeFormat` hasta medir).
-
-Pruebas de regresión añadidas: fecha de negocio inválida, duraciones/buffers
-degenerados y variables de entorno vacías.
-
-Verificación tras corregir: `npm run typecheck`, `npm run lint`,
-`npm run format:check` en verde; `npm test` **76/76** y `npm run test:int`
-**52/52** contra PostgreSQL real.
+Al cerrar: actualizar el estado de INC-08 a `Hecho` en `docs/BACKLOG.md`,
+anotar el cierre en `docs/PROGRESS.md` y limpiar este archivo a la plantilla
+"sin revisión activa".

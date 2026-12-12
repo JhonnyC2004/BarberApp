@@ -51,6 +51,10 @@ const rateLimitSchema = z.object({
     max: z.coerce.number().int().min(1).max(1000).default(5),
     windowMs: z.coerce.number().int().min(1000).max(86_400_000).default(60_000),
   }),
+  read: z.object({
+    max: z.coerce.number().int().min(1).max(1000).default(60),
+    windowMs: z.coerce.number().int().min(1000).max(86_400_000).default(60_000),
+  }),
 });
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -120,6 +124,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       login: {
         max: env.RATE_LIMIT_LOGIN_MAX,
         windowMs: env.RATE_LIMIT_LOGIN_WINDOW_MS,
+      },
+      read: {
+        max: env.RATE_LIMIT_READ_MAX,
+        windowMs: env.RATE_LIMIT_READ_WINDOW_MS,
       },
     },
   });

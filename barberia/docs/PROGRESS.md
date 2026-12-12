@@ -431,7 +431,7 @@ anteriores; este archivo es la memoria del proyecto.
   arquitectura de runtime); documentada en `AGENTS.md` §10.
 
 ### 2026-12-11 — [INC-07: Motor de disponibilidad (dominio puro)]
-- **Estado:** En curso (pendiente de revisión cruzada del Tester/Auditor)
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-11)
 - **Hecho:**
   - Ventana de reserva en config con defaults aprobados: `bookingWindow`
     (`minLeadMinutes: 60`, `horizonDays: 30`), leída de
@@ -456,3 +456,43 @@ anteriores; este archivo es la memoria del proyecto.
 - **Decisiones nuevas:** **A4 resuelta** (horizonte sobre `startsAt` comparando
   fecha de negocio con `now + 30 días`; `blocked_until` solo contra el cierre).
   Sin ADR nuevo.
+
+### 2026-12-11 — [INC-08: Endpoint de disponibilidad y listado de barberos]
+- **Estado:** En curso (pendiente de revisión cruzada)
+- **Hecho:**
+  - **Cierre de INC-07:** revisión cruzada aprobada; se corrigieron M-01..M-04
+    (estado de cita derivado de Prisma, validación de fecha de negocio, variables
+    vacías → defaults y guardas de duración/buffer) y M-05 se trasladó a INC-08.
+    `docs/REVIEW_CURRENT.md` se limpió a plantilla sin revisión activa.
+  - **Rate limit de lectura:** `rateLimit.read` (`max: 60`, `windowMs: 60_000`
+    por IP) con `RATE_LIMIT_READ_MAX` / `RATE_LIMIT_READ_WINDOW_MS`;
+    middleware de 429 (`RATE_LIMITED` + `Retry-After`) e inyección de
+    `readRateLimit?` en `CreateAppOptions` para pruebas.
+  - **Contratos/borde:** `BarberDto`/`BarberListResponse` y
+    `AvailabilitySlotDto`/`AvailabilityResponse` en `shared/contracts.ts`;
+    `validateQuery` (Zod, guarda en `res.locals.query`) y
+    `availabilityQuerySchema` (`barberId`, `serviceId`, `date` real).
+  - **`GET /api/barbers` público:** devuelve `{ id, name }` solo de `BARBER`
+    con `User.status = ACTIVE`, ordenado por nombre.
+  - **`GET /api/availability` público:** resuelve barbero activo y servicio
+    activo (inexistente/inactivo → 404), carga la excepción del día, las citas
+    no canceladas y los bloqueos **del barbero consultado** y delega en
+    `getAvailableSlots`; día cerrado o sin cupo → 200 `{ slots: [] }`. Accesos
+    a datos encapsulados por módulo (`users`, `services`, `calendar`, `blocks`)
+    sin ampliar la deuda temporal documentada.
+  - Nuevo módulo `server/users/` (`listActiveBarbers`, `findActiveBarber`,
+    `findBarberAccount`); `blocks` migra su lectura de la tabla `users` a esa
+    interfaz pública (AGENTS §6).
+  - `.env.example` y `docker-compose.yml` documentan las variables de rate
+    limit de lectura.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
+  `npm test` (**76/76**) y `npm run test:int` (**61/61**, 9 nuevas) contra
+  PostgreSQL real; `npm run build` en verde. Cobertura nueva: listado de
+  barberos activos, 400/404/200 vacío, día cerrado, apertura especial,
+  ocupación por cita/bloqueo, anti-IDOR cruzado entre dos barberos y 429 con
+  límite inyectado.
+- **Pendiente / siguiente:** revisión cruzada (`/inc-auditar INC-08`); después,
+  **INC-09** (reserva de cita con concurrencia e idempotencia).
+- **Decisiones nuevas:** ninguna que requiera ADR; se mantiene ADR-0002
+  (exclusión) y ADR-0005 (locks). La ventana de lectura (60/min por IP) es
+  configuración operativa.

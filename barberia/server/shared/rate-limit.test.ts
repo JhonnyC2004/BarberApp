@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { InMemoryRateLimiter } from "./rate-limit.js";
+import type { NextFunction, Request, Response } from "express";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError } from "./errors.js";
+import { InMemoryRateLimiter, ipRateLimitKey, rateLimitMiddleware } from "./rate-limit.js";
 
 describe("InMemoryRateLimiter", () => {
   it("permite hasta el maximo y luego bloquea", () => {
@@ -36,5 +38,58 @@ describe("InMemoryRateLimiter", () => {
   it("rechaza opciones invalidas", () => {
     expect(() => new InMemoryRateLimiter({ max: 0, windowMs: 1000 })).toThrow();
     expect(() => new InMemoryRateLimiter({ max: 1, windowMs: 0 })).toThrow();
+  });
+});
+
+function fakeRequest(ip?: string, remoteAddress?: string): Request {
+  return { ip, socket: { remoteAddress } } as unknown as Request;
+}
+
+function fakeResponse(): { res: Response; headers: Record<string, string> } {
+  const headers: Record<string, string> = {};
+  const res = {
+    setHeader: (name: string, value: string) => {
+      headers[name.toLowerCase()] = value;
+    },
+  } as unknown as Response;
+
+  return { res, headers };
+}
+
+describe("ipRateLimitKey", () => {
+  it("prioriza req.ip y cae a socket.remoteAddress o a 'desconocido'", () => {
+    expect(ipRateLimitKey(fakeRequest("1.2.3.4", "5.6.7.8"))).toBe("1.2.3.4");
+    expect(ipRateLimitKey(fakeRequest(undefined, "5.6.7.8"))).toBe("5.6.7.8");
+    expect(ipRateLimitKey(fakeRequest())).toBe("desconocido");
+  });
+});
+
+describe("rateLimitMiddleware", () => {
+  it("deja pasar mientras hay cupo, sin cabeceras de bloqueo", () => {
+    const limiter = new InMemoryRateLimiter({ max: 1, windowMs: 60_000 });
+    const { res, headers } = fakeResponse();
+    const next = vi.fn();
+
+    rateLimitMiddleware(limiter)(fakeRequest("1.1.1.1"), res, next as unknown as NextFunction);
+
+    expect(next).toHaveBeenCalledWith();
+    expect(headers["retry-after"]).toBeUndefined();
+  });
+
+  it("corta con 429 RATE_LIMITED y Retry-After al agotar el cupo", () => {
+    const limiter = new InMemoryRateLimiter({ max: 1, windowMs: 60_000 });
+    limiter.consume("1.1.1.1");
+
+    const { res, headers } = fakeResponse();
+    const next = vi.fn();
+
+    rateLimitMiddleware(limiter)(fakeRequest("1.1.1.1"), res, next as unknown as NextFunction);
+
+    const error = next.mock.calls[0]?.[0] as ApiError;
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(429);
+    expect(error.code).toBe("RATE_LIMITED");
+    expect(headers["retry-after"]).toBeDefined();
+    expect(Number(headers["retry-after"])).toBeGreaterThanOrEqual(1);
   });
 });
