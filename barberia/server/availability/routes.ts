@@ -1,11 +1,9 @@
 import { Router } from "express";
 import type { AvailabilityResponse, AvailabilitySlotDto } from "../../shared/contracts.js";
+import { findOccupyingAppointmentsForBarber } from "../appointments/queries.js";
 import { findBarberBlocksInRange } from "../blocks/queries.js";
 import { businessDayRange } from "../calendar/calendar.js";
-import {
-  findCalendarExceptionByDate,
-  findOccupyingAppointmentsForBarber,
-} from "../calendar/queries.js";
+import { findCalendarExceptionByDate } from "../calendar/queries.js";
 import { findActiveServiceById } from "../services/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { ApiError } from "../shared/errors.js";

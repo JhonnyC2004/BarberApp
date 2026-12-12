@@ -498,3 +498,41 @@ anteriores; este archivo es la memoria del proyecto.
 - **Decisiones nuevas:** ninguna que requiera ADR; se mantiene ADR-0002
   (exclusión) y ADR-0005 (locks). La ventana de lectura (60/min por IP) es
   configuración operativa.
+
+### 2026-12-11 — [INC-09: Reserva de cita (implementación)]
+- **Estado:** En curso (implementado; pendiente de revisión cruzada)
+- **Hecho:**
+  - `POST /api/appointments` con `requireRole("CLIENT")`; `clientId` siempre de
+    la sesión y body `.strict()` (un `clientId` en payload → 400).
+  - Validación Zod de `startsAt` ISO 8601 con offset y de `Idempotency-Key`
+    opcional (trim, 1–128 caracteres). Respuestas 201 (crea) / 200 (replay).
+  - Idempotencia persistida en `appointments.idempotency_key` /
+    `idempotency_hash` con unique `(client_id, idempotency_key)` y CHECK de
+    pareja + formato SHA-256; hash canónico de
+    `{barberId, serviceId, startsAt.toISOString()}`. Replay devuelve el estado
+    actual (incluido `CANCELLED`) antes de revalidar; misma clave con payload
+    distinto → 409 `IDEMPOTENCY_CONFLICT`; 400/404/409 no consumen la clave.
+  - Transacción con `lockBarber` → `lockDate` (ADR-0005), lecturas con `tx`,
+    reutilización de `getAvailableSlots`, snapshots `durationMin`/`priceCents` y
+    cálculo de `endsAt`/`blockedUntil`. Conflicto de disponibilidad y violación
+    de exclusión (`23P01`/`appointments_no_overlap`) → 409
+    `SLOT_UNAVAILABLE`; `P2002` de idempotencia se resuelve como replay o 409.
+  - Nuevo módulo `server/appointments/` (`routes`, `schemas`, `queries`,
+    `idempotency`). `calendar` deja de leer la tabla `appointments`: ahora usa
+    la interfaz pública de `appointments` (AGENTS §6); `services` y `blocks`
+    aceptan el cliente de transacción en sus lecturas.
+  - Migración `20261211140000_appointment_idempotency` (columnas, unique y
+    CHECK) aplicada desde cero en una BD temporal sin diferencias.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
+  `npm test` (**92/92**, 13 archivos), `npm run test:int` (**76/76**, 8
+  archivos) contra PostgreSQL real y `npm run build` en verde. Cobertura nueva:
+  hash/validación unitaria; 201 con snapshots; 400 por `clientId`/`startsAt`/
+  clave inválida; 401/403; 404 barbero/servicio inactivo; 409 fuera de rejilla,
+  solape y bloqueo; idempotencia (replay, conflicto de payload, no consumo tras
+  404/409, replay tras `CANCELLED`); concurrencia de slot e idempotente.
+- **Pendiente / siguiente:** revisión cruzada (`/inc-auditar INC-09`); después,
+  **INC-10** (cancelación y transiciones de estado). Rate limit de escritura
+  sigue diferido a INC-15.
+- **Decisiones nuevas:** ninguna que requiera ADR; se mantienen ADR-0002 y
+  ADR-0005. La forma de persistir idempotencia (columnas + unique) es detalle de
+  implementación.

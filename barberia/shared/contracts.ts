@@ -86,6 +86,27 @@ export interface AvailabilityResponse {
   slots: AvailabilitySlotDto[];
 }
 
+export const APPOINTMENT_STATUSES = ["CONFIRMED", "CANCELLED", "COMPLETED", "NO_SHOW"] as const;
+
+export type AppointmentStatusDto = (typeof APPOINTMENT_STATUSES)[number];
+
+export interface AppointmentDto {
+  id: string;
+  clientId: string;
+  barberId: string;
+  serviceId: string;
+  startsAt: string;
+  endsAt: string;
+  blockedUntil: string;
+  durationMin: number;
+  priceCents: number;
+  status: AppointmentStatusDto;
+}
+
+export interface AppointmentResponse {
+  appointment: AppointmentDto;
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;
