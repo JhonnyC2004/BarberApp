@@ -50,7 +50,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Hecho |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Hecho |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Hecho |
-| INC-12 | UI cliente | M5 | L | 08,09,10,11 | Pendiente |
+| INC-12 | UI cliente | M5 | L | 08,09,10,11 | Hecho |
 | INC-13 | UI barbero | M6 | M | 10,11 | Pendiente |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Pendiente |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Pendiente |
@@ -538,7 +538,7 @@ reutiliza `05/06`.
   limpio. Sin ADR nuevo (las lecturas no cambian ADR-0002 ni ADR-0005).
 
 ### INC-12 — UI cliente
-- **Estado:** Pendiente · **Hito:** M5 · **Tamaño:** L
+- **Estado:** Hecho · **Hito:** M5 · **Tamaño:** L
 - **Objetivo:** flujo completo de reserva para el cliente.
 - **Depende de:** INC-08, INC-09, INC-10, INC-11.
 - **Alcance:** registro/login; ver servicios; ver disponibilidad; reservar; "mis
@@ -548,7 +548,41 @@ reutiliza `05/06`.
 - **Criterios de aceptación:**
   - Reserva y cancelación end-to-end contra la API real.
   - Conflicto muestra mensaje claro; no se accede a datos ajenos.
-- **Pruebas:** `E2E` happy path + conflicto + cancelación; formato de fecha/moneda.
+- **B2 (resuelto 2026-12-12 — excepción a la estrategia de pruebas):** **no** se
+  instala `react-router` (navegación por estado/vistas en React) y **no** se
+  instala `@playwright/test`: el humano acepta **diferir E2E en navegador real**
+  y cubrir la UI cliente con **pruebas unitarias/de componentes y de API**.
+  No se añaden dependencias nuevas en este incremento.
+- **Lineamientos de implementación (fijados 2026-12-12):**
+  - Ampliar el proxy `/api` de `vite.config.mts` hacia `http://localhost:3000`.
+  - Añadir `CreateAppointmentRequest` en `shared/contracts.ts`.
+  - Bootstrap de sesión con `GET /api/me` al cargar (tras `POST /api/register`
+    con `201` la respuesta ya trae cookies de sesión activa; no re-login).
+  - Guarda de rol `CLIENT` antes de reservar (si la sesión no es `CLIENT`, no
+    mostrar el flujo de reserva).
+  - `Idempotency-Key` generada con `crypto.randomUUID()` **por intento** de
+    reserva (una clave nueva por envío, no reutilizar tras un error).
+  - Enviar **explícitamente** body JSON en cancelación (`{}` o `{ reason }`)
+    para no depender del M-01 diferido de INC-10 (POST sin body → 400).
+  - Cruce de nombres: `GET /api/barbers` y `GET /api/services` para mostrar
+    barbero y servicio en listados/availability.
+  - Formateo con `Intl`: locale `es-EC`, zona `America/Guayaquil` y USD desde
+    `priceCents / 100`.
+- **Pruebas:** `U` de formateo (`Intl`) y del cliente API con `fetch` mockeado;
+  `C` de contratos de request (body JSON, `Idempotency-Key`, guarda de rol).
+  Sin dependencias nuevas (B2); E2E real diferido.
+- **Cierre (2026-12-12):** revisión cruzada aprobada (0 hallazgos `C-*`).
+  Corregidos **M-01** (mensajes por `error.code`: `SLOT_UNAVAILABLE`,
+  `CANCELLATION_WINDOW_CLOSED`, `INVALID_STATE`, `CLOSE_TOO_EARLY`, etc., con
+  texto según la operación), **M-03** (manejo central de 401: `onUnauthorized`
+  limpia la sesión en la UI y vuelve al login) y **M-06** (`App.tsx` dividido en
+  `components/Notice`, `views/AuthForm`, `views/Booking`, `views/MyAppointments`
+  y `errors.ts`; `App` solo orquesta). El humano aceptó **`M-02`, `M-04` y
+  `M-05` como diferidos/no bloqueantes** (refresco secundario, una sola página
+  de 50 y sin pruebas de interacción por B2). Verificado: **137/137** unitarios
+  y **127/127** de integración (PostgreSQL real; incluye 7 pruebas añadidas por
+  el auditor), `typecheck`, `lint`, `format:check` y `build` en verde. Sin
+  dependencias nuevas ni migración. `docs/REVIEW_CURRENT.md` limpio.
 
 ### INC-13 — UI barbero
 - **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** M

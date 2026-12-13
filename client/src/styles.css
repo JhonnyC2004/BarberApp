@@ -5,17 +5,160 @@
     -apple-system,
     "Segoe UI",
     sans-serif;
+  background: #f5f3ef;
+  color: #22201d;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
 }
 
 .app {
-  max-width: 32rem;
-  padding: 2rem;
-  text-align: center;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.card {
+  background: #fffdf9;
+  border: 1px solid #ddd6cc;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin-top: 1rem;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b9ad9c;
+  border-radius: 0.5rem;
+  background: #fffdf9;
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+button.active {
+  background: #22201d;
+  color: #fffdf9;
+}
+
+.form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+input,
+select {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid #b9ad9c;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #22201d;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+button.selected {
+  background: #2f6f4f;
+  color: #fff;
+  border-color: #2f6f4f;
+}
+
+.appointments {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.appointments li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e7e0d6;
+  padding-bottom: 0.75rem;
+}
+
+.status {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.status.confirmed {
+  color: #2f6f4f;
+}
+
+.status.cancelled {
+  color: #9c3b3b;
+}
+
+.notice {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+}
+
+.notice.error {
+  background: #fdeaea;
+  color: #8a2424;
+}
+
+.notice.success {
+  background: #e6f4ea;
+  color: #1f5c39;
+}
+
+@media (max-width: 30rem) {
+  .app {
+    padding: 0.75rem;
+  }
+
+  .card {
+    padding: 0.75rem;
+  }
+
+  .topbar {
+    justify-content: flex-start;
+  }
 }

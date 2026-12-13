@@ -18,6 +18,18 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
+export interface RegisterRequest {
+  username: string;
+  fullName: string;
+  phone?: string;
+  password: string;
+}
+
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}
+
 export interface ServiceDto {
   id: string;
   name: string;
@@ -117,6 +129,13 @@ export interface PaginationDto {
 export interface AppointmentListResponse {
   appointments: AppointmentDto[];
   pagination: PaginationDto;
+}
+
+/** Body de reserva de INC-09 consumido por la UI cliente (INC-12). */
+export interface CreateAppointmentRequest {
+  barberId: string;
+  serviceId: string;
+  startsAt: string;
 }
 
 /** Bodies de las transiciones de estado de INC-10 (todos validados con Zod estricto). */

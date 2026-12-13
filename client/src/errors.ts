@@ -1,0 +1,43 @@
+import { ApiClientError } from "./api";
+
+export interface Notice {
+  kind: "error" | "success";
+  text: string;
+}
+
+export type Operation = "reserve" | "cancel" | "close" | "auth" | "generic";
+
+/** Codigos del API (AGENTS §6): mensaje especifico en vez de un texto unico. */
+const CODE_MESSAGES: Record<string, string> = {
+  SLOT_UNAVAILABLE: "Ese horario ya no está disponible. Elige otro.",
+  IDEMPOTENCY_CONFLICT: "Ya enviaste esta reserva con otros datos. Revisa tus citas.",
+  CANCELLATION_WINDOW_CLOSED: "Ya no es posible cancelar: faltan menos de 4 horas.",
+  CANCEL_WINDOW_CLOSED: "Ya no es posible cancelar: faltan menos de 4 horas.",
+  INVALID_STATE: "La cita cambió de estado. Actualiza la lista.",
+  CLOSE_TOO_EARLY: "La cita aún no está lista para cerrar.",
+  REASSIGN_NOT_ALLOWED: "Esa cita no se puede reasignar.",
+  BARBER_INACTIVE: "El barbero no está activo.",
+  FORBIDDEN: "Tu sesión no permite realizar esta acción.",
+  UNAUTHENTICATED: "Tu sesión terminó. Ingresa de nuevo.",
+  VALIDATION_ERROR: "Revisa los datos enviados.",
+  RATE_LIMITED: "Demasiados intentos. Espera un momento.",
+};
+
+/** M-01: un 409 significa cosas distintas segun la operacion y el error.code. */
+export function errorMessage(
+  error: unknown,
+  fallback: string,
+  operation: Operation = "generic",
+): string {
+  if (error instanceof ApiClientError) {
+    if (error.code === "SLOT_UNAVAILABLE" && operation === "cancel") {
+      return "No se pudo cancelar la cita. Vuelve a intentarlo.";
+    }
+    if (error.code === "SLOT_UNAVAILABLE" && operation === "close") {
+      return "No se pudo cerrar la cita. Vuelve a intentarlo.";
+    }
+    return CODE_MESSAGES[error.code] ?? (error.message || fallback);
+  }
+
+  return fallback;
+}

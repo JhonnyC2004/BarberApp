@@ -652,3 +652,39 @@ anteriores; este archivo es la memoria del proyecto.
   diferido; cobertura con tests de componentes y API).
 - **Decisiones nuevas:** B8 y B2 resueltas (ver `docs/BACKLOG.md`); sin ADR
   nuevo — las lecturas no cambian ADR-0002 ni ADR-0005.
+
+### 2026-12-12 — [INC-12: UI cliente (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-12)
+- **Hecho:** decisión aprobada por el humano y lineamientos volcados al backlog
+  antes de abrir el incremento:
+  - **B2:** sin `react-router` (navegación por estado/vistas en React) y sin
+    `@playwright/test`; E2E en navegador real diferido, cobertura con Vitest.
+  - Proxy `/api` en Vite, `CreateAppointmentRequest`, bootstrap con `GET /api/me`,
+    guarda de rol `CLIENT`, `Idempotency-Key` por intento (`crypto.randomUUID()`),
+    body JSON explícito en cancelación, cruce con `/api/barbers` y
+    `/api/services`, e `Intl` (`es-EC`, `America/Guayaquil`, USD).
+  - Código: `client/src/api.ts` (cliente tipado con errores uniformes),
+    `client/src/format.ts` (`Intl`), `client/src/App.tsx` (vistas por estado:
+    autenticación, reserva y mis citas), `client/src/styles.css` responsive,
+    proxy `/api` en `vite.config.mts` y contratos compartidos.
+  - Tests: `client/src/api.test.ts` (fetch mockeado: bodies, Idempotency-Key,
+    errores) y `client/src/format.test.ts` (`Intl` y fecha de negocio).
+- **Correcciones de revisión:** **M-01** (mensajes por `error.code` en
+  `client/src/errors.ts`, con texto según la operación), **M-03** (`onUnauthorized`
+  en el cliente API: cualquier 401 limpia la sesión en la UI y vuelve al login)
+  y **M-06** (`App.tsx` dividido en `components/Notice`, `views/AuthForm`,
+  `views/Booking`, `views/MyAppointments` y `errors.ts`). El humano aceptó
+  **M-02**, **M-04** y **M-05** como diferidos/no bloqueantes. El auditor añadió
+  7 pruebas U (api/format/smoke SSR).
+- **Pruebas:** re-ejecutadas al cerrar: `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm test` (**137/137**, 20 archivos — 118 servidor +
+  19 cliente), `npm run test:int` (**127/127**, 10 archivos) contra PostgreSQL
+  real y `npm run build`, todas en verde. Sin dependencias nuevas ni migración.
+- **Cierre:** `docs/BACKLOG.md` → INC-12 `Hecho`; `docs/REVIEW_CURRENT.md`
+  limpio (plantilla sin revisión activa). Commit del incremento realizado a
+  petición del humano.
+- **Pendiente / siguiente:** **INC-13** (UI barbero), con **B5 resuelta**
+  (`NO_SHOW` desde `startsAt`, `COMPLETED` desde `endsAt`, servidor como verdad
+  ante `409 CLOSE_TOO_EARLY`) y filtro de pendientes de cierre en cliente.
+- **Decisiones nuevas:** B2 y B5 resueltas (ver `docs/BACKLOG.md`); sin ADR
+  nuevo (decisiones de UI y dependencias de test, no de arquitectura de runtime).
