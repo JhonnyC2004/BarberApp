@@ -24,6 +24,20 @@ export function validateBody(schema: z.ZodType) {
   };
 }
 
+/** Valida `req.params` y deja el resultado tipado en `res.locals.params`. */
+export function validateParams(schema: z.ZodType) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) {
+      next(new ApiError(400, "VALIDATION_ERROR", "Datos invalidos", formatZodIssues(result.error)));
+      return;
+    }
+
+    res.locals.params = result.data;
+    next();
+  };
+}
+
 /**
  * Valida `req.query` y deja el resultado tipado en `res.locals.query`.
  * En Express 5 `req.query` es de solo lectura, por eso no se reasigna.

@@ -107,6 +107,18 @@ export interface AppointmentResponse {
   appointment: AppointmentDto;
 }
 
+/** Paginacion simple de las lecturas de INC-11. */
+export interface PaginationDto {
+  limit: number;
+  offset: number;
+  total: number;
+}
+
+export interface AppointmentListResponse {
+  appointments: AppointmentDto[];
+  pagination: PaginationDto;
+}
+
 /** Bodies de las transiciones de estado de INC-10 (todos validados con Zod estricto). */
 export interface CancelAppointmentRequest {
   reason?: string;

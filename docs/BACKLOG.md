@@ -49,7 +49,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Hecho |
 | INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Hecho |
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Hecho |
-| INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Pendiente |
+| INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Hecho |
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Pendiente |
 | INC-13 | UI barbero | M6 | M | 10,11 | Pendiente |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Pendiente |
@@ -483,7 +483,7 @@ reutiliza `05/06`.
   INC-09/INC-10 marcado. `docs/REVIEW_CURRENT.md` limpio.
 
 ### INC-11 — Consultas: mis citas / agenda / listados
-- **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** S
+- **Estado:** Hecho · **Hito:** M4 · **Tamaño:** S
 - **Objetivo:** lecturas por rol con aislamiento de datos.
 - **Depende de:** INC-09, INC-10.
 - **Alcance:** cliente ve solo sus citas; barbero su agenda por fecha; admin
@@ -497,10 +497,45 @@ reutiliza `05/06`.
     cancelarlas con override.
 - **Pruebas:** `C` contratos; `I` filtros; `S` **IDOR** (cliente contra cita
   ajena, barbero contra otra agenda).
-- **Decisión pendiente (B8):** definir "vencida" para el filtro y la lista de
-  pendientes de cierre (`ends_at <= now` vs `blocked_until <= now`;
-  `blocked_until` = `ends_at` + buffer). Considerar que `NO_SHOW` se permite
-  desde `starts_at` y `COMPLETED` desde `ends_at` (INC-10).
+- **B8 (resuelto 2026-12-12):** "vencida / pendiente de cierre" se evalúa con
+  **`ends_at <= now`**, sin dejar huecos por el buffer (`blocked_until` no se
+  usa para este filtro). Se mantiene `NO_SHOW` habilitado desde `starts_at` y
+  `COMPLETED` desde `ends_at` (INC-10) y el cierre sigue siendo **manual**: sin
+  automatismos ni cron.
+- **Alcance de implementación (fijado 2026-12-12):**
+  - `GET /api/appointments`: lista según rol con `requireRole("CLIENT",
+    "BARBER", "ADMIN")`; filtros opcionales `date` (fecha de negocio
+    `YYYY-MM-DD` convertida con `businessDayRange` a rango UTC en
+    `America/Guayaquil`), `status`, `pendingClose` (solo `ADMIN`; `CONFIRMED` con
+    `ends_at <= now`), `limit` (default **50**, máximo **100**) y `offset`
+    (default **0**). Schemas Zod `.strict()` en la query.
+  - `GET /api/appointments/:id`: detalle con filtro por propietario; una cita
+    ajena devuelve **404** (IDOR en lectura).
+  - Queries con propiedad en `server/appointments/queries.ts`: `findForClient`,
+    `findForBarber` (la ruta solo la permite a barberos `ACTIVE`, ya que
+    `getCurrentUser` rechaza `INACTIVE`) y `findAllForAdmin` (sin filtro de
+    estado del barbero: incluye las citas futuras de barberos `INACTIVE`).
+    Roles no autorizados → **403**; el filtro `pendingClose` es exclusivo de
+    `ADMIN`.
+  - DTOs de lectura reutilizan `AppointmentDto` (sin `cancellationReason`) y
+    añaden `pagination` con `limit`/`offset`/`total`. Respuestas `{appointments,
+    pagination}` y `{appointment}`.
+- **Pruebas:** `U` schemas estrictos y constructor del `where` (propiedad,
+  fecha, estado, `ends_at <= now`); `I` listados por rol, barbero inactivo visto
+  por admin, filtros y paginación; `S` IDOR en lectura (404), 401/403 y DTO sin
+  `cancellationReason`.
+- **Cierre (2026-12-12):** revisión cruzada aprobada (0 hallazgos `C-*`).
+  Corregidos **M-01** (`orderBy` con desempate `id` para paginación
+  determinista, con prueba de paginación sobre un empate) y **M-04** (regex
+  `^[A-Za-z0-9_-]+$` en el id de ruta y mapeo de `URIError` a 400 en
+  `resolveError`; ids como `a%00b`/`%FF` responden 400 `VALIDATION_ERROR`, nunca
+  500). El humano aceptó **`M-02` y `M-03` como diferidos/no bloqueantes**
+  (duplicidad de la regla de propiedad entre helpers y `toReader` con fallback
+  a `ADMIN` por defecto). Verificado: **118/118** unitarios y **127/127** de
+  integración (PostgreSQL real, incluye 2 U + 10 I/C/S añadidas por el
+  auditor), `typecheck`, `lint`, `format:check` y `build` en verde; 5
+  migraciones aplicadas sin cambios ni pendientes. `docs/REVIEW_CURRENT.md`
+  limpio. Sin ADR nuevo (las lecturas no cambian ADR-0002 ni ADR-0005).
 
 ### INC-12 — UI cliente
 - **Estado:** Pendiente · **Hito:** M5 · **Tamaño:** L

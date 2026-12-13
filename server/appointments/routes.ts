@@ -1,6 +1,12 @@
 import { Router, type Request } from "express";
 import { Prisma, Role, UserStatus, type Appointment } from "@prisma/client";
-import type { AppointmentDto, AppointmentResponse, AuthUser } from "../../shared/contracts.js";
+import type {
+  AppointmentDto,
+  AppointmentListResponse,
+  AppointmentResponse,
+  AuthUser,
+  PaginationDto,
+} from "../../shared/contracts.js";
 import { requireRole } from "../auth/session.js";
 import { getAvailableSlots } from "../availability/availability.js";
 import { findBarberBlocksInRange } from "../blocks/queries.js";
@@ -11,25 +17,35 @@ import { findActiveServiceById } from "../services/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { ApiError } from "../shared/errors.js";
 import { lockBarber, lockDate } from "../shared/locks.js";
-import { validateBody } from "../shared/validation.js";
+import { validateBody, validateParams, validateQuery } from "../shared/validation.js";
 import { findBarberAccount } from "../users/queries.js";
 import { bookingFingerprintHash } from "./idempotency.js";
 import {
   cancelConfirmedAppointment,
   closeConfirmedAppointment,
+  findAllForAdmin,
   findAppointmentById,
   findAppointmentByClientAndIdempotencyKey,
+  findAppointmentForActor,
+  findForBarber,
+  findForClient,
   findOccupyingAppointmentsForBarber,
   reassignConfirmedAppointment,
   reopenClosedAppointment,
+  type AppointmentListFilters,
+  type AppointmentReader,
 } from "./queries.js";
 import {
+  appointmentIdParamsSchema,
+  appointmentQuerySchema,
   cancelAppointmentSchema,
   closeAppointmentSchema,
   createAppointmentSchema,
   idempotencyKeySchema,
   reassignAppointmentSchema,
   reopenAppointmentSchema,
+  type AppointmentIdParams,
+  type AppointmentQuery,
   type CancelAppointmentInput,
   type CloseAppointmentInput,
   type CreateAppointmentInput,
@@ -161,6 +177,16 @@ function invalidState(): ApiError {
   return new ApiError(409, "INVALID_STATE", "La cita no permite esta transicion");
 }
 
+function toReader(user: AuthUser): AppointmentReader {
+  if (user.role === "CLIENT") {
+    return { role: "CLIENT", clientId: user.id };
+  }
+  if (user.role === "BARBER") {
+    return { role: "BARBER", barberId: user.id };
+  }
+  return { role: "ADMIN" };
+}
+
 /**
  * Orden canonico de ADR-0005: todos los locks de barbero (ordenados
  * lexicograficamente, sin repetir) y despues el lock de la fecha de negocio.
@@ -289,6 +315,71 @@ async function resolveCreationFailure(
 export function createAppointmentsRouter(options: AppointmentsRouterOptions): Router {
   const router = Router();
   const { config } = options;
+
+  router.get(
+    "/appointments",
+    requireRole("CLIENT", "BARBER", "ADMIN"),
+    validateQuery(appointmentQuerySchema),
+    async (_req, res) => {
+      const user = res.locals.user as AuthUser;
+      const query = res.locals.query as AppointmentQuery;
+
+      if (query.pendingClose && user.role !== "ADMIN") {
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "Sin permisos para filtrar citas pendientes de cierre",
+        );
+      }
+
+      const filters: AppointmentListFilters = {
+        date: query.date,
+        status: query.status,
+        pendingClose: query.pendingClose,
+        now: new Date(),
+        timeZone: config.timezone,
+        limit: query.limit,
+        offset: query.offset,
+      };
+
+      const reader = toReader(user);
+      const page =
+        reader.role === "CLIENT"
+          ? await findForClient(reader.clientId, filters)
+          : reader.role === "BARBER"
+            ? await findForBarber(reader.barberId, filters)
+            : await findAllForAdmin(filters);
+
+      const pagination: PaginationDto = {
+        limit: filters.limit,
+        offset: filters.offset,
+        total: page.total,
+      };
+      const body: AppointmentListResponse = {
+        appointments: page.items.map(toAppointmentDto),
+        pagination,
+      };
+      res.status(200).json(body);
+    },
+  );
+
+  router.get(
+    "/appointments/:id",
+    requireRole("CLIENT", "BARBER", "ADMIN"),
+    validateParams(appointmentIdParamsSchema),
+    async (_req, res) => {
+      const user = res.locals.user as AuthUser;
+      const { id } = res.locals.params as AppointmentIdParams;
+
+      const appointment = await findAppointmentForActor(prisma, id, toReader(user));
+      if (!appointment) {
+        throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+      }
+
+      const body: AppointmentResponse = { appointment: toAppointmentDto(appointment) };
+      res.status(200).json(body);
+    },
+  );
 
   router.post(
     "/appointments",

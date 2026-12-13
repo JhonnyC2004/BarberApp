@@ -610,3 +610,45 @@ anteriores; este archivo es la memoria del proyecto.
   antes de implementar, validar decisiones pendientes **B6** y **B7** y
   consistencia arquitectónica.
 - **Decisiones nuevas:** ninguna nueva; ADR-0002 actualizado en seguimiento.
+
+### 2026-12-12 — [INC-11: Consultas: mis citas / agenda / listados (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-12)
+- **Hecho:** decisión pendiente fijada por el humano y alcance volcado al backlog
+  antes de abrir el incremento:
+  - **B8:** "vencida / pendiente de cierre" se evalúa con `ends_at <= now` (sin
+    huecos por buffer); `NO_SHOW` sigue desde `starts_at`, `COMPLETED` desde
+    `ends_at` y el cierre es manual (sin cron).
+  - Lecturas por día de negocio (`businessDayRange` en `America/Guayaquil`),
+    estado, `pendingClose` (solo `ADMIN`) y paginación `limit` 50/100 + `offset`.
+  - Queries con propiedad (`findForClient`, `findForBarber`, `findAllForAdmin`),
+    IDOR en lectura → 404, roles no autorizados → 403 y DTO sin
+    `cancellationReason`.
+  - Código: DTOs de paginación en `shared/contracts.ts`, schemas estrictos de
+    query y de id de ruta, `validateParams` en `server/shared/validation.ts`,
+    constructor puro del `where`, queries con propiedad y endpoints
+    `GET /api/appointments` y `GET /api/appointments/:id`.
+  - Tests nuevos: `list.test.ts` (U del constructor del `where`), ampliación de
+    `schemas.test.ts` (U de query/id) y `queries.int.test.ts` (I/C/S de
+    listados, filtros, paginación, IDOR, RBAC y DTO sin motivo).
+- **Correcciones de revisión:** **M-01** (desempate por `id` en el `orderBy` de
+  listados, con prueba de paginación sin duplicados sobre un empate) y **M-04**
+  (regex `^[A-Za-z0-9_-]+$` en el id de ruta y `URIError` → 400 en
+  `resolveError`; antes `a%00b`/`%FF` daban 500). El humano aceptó **M-02** y
+  **M-03** como diferidos/no bloqueantes. El auditor añadió 2 U + 10 I/C/S
+  (defaults y máximos de paginación, rango semiabierto, `pendingClose` con
+  `blocked_until` en el futuro, inyección de filtros, cliente `INACTIVE`,
+  override del `ADMIN`, `offset` no seguro, params malformados).
+- **Pruebas:** re-ejecutadas al cerrar: `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm test` (**118/118**, 16 archivos),
+  `npm run test:int` (**127/127**, 10 archivos) contra PostgreSQL real y
+  `npm run build`, todas en verde. Sin migraciones nuevas (5 aplicadas).
+  Los asertos globales de `ADMIN` se hicieron relativos a las citas propias
+  porque los archivos de integración comparten la BD en paralelo.
+- **Cierre:** `docs/BACKLOG.md` → INC-11 `Hecho`; `docs/REVIEW_CURRENT.md`
+  limpio (plantilla sin revisión activa). Commit del incremento realizado a
+  petición del humano.
+- **Pendiente / siguiente:** **INC-12** (UI cliente), con **B2 resuelta** por el
+  humano: sin `react-router` y sin `@playwright/test` (E2E en navegador real
+  diferido; cobertura con tests de componentes y API).
+- **Decisiones nuevas:** B8 y B2 resueltas (ver `docs/BACKLOG.md`); sin ADR
+  nuevo — las lecturas no cambian ADR-0002 ni ADR-0005.

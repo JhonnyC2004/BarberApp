@@ -1,4 +1,5 @@
 import { AppointmentStatus, type Appointment, type Prisma } from "@prisma/client";
+import { businessDayRange } from "../calendar/calendar.js";
 import { prisma } from "../db/prisma.js";
 import type { CloseStatus } from "./status.js";
 
@@ -122,6 +123,118 @@ export async function reopenClosedAppointment(
   });
 
   return result.count === 0 ? null : findAppointmentById(client, id);
+}
+
+/** Alcance de lectura de INC-11: el `ADMIN` es la unica excepcion a la propiedad. */
+export type AppointmentReader =
+  { role: "CLIENT"; clientId: string } | { role: "BARBER"; barberId: string } | { role: "ADMIN" };
+
+export interface AppointmentListFilters {
+  /** Fecha de negocio `YYYY-MM-DD` convertida a rango UTC con `businessDayRange`. */
+  date?: string;
+  status?: AppointmentStatus;
+  /** B8: `CONFIRMED` con `ends_at <= now` (sin hueco por buffer). Solo ADMIN. */
+  pendingClose?: boolean;
+  now: Date;
+  timeZone: string;
+  limit: number;
+  offset: number;
+}
+
+export interface AppointmentPage {
+  items: Appointment[];
+  total: number;
+}
+
+/** Constructor puro del `where`: toda lectura filtra por propietario primero. */
+export function buildAppointmentWhere(
+  reader: AppointmentReader,
+  filters: AppointmentListFilters,
+): Prisma.AppointmentWhereInput {
+  const where: Prisma.AppointmentWhereInput = {};
+
+  if (reader.role === "CLIENT") {
+    where.clientId = reader.clientId;
+  } else if (reader.role === "BARBER") {
+    where.barberId = reader.barberId;
+  }
+
+  if (filters.date) {
+    const { start, end } = businessDayRange(filters.date, filters.timeZone);
+    where.startsAt = { gte: start, lt: end };
+  }
+
+  if (filters.pendingClose) {
+    where.status = AppointmentStatus.CONFIRMED;
+    where.endsAt = { lte: filters.now };
+  } else if (filters.status) {
+    where.status = filters.status;
+  }
+
+  return where;
+}
+
+async function findPage(
+  reader: AppointmentReader,
+  filters: AppointmentListFilters,
+  client: Prisma.TransactionClient,
+): Promise<AppointmentPage> {
+  const where = buildAppointmentWhere(reader, filters);
+  const [items, total] = await Promise.all([
+    client.appointment.findMany({
+      where,
+      // M-01: desempate por id para que LIMIT/OFFSET sea determinista en empates.
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: filters.limit,
+      skip: filters.offset,
+    }),
+    client.appointment.count({ where }),
+  ]);
+
+  return { items, total };
+}
+
+export function findForClient(
+  clientId: string,
+  filters: AppointmentListFilters,
+  client: Prisma.TransactionClient = prisma,
+): Promise<AppointmentPage> {
+  return findPage({ role: "CLIENT", clientId }, filters, client);
+}
+
+/**
+ * La ruta solo lo invoca para barberos `ACTIVE`: `getCurrentUser` ya rechaza
+ * cuentas `INACTIVE` (AGENTS §4).
+ */
+export function findForBarber(
+  barberId: string,
+  filters: AppointmentListFilters,
+  client: Prisma.TransactionClient = prisma,
+): Promise<AppointmentPage> {
+  return findPage({ role: "BARBER", barberId }, filters, client);
+}
+
+/** Sin filtro de estado del barbero: incluye citas de barberos `INACTIVE`. */
+export function findAllForAdmin(
+  filters: AppointmentListFilters,
+  client: Prisma.TransactionClient = prisma,
+): Promise<AppointmentPage> {
+  return findPage({ role: "ADMIN" }, filters, client);
+}
+
+/** Lectura individual con propiedad; una cita ajena se traduce a 404 en la ruta. */
+export async function findAppointmentForActor(
+  client: Prisma.TransactionClient,
+  id: string,
+  reader: AppointmentReader,
+): Promise<Appointment | null> {
+  if (reader.role === "CLIENT") {
+    return client.appointment.findFirst({ where: { id, clientId: reader.clientId } });
+  }
+  if (reader.role === "BARBER") {
+    return client.appointment.findFirst({ where: { id, barberId: reader.barberId } });
+  }
+  return client.appointment.findUnique({ where: { id } });
 }
 
 /** B6: no se guarda `reassigned_from`; el rastro es `updatedAt` + nuevo `barberId`. */

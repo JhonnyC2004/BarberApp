@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  appointmentIdParamsSchema,
+  appointmentQuerySchema,
   cancelAppointmentSchema,
   closeAppointmentSchema,
   reassignAppointmentSchema,
@@ -58,6 +60,70 @@ describe("schemas de transiciones de estado", () => {
       { barberId: "barber-2", status: "CONFIRMED" },
     ]) {
       expect(reassignAppointmentSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+describe("appointmentQuerySchema (INC-11)", () => {
+  it("aplica defaults de paginacion y coerciona los parametros", () => {
+    const parsed = appointmentQuerySchema.safeParse({});
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data).toEqual({
+        limit: 50,
+        offset: 0,
+        date: undefined,
+        status: undefined,
+        pendingClose: undefined,
+      });
+    }
+
+    const explicit = appointmentQuerySchema.safeParse({ limit: "100", offset: "7" });
+    expect(explicit.success).toBe(true);
+    if (explicit.success) {
+      expect(explicit.data.limit).toBe(100);
+      expect(explicit.data.offset).toBe(7);
+    }
+  });
+
+  it("transforma pendingClose y rechaza combinarlo con status", () => {
+    expect(appointmentQuerySchema.parse({ pendingClose: "true" }).pendingClose).toBe(true);
+    expect(appointmentQuerySchema.parse({ pendingClose: "false" }).pendingClose).toBe(false);
+
+    expect(
+      appointmentQuerySchema.safeParse({ pendingClose: "true", status: "CONFIRMED" }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza limites, fechas, estados y campos desconocidos", () => {
+    for (const bad of [
+      { limit: "0" },
+      { limit: "101" },
+      { limit: "abc" },
+      { offset: "-1" },
+      { date: "2026-02-30" },
+      { date: "10/12/2026" },
+      { status: "PENDING" },
+      { pendingClose: "yes" },
+      { unexpected: "1" },
+    ]) {
+      expect(appointmentQuerySchema.safeParse(bad).success).toBe(false);
+    }
+  });
+});
+
+describe("appointmentIdParamsSchema (INC-11)", () => {
+  it("acepta ids no UUID para poder responder 404 y rechaza vacios o largos", () => {
+    expect(appointmentIdParamsSchema.safeParse({ id: "no-existe" }).success).toBe(true);
+    expect(appointmentIdParamsSchema.safeParse({ id: "  abc  " }).success).toBe(true);
+    expect(appointmentIdParamsSchema.safeParse({ id: "" }).success).toBe(false);
+    expect(appointmentIdParamsSchema.safeParse({ id: "x".repeat(129) }).success).toBe(false);
+    expect(appointmentIdParamsSchema.safeParse({ id: "abc", extra: "1" }).success).toBe(false);
+  });
+
+  it("rechaza ids con bytes NUL u otros caracteres no permitidos (M-04)", () => {
+    for (const id of ["a\u0000b", "%FF", "a/b", "a.b", "a b", "a?b"]) {
+      expect(appointmentIdParamsSchema.safeParse({ id }).success, id).toBe(false);
     }
   });
 });

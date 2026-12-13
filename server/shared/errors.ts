@@ -35,6 +35,11 @@ export function resolveError(error: unknown): ResolvedError {
     };
   }
 
+  // M-04: Express lanza URIError al decodificar un path malformado (p. ej. %FF).
+  if (error instanceof URIError) {
+    return { status: 400, code: "VALIDATION_ERROR", message: "Datos invalidos" };
+  }
+
   if (isRecord(error)) {
     if (error.type === "entity.parse.failed") {
       return { status: 400, code: "INVALID_JSON", message: "JSON invalido" };

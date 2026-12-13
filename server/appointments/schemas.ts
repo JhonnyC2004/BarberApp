@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { APPOINTMENT_STATUSES } from "../../shared/contracts.js";
+import { isBusinessDate } from "../calendar/calendar.js";
 
 const instantSchema = z
   .string({ error: "Requerido" })
@@ -46,7 +48,38 @@ export const reassignAppointmentSchema = z
   })
   .strict();
 
+/** Parametro de ruta: no se exige UUID para que un id inexistente de 404 (INC-11). */
+export const appointmentIdSchema = z
+  .string({ error: "Requerido" })
+  .trim()
+  .min(1, "Requerido")
+  .max(128, "Maximo 128 caracteres")
+  // M-04: los ids reales son UUID; se admite ademas `-`/`_` para los tests de
+  // contrato (`no-existe`) y se rechazan bytes NUL y demas caracteres raros.
+  .regex(/^[A-Za-z0-9_-]+$/, "Id invalido");
+
+export const appointmentQuerySchema = z
+  .object({
+    date: z.string().trim().refine(isBusinessDate, "Fecha invalida (YYYY-MM-DD)").optional(),
+    status: z.enum(APPOINTMENT_STATUSES).optional(),
+    pendingClose: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === "true")),
+    limit: z.coerce.number().int().min(1, "Minimo 1").max(100, "Maximo 100").default(50),
+    offset: z.coerce.number().int().min(0, "Minimo 0").default(0),
+  })
+  .strict()
+  .refine((value) => !value.pendingClose || value.status === undefined, {
+    message: "pendingClose no se puede combinar con status",
+    path: ["pendingClose"],
+  });
+
+export const appointmentIdParamsSchema = z.object({ id: appointmentIdSchema }).strict();
+
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
+export type AppointmentIdParams = z.infer<typeof appointmentIdParamsSchema>;
+export type AppointmentQuery = z.infer<typeof appointmentQuerySchema>;
 export type CancelAppointmentInput = z.infer<typeof cancelAppointmentSchema>;
 export type CloseAppointmentInput = z.infer<typeof closeAppointmentSchema>;
 export type ReassignAppointmentInput = z.infer<typeof reassignAppointmentSchema>;
