@@ -50,7 +50,7 @@ function nextPhone(): string {
   phoneSequence += 1;
   const time = String(Date.now() % 100_000).padStart(5, "0");
   const seq = String(phoneSequence).padStart(4, "0");
-  return `+5939${time}${seq}`;
+  return `+59394${time}${seq}`;
 }
 
 function uniqueSuffix(): string {

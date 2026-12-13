@@ -107,6 +107,22 @@ export interface AppointmentResponse {
   appointment: AppointmentDto;
 }
 
+/** Bodies de las transiciones de estado de INC-10 (todos validados con Zod estricto). */
+export interface CancelAppointmentRequest {
+  reason?: string;
+}
+
+export interface CloseAppointmentRequest {
+  status: Extract<AppointmentStatusDto, "COMPLETED" | "NO_SHOW">;
+}
+
+/** Sin campos: cualquier payload se rechaza como mass-assignment. */
+export type ReopenAppointmentRequest = Record<string, never>;
+
+export interface ReassignAppointmentRequest {
+  barberId: string;
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;

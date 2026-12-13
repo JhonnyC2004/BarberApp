@@ -536,3 +536,77 @@ anteriores; este archivo es la memoria del proyecto.
 - **Decisiones nuevas:** ninguna que requiera ADR; se mantienen ADR-0002 y
   ADR-0005. La forma de persistir idempotencia (columnas + unique) es detalle de
   implementación.
+
+### 2026-12-12 — [INC-10: Cancelación y transiciones de estado (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-12)
+- **Hecho:** decisiones pendientes fijadas y volcadas al backlog antes de abrir
+  el incremento:
+  - **B6:** reasignación solo por `ADMIN` sobre citas `CONFIRMED` futuras
+    (`starts_at > now`) hacia barbero `ACTIVE`; sin `reassigned_from` ni
+    migración nueva en el MVP (rastro vía `updatedAt` + nuevo `barberId`). Con
+    dos barberos, locks ordenados lexicográficamente antes de `lockDate`
+    (orden canónico de ADR-0005).
+  - **B7:** cita pasada desatendida se cierra manualmente como `NO_SHOW`,
+    nunca `CANCELLED`; `CANCELLED` terminal y único estado que libera cupo.
+  - `docs/BACKLOG.md`: INC-10 marcado `En curso`, decisiones resueltas y alcance
+    de implementación detallado (dominio puro, schemas `.strict()`, queries
+    condicionales con `updateMany`, cuatro endpoints y política de errores).
+  - Código: `server/appointments/status.ts` (máquina de estados, ventana
+    inclusiva, reglas de cierre y de reasignación futura), schemas estrictos de
+    `cancel`/`close`/`reopen`/`reassign`, contratos de request en
+    `shared/contracts.ts`, queries condicionales con `updateMany` y los cuatro
+    endpoints en `server/appointments/routes.ts`. Todas las transacciones toman
+    `lockBarber`/`lockDate` en orden canónico; la reasignación ordena los dos
+    lock de barbero lexicográficamente, revalida bloqueos/solapes del destino y
+    traduce `23P01` a 409. Sin migración nueva (B6).
+  - Tests nuevos: `status.test.ts` y `schemas.test.ts` (U) y
+    `transitions.int.test.ts` (I/C/S: RBAC, IDOR, CSRF, ventana, cierres,
+    reversión, reasignación con choque/bloqueo y carrera cancelar-vs-reservar).
+- **Revisión cruzada:** aprobada por el Tester/Auditor (0 hallazgos `C-*`). El
+  humano aceptó **`M-01..M-05` como diferidos/no bloqueantes**: POST sin body en
+  `cancel`/`reopen` (400), relectura de `cancel` sin revalidar propiedad, locks
+  derivados de la fila previa a la transacción, id de ruta validado sin Zod y
+  `occupiesSlot` sin uso productivo. El auditor añadió 8 pruebas I/C/S
+  (carreras de cierre y reasignación, CSRF en las cuatro rutas, cliente
+  `INACTIVE`, mass-assignment, contrato sin body, `reopen` sin liberar cupo y
+  disponibilidad extremo a extremo tras `CANCELLED`).
+- **Pruebas:** re-ejecutadas al cerrar: `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm test` (**106/106**, 15 archivos),
+  `npm run test:int` (**107/107**, 9 archivos) contra PostgreSQL real y
+  `npm run build`, todas en verde. Sin migraciones nuevas (5 aplicadas, sin
+  cambios ni pendientes). Se corrigió una colisión de prefijo de teléfonos entre
+  `auth.int.test.ts` y `availability.int.test.ts` (ambos usaban `+5939...`) que
+  hacía flaky la suite en paralelo; el de availability pasa a `+59394...`.
+  Cambio solo de test, sin impacto en producción.
+- **Cierre:** `docs/BACKLOG.md` → INC-10 `Hecho`; ADR-0005 (checklist de locks
+  de INC-09/INC-10 y test de concurrencia bloqueo-vs-reserva) y ADR-0002
+  (concurrencia/23P01) marcados; `docs/REVIEW_CURRENT.md` limpio (plantilla sin
+  revisión activa). Commit del incremento realizado a petición del humano.
+- **Pendiente / siguiente:** **INC-11** (consultas: mis citas / agenda /
+  listados), con **B8 resuelto** por el humano (`ends_at <= now` para
+  "vencida/pendiente de cierre").
+- **Decisiones nuevas:** B6 y B7 resueltas (ver `docs/BACKLOG.md` INC-10); sin
+  ADR nuevo — se mantienen ADR-0002 (solo `CANCELLED` libera) y ADR-0005
+  (orden de locks), cuyos checklists se actualizan.
+
+### 2026-12-11 — [INC-09: Reserva de cita (concurrencia e idempotencia)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-11)
+- **Hecho:**
+  - Cierre formal de **INC-09** tras revisión cruzada aprobada (0 `C-*`, 0 `M-*`
+    bloqueantes).
+  - Pruebas ampliadas en `server/appointments/idempotency.test.ts` y
+    `server/appointments/appointments.int.test.ts` (RBAC `ADMIN`/CSRF/cliente
+    `INACTIVE`, inmutabilidad de snapshots, DTO exacto, bordes de buffer y
+    ventana, feriados/aperturas, reutilización de citas `CANCELLED`, aislamiento
+    de `Idempotency-Key` por cliente y colisión concurrente `P2002` → `409`).
+  - Aislamiento del prefijo de usuarios en `appointments.int.test.ts` (`itbk_`)
+    para evitar colisiones en paralelo con `ita_` (`LIKE 'ita_%'`).
+  - `docs/REVIEW_CURRENT.md` limpiado a plantilla sin revisión activa y
+    `docs/BACKLOG.md` actualizado a `Hecho`.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
+  `npm test` (**93/93**, 13 archivos), `npm run test:int` (**81/81**, 8 archivos)
+  contra PostgreSQL real y `npm run build` en verde.
+- **Pendiente / siguiente:** **INC-10** (cancelación y transiciones de estado);
+  antes de implementar, validar decisiones pendientes **B6** y **B7** y
+  consistencia arquitectónica.
+- **Decisiones nuevas:** ninguna nueva; ADR-0002 actualizado en seguimiento.

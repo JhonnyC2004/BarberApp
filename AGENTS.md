@@ -17,11 +17,12 @@ desarrollador responsable del mantenimiento.
   (esquema Prisma, migraciones y no-solapamiento), INC-03 (Better Auth + roles),
   INC-04 (middleware transversal: validación, errores, Origin, rate limit y
   logging), INC-05 (catálogo de servicios), INC-06 (calendario de negocio,
-  feriados y bloqueos), INC-07 (motor de disponibilidad puro) e INC-08
-  (endpoint de disponibilidad y listado de barberos) completados. INC-09
-  (reserva de cita con concurrencia e idempotencia) está implementado y
-  pendiente de revisión cruzada. La API tiene auth, hardening, catálogo,
-  calendario, disponibilidad y reserva de citas.
+  feriados y bloqueos), INC-07 (motor de disponibilidad puro), INC-08
+  (endpoint de disponibilidad y listado de barberos), INC-09 (reserva de cita
+  con concurrencia e idempotencia) e INC-10 (cancelación y transiciones de
+  estado) completados. El siguiente paso es INC-11 (consultas: mis citas /
+  agenda / listados). La API tiene auth, hardening, catálogo, calendario,
+  disponibilidad, reserva de citas y control de estados.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).

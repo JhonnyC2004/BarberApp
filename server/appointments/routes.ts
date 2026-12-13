@@ -15,14 +15,36 @@ import { validateBody } from "../shared/validation.js";
 import { findBarberAccount } from "../users/queries.js";
 import { bookingFingerprintHash } from "./idempotency.js";
 import {
+  cancelConfirmedAppointment,
+  closeConfirmedAppointment,
+  findAppointmentById,
   findAppointmentByClientAndIdempotencyKey,
   findOccupyingAppointmentsForBarber,
+  reassignConfirmedAppointment,
+  reopenClosedAppointment,
 } from "./queries.js";
 import {
+  cancelAppointmentSchema,
+  closeAppointmentSchema,
   createAppointmentSchema,
   idempotencyKeySchema,
+  reassignAppointmentSchema,
+  reopenAppointmentSchema,
+  type CancelAppointmentInput,
+  type CloseAppointmentInput,
   type CreateAppointmentInput,
+  type ReassignAppointmentInput,
 } from "./schemas.js";
+import {
+  canCancelFrom,
+  canCloseAt,
+  canCloseFrom,
+  canReassignFrom,
+  canReopenFrom,
+  isFuture,
+  isWithinCancellationWindow,
+  type CloseStatus,
+} from "./status.js";
 
 export interface AppointmentsRouterOptions {
   config: AppConfig;
@@ -101,6 +123,59 @@ function isExclusionViolation(error: unknown): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function parseAppointmentId(req: Request): string {
+  const rawId = req.params.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
+  if (!id) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Datos invalidos");
+  }
+
+  return id;
+}
+
+type OwnershipScope = "client" | "barber" | "any";
+
+/**
+ * Toda lectura filtra por propietario ademas del rol (AGENTS §5): el `ADMIN`
+ * es la unica excepcion y opera sobre cualquier cita.
+ */
+async function loadAppointmentForActor(
+  id: string,
+  user: AuthUser,
+  scope: OwnershipScope,
+): Promise<Appointment | null> {
+  if (scope === "client" && user.role !== "ADMIN") {
+    return prisma.appointment.findFirst({ where: { id, clientId: user.id } });
+  }
+
+  if (scope === "barber" && user.role !== "ADMIN") {
+    return prisma.appointment.findFirst({ where: { id, barberId: user.id } });
+  }
+
+  return prisma.appointment.findUnique({ where: { id } });
+}
+
+function invalidState(): ApiError {
+  return new ApiError(409, "INVALID_STATE", "La cita no permite esta transicion");
+}
+
+/**
+ * Orden canonico de ADR-0005: todos los locks de barbero (ordenados
+ * lexicograficamente, sin repetir) y despues el lock de la fecha de negocio.
+ */
+async function lockAppointmentContext(
+  tx: Prisma.TransactionClient,
+  startsAt: Date,
+  barberIds: readonly string[],
+  timeZone: string,
+): Promise<void> {
+  const ordered = [...new Set(barberIds)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const barberId of ordered) {
+    await lockBarber(tx, barberId);
+  }
+  await lockDate(tx, businessDateInTimeZone(startsAt, timeZone));
 }
 
 async function bookAppointment(
@@ -238,6 +313,266 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
 
       const body: AppointmentResponse = { appointment: toAppointmentDto(outcome.appointment) };
       res.status(outcome.created ? 201 : 200).json(body);
+    },
+  );
+
+  router.post(
+    "/appointments/:id/cancel",
+    requireRole("CLIENT", "ADMIN"),
+    validateBody(cancelAppointmentSchema),
+    async (req, res) => {
+      const id = parseAppointmentId(req);
+      const user = res.locals.user as AuthUser;
+      const input = req.body as CancelAppointmentInput;
+
+      const appointment = await loadAppointmentForActor(id, user, "client");
+      if (!appointment) {
+        throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+      }
+      if (!canCancelFrom(appointment.status)) {
+        throw invalidState();
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockAppointmentContext(
+          tx,
+          appointment.startsAt,
+          [appointment.barberId],
+          config.timezone,
+        );
+
+        const current = await findAppointmentById(tx, id);
+        if (!current) {
+          throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+        }
+        if (!canCancelFrom(current.status)) {
+          throw invalidState();
+        }
+
+        const now = new Date();
+        if (
+          user.role === "CLIENT" &&
+          !isWithinCancellationWindow({
+            now,
+            startsAt: current.startsAt,
+            windowHours: config.business.cancellationWindowHours,
+          })
+        ) {
+          throw new ApiError(
+            409,
+            "CANCELLATION_WINDOW_CLOSED",
+            "Ya no es posible cancelar dentro de la ventana de cancelacion",
+          );
+        }
+
+        const result = await cancelConfirmedAppointment(tx, id, now, input.reason ?? null);
+        if (!result) {
+          throw invalidState();
+        }
+
+        return result;
+      });
+
+      const body: AppointmentResponse = { appointment: toAppointmentDto(updated) };
+      res.status(200).json(body);
+    },
+  );
+
+  router.post(
+    "/appointments/:id/close",
+    requireRole("BARBER", "ADMIN"),
+    validateBody(closeAppointmentSchema),
+    async (req, res) => {
+      const id = parseAppointmentId(req);
+      const user = res.locals.user as AuthUser;
+      const target: CloseStatus = (req.body as CloseAppointmentInput).status;
+
+      const appointment = await loadAppointmentForActor(id, user, "barber");
+      if (!appointment) {
+        throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+      }
+      if (!canCloseFrom(appointment.status)) {
+        throw invalidState();
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockAppointmentContext(
+          tx,
+          appointment.startsAt,
+          [appointment.barberId],
+          config.timezone,
+        );
+
+        const current = await findAppointmentById(tx, id);
+        if (!current || (user.role === "BARBER" && current.barberId !== user.id)) {
+          throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+        }
+        if (!canCloseFrom(current.status)) {
+          throw invalidState();
+        }
+        if (
+          !canCloseAt({
+            target,
+            now: new Date(),
+            startsAt: current.startsAt,
+            endsAt: current.endsAt,
+          })
+        ) {
+          throw new ApiError(
+            409,
+            "CLOSE_TOO_EARLY",
+            target === "COMPLETED"
+              ? "La cita todavia no ha terminado"
+              : "La cita todavia no ha comenzado",
+          );
+        }
+
+        const result = await closeConfirmedAppointment(tx, id, target);
+        if (!result) {
+          throw invalidState();
+        }
+
+        return result;
+      });
+
+      const body: AppointmentResponse = { appointment: toAppointmentDto(updated) };
+      res.status(200).json(body);
+    },
+  );
+
+  router.post(
+    "/appointments/:id/reopen",
+    requireRole("ADMIN"),
+    validateBody(reopenAppointmentSchema),
+    async (req, res) => {
+      const id = parseAppointmentId(req);
+
+      const appointment = await findAppointmentById(prisma, id);
+      if (!appointment) {
+        throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+      }
+      if (!canReopenFrom(appointment.status)) {
+        throw invalidState();
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockAppointmentContext(
+          tx,
+          appointment.startsAt,
+          [appointment.barberId],
+          config.timezone,
+        );
+
+        const current = await findAppointmentById(tx, id);
+        if (!current) {
+          throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+        }
+        if (!canReopenFrom(current.status)) {
+          throw invalidState();
+        }
+
+        const result = await reopenClosedAppointment(tx, id);
+        if (!result) {
+          throw invalidState();
+        }
+
+        return result;
+      });
+
+      const body: AppointmentResponse = { appointment: toAppointmentDto(updated) };
+      res.status(200).json(body);
+    },
+  );
+
+  router.post(
+    "/appointments/:id/reassign",
+    requireRole("ADMIN"),
+    validateBody(reassignAppointmentSchema),
+    async (req, res) => {
+      const id = parseAppointmentId(req);
+      const targetBarberId = (req.body as ReassignAppointmentInput).barberId;
+
+      const appointment = await findAppointmentById(prisma, id);
+      if (!appointment) {
+        throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+      }
+      if (!canReassignFrom(appointment.status)) {
+        throw invalidState();
+      }
+      if (!isFuture(appointment.startsAt, new Date()) || targetBarberId === appointment.barberId) {
+        throw new ApiError(
+          409,
+          "REASSIGN_NOT_ALLOWED",
+          "Solo se reasignan citas CONFIRMED futuras a otro barbero",
+        );
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await lockAppointmentContext(
+          tx,
+          appointment.startsAt,
+          [appointment.barberId, targetBarberId],
+          config.timezone,
+        );
+
+        const current = await findAppointmentById(tx, id);
+        if (!current) {
+          throw new ApiError(404, "NOT_FOUND", "Cita no encontrada");
+        }
+        if (!canReassignFrom(current.status)) {
+          throw invalidState();
+        }
+        if (!isFuture(current.startsAt, new Date()) || targetBarberId === current.barberId) {
+          throw new ApiError(
+            409,
+            "REASSIGN_NOT_ALLOWED",
+            "Solo se reasignan citas CONFIRMED futuras a otro barbero",
+          );
+        }
+
+        const barber = await findBarberAccount(tx, targetBarberId);
+        if (!barber || barber.role !== Role.BARBER) {
+          throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
+        }
+        if (barber.status !== UserStatus.ACTIVE) {
+          throw new ApiError(409, "BARBER_INACTIVE", "El barbero destino no esta activo");
+        }
+
+        const [conflicts, blocks] = await Promise.all([
+          findOccupyingAppointmentsForBarber(
+            targetBarberId,
+            current.startsAt,
+            current.blockedUntil,
+            tx,
+          ),
+          findBarberBlocksInRange(targetBarberId, current.startsAt, current.blockedUntil, tx),
+        ]);
+        if (conflicts.length > 0 || blocks.length > 0) {
+          throw new ApiError(
+            409,
+            "SLOT_UNAVAILABLE",
+            "El barbero destino no esta disponible en ese horario",
+          );
+        }
+
+        let result: Appointment | null;
+        try {
+          result = await reassignConfirmedAppointment(tx, id, targetBarberId);
+        } catch (error) {
+          if (isExclusionViolation(error)) {
+            throw new ApiError(409, "SLOT_UNAVAILABLE", "El horario no esta disponible");
+          }
+          throw error;
+        }
+        if (!result) {
+          throw invalidState();
+        }
+
+        return result;
+      });
+
+      const body: AppointmentResponse = { appointment: toAppointmentDto(updated) };
+      res.status(200).json(body);
     },
   );
 

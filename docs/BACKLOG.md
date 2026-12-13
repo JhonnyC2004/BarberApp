@@ -47,8 +47,8 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-06 | Calendario de negocio, feriados y bloqueos | M2 | M | 05 | Hecho |
 | INC-07 | Motor de disponibilidad (puro) | M3 | M | 06 | Hecho |
 | INC-08 | Endpoint de disponibilidad | M3 | S | 07 | Hecho |
-| INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | En curso |
-| INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Pendiente |
+| INC-09 | Reserva de cita (concurrencia + idempotencia) | M4 | L | 02,08 | Hecho |
+| INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Hecho |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Pendiente |
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Pendiente |
 | INC-13 | UI barbero | M6 | M | 10,11 | Pendiente |
@@ -341,7 +341,7 @@ reutiliza `05/06`.
   bloqueantes**. `docs/REVIEW_CURRENT.md` limpio (sin revisión activa).
 
 ### INC-09 — Reserva de cita (núcleo)
-- **Estado:** En curso · **Hito:** M4 · **Tamaño:** L
+- **Estado:** Hecho · **Hito:** M4 · **Tamaño:** L
 - **Objetivo:** crear citas sin doble reserva ni duplicados, con idempotencia
   opcional.
 - **Depende de:** INC-02, INC-08.
@@ -395,9 +395,14 @@ reutiliza `05/06`.
   rechazado; `S` authz por rol y ownership/mass-assignment.
 - **A8 (resuelto 2026-12-11):** `clientId` siempre de la sesión; el MVP **no**
   registra citas en nombre de otro cliente.
+- **Cierre (2026-12-11):** revisión cruzada aprobada (0 `C-*`, 0 `M-*`
+  bloqueantes; notas menores no bloqueantes aceptadas). Verificado con
+  `typecheck`, `lint`, `format:check`, **93/93** unitarios (13 archivos),
+  **81/81** de integración (8 archivos) contra PostgreSQL real y `build` en
+  verde. `docs/REVIEW_CURRENT.md` limpio (sin revisión activa).
 
 ### INC-10 — Cancelación y transiciones de estado
-- **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M4 · **Tamaño:** M
 - **Objetivo:** cancelación con política y cambios de estado controlados.
 - **Depende de:** INC-09.
 - **Alcance:** máquina de estados explícita:
@@ -426,12 +431,56 @@ reutiliza `05/06`.
     rol `CLIENT`/`BARBER` → 403.
   - Reasignación solo `ADMIN`, solo desde `CONFIRMED`, destino activo; choque
     de horario o de bloqueo → 409.
-- **Decisión pendiente (B6):** reasignación retroactiva (pasado) y/o futura,
-  y si se quiere rastro mínimo (`reassigned_from`), antes de implementar.
-- **Decisión pendiente (B7):** confirmar que una cita pasada desatendida se
-  cierra como `NO_SHOW` (no `CANCELLED`).
-- **Pruebas:** `U` política de ventana/máquina de estados; `I` carrera
-  cancelar-vs-reservar; `S` ownership y RBAC.
+- **B6 (resuelto 2026-12-12):** la reasignación por `ADMIN` aplica **solo** a
+  citas `CONFIRMED` **futuras** (`starts_at > now`) hacia un barbero `ACTIVE`.
+  **No** se añade la columna `reassigned_from` ni una migración nueva en el MVP:
+  el rastro mínimo se apoya en `updatedAt` y en el nuevo `barberId`. Si la
+  transacción toma locks de dos barberos, se ordenan **lexicográficamente por
+  ID** antes de `lockDate`, manteniendo el orden canónico de ADR-0005
+  (`barber:<id>` → `barber:<id>` → `date:<YYYY-MM-DD>`).
+- **B7 (resuelto 2026-12-12):** una cita pasada desatendida se cierra
+  manualmente como **`NO_SHOW`** (nunca `CANCELLED`). `CANCELLED` sigue siendo
+  **terminal** y es el único estado que libera el cupo; `COMPLETED`/`NO_SHOW`
+  siguen ocupando `[starts_at, blocked_until)` (ADR-0002).
+- **Alcance de implementación (fijado 2026-12-12):**
+  - Dominio puro en `server/appointments/status.ts`: máquina de estados
+    (`CONFIRMED → CANCELLED | COMPLETED | NO_SHOW`; `COMPLETED`/`NO_SHOW →
+    CONFIRMED`; `CANCELLED` terminal), política de ventana de cancelación
+    (`ahora ≤ inicio − 4 h`, inclusive, con override de `ADMIN`), regla de cierre
+    (`COMPLETED` desde `ends_at`, `NO_SHOW` desde `starts_at`) y regla de
+    reasignación (solo `CONFIRMED` futura).
+  - Contratos de request en `shared/contracts.ts` y schemas Zod `.strict()` en
+    `server/appointments/schemas.ts` (`cancel`, `close`, `reopen`, `reassign`).
+  - Queries condicionales con `updateMany` en `server/appointments/queries.ts`:
+    el `where` incluye el estado esperado para que un cambio concurrente no se
+    sobrescriba (devuelve `null` si no matcheó ninguna fila).
+  - Endpoints: `POST /api/appointments/:id/cancel` (`CLIENT` propio dentro de
+    ventana / `ADMIN` con override), `POST /api/appointments/:id/close`
+    (`BARBER` sobre las suyas / `ADMIN`, body `{ status: "COMPLETED" |
+    "NO_SHOW" }`), `POST /api/appointments/:id/reopen` (solo `ADMIN`, revierte
+    un cierre), `POST /api/appointments/:id/reassign` (solo `ADMIN`).
+  - Todas las transacciones toman `lockBarber`/`lockDate` en orden canónico
+    (ADR-0005); reasignación revalida bloqueos y solapes del barbero destino y
+    traduce `23P01` a **409**. Errores: **400** validación, **401** sin sesión,
+    **403** rol, **404** cita ajena/inexistente (IDOR), **409** transición
+    inválida/ventana/cierre anticipado/destino ocupado.
+- **Pruebas:** `U` máquina de estados, ventana y reglas de cierre/reasignación;
+  `U` schemas estrictos; `C` contratos (400/401/403/404/409 y DTO exacto);
+  `I` carrera cancelar-vs-reservar, cita cancelada libera cupo, cierre y
+  reversión, reasignación con choque/bloqueo; `S` ownership (cliente/barbero)
+  y RBAC.
+- **Cierre (2026-12-12):** revisión cruzada aprobada (0 hallazgos `C-*`). El
+  humano aceptó **`M-01..M-05` como diferidos/no bloqueantes** para no frenar el
+  avance (detalle en el reporte de revisión que se limpia al cerrar):
+  `M-01` POST sin body en `cancel`/`reopen` devuelve 400; `M-02` la relectura de
+  `cancel` no revalida propiedad del cliente; `M-03` locks derivados de la fila
+  leída antes de la transacción; `M-04` id de ruta validado manualmente;
+  `M-05` `occupiesSlot` sin uso productivo. Ninguno afecta la corrección de los
+  criterios de aceptación. Verificado: **106/106** unitarios y **107/107** de
+  integración (PostgreSQL real, incluye 8 pruebas I/C/S añadidas por el
+  auditor), `typecheck`, `lint`, `format:check` y `build` en verde; 5 migraciones
+  aplicadas sin cambios ni pendientes. ADR-0005: checklist de locks de
+  INC-09/INC-10 marcado. `docs/REVIEW_CURRENT.md` limpio.
 
 ### INC-11 — Consultas: mis citas / agenda / listados
 - **Estado:** Pendiente · **Hito:** M4 · **Tamaño:** S

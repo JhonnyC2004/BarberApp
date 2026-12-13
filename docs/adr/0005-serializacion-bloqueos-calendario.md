@@ -83,7 +83,7 @@ sigue siendo la verdad cita-vs-cita.
 ## Seguimiento
 
 - [x] Aplicar locks en INC-06 (bloqueos y excepciones de calendario).
-- [ ] Reutilizar `lockBarber`/`lockDate` en INC-09 (reserva) e INC-10
+- [x] Reutilizar `lockBarber`/`lockDate` en INC-09 (reserva) e INC-10
   (reasignación).
-- [ ] Test de concurrencia bloqueo-vs-reserva cuando exista el endpoint de
+- [x] Test de concurrencia bloqueo-vs-reserva cuando exista el endpoint de
   reservas (INC-09).
