@@ -688,3 +688,94 @@ anteriores; este archivo es la memoria del proyecto.
   ante `409 CLOSE_TOO_EARLY`) y filtro de pendientes de cierre en cliente.
 - **Decisiones nuevas:** B2 y B5 resueltas (ver `docs/BACKLOG.md`); sin ADR
   nuevo (decisiones de UI y dependencias de test, no de arquitectura de runtime).
+
+### 2026-12-12 — [INC-13: UI barbero (implementación)]
+- **Estado:** En curso (implementado; pendiente de revisión cruzada)
+- **Hecho:** decisiones aprobadas por el humano y alcance volcado al backlog:
+  - **B5:** `NO_SHOW` desde `startsAt`, `COMPLETED` desde `endsAt`; servidor como
+    verdad ante `409 CLOSE_TOO_EARLY`.
+  - Pendientes de cierre filtrados en cliente (`CONFIRMED` y `endsAt <= now`)
+    sobre la agenda del barbero, sin tocar la API; riesgo de desfase de reloj
+    documentado y `409` manejado refrescando.
+  - Agenda por día, refresco por foco, botones deshabilitados en mutación,
+    `BarberBlock` fuera de alcance y pruebas alineadas con B2.
+  - Código: `client/src/api.ts` (agenda + close), `client/src/format.ts`
+    (`shiftBusinessDate`), `client/src/agenda.ts` (filtro puro),
+    `client/src/views/BarberAgenda.tsx` y `App.tsx` (ruta por rol `BARBER`).
+    Los selectores CSS nuevos de la agenda quedan sin estilos propios (M-01
+    diferido, aceptado por el humano el 2026-12-13).
+- **Pruebas:** ejecutadas y en verde el 2026-12-13 (ver entrada siguiente):
+  `typecheck`, `lint`, `format:check` y `npm test` 153/153; verificación manual
+  contra la API real documentada en esa entrada.
+- **Pendiente / siguiente:** handoff `/inc-auditar INC-13`; después, **INC-14**
+  (UI admin).
+- **Decisiones nuevas:** B5 y filtro de pendientes en cliente resueltos (ver
+  `docs/BACKLOG.md` INC-13); sin ADR nuevo (decisión de UI).
+
+### 2026-12-13 — [INC-13: UI barbero (listo para revisión cruzada)]
+- **Estado:** En curso (implementación y verificaciones en verde; pendiente de
+  `/inc-auditar INC-13`).
+- **Hecho:**
+  - **R-1 aceptado por el humano** y anotado en `docs/BACKLOG.md` INC-13: se
+    conserva `Cliente {clientId.slice(0, 8)}` en la agenda del barbero para el
+    MVP, sin añadir `clientName` a `AppointmentDto` ni modificar el backend.
+  - `App.tsx`: ruta `BARBER` montada **antes** del flujo de cliente, con
+    topbar (nombre + logout) y agenda propia, sin tabs de reserva ni acciones
+    de admin. Se extrajo `AppContent` (presentacional) para verificar cada
+    ruta de rol por SSR; `App` solo orquesta la sesión y el estado.
+  - `BarberAgenda.tsx`: **todos** los botones de cierre se deshabilitan mientras
+    hay cualquier mutación en curso (`busyId !== null`); el selector **ignora
+    `date` vacío** para no caer en 1970; `reload()` usa un contador de secuencia
+    (`useRef`) y descarta respuestas tardías solapadas (foco, cambio de día,
+    mutaciones).
+  - Tests nuevos: `client/src/agenda.test.ts` (7 U: bordes de `startsAt`/
+    `endsAt`, estados y B8), `api.test.ts` (+3: `agenda` con `limit=100`,
+    `encodeURIComponent` en `closeAppointment` y 409 `CLOSE_TOO_EARLY`),
+    `format.test.ts` (+3: `shiftBusinessDate` mes/año/bisiesto) y
+    `App.test.tsx` (+3 smoke: ruta `BARBER` con logout y sin tabs, regresión
+    `CLIENT`, admin sin agenda del barbero).
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check` y
+  `npm test` (**153/153**, 21 archivos) en verde. `test:int` no ejecutado:
+  INC-13 es solo cliente y no tocó BD ni lógica del servidor (la API real se
+  verificó manualmente, abajo). Sin dependencias nuevas ni migraciones.
+- **Verificación manual contra la API real:** `docker compose up -d db` +
+  `db:deploy` (5 migraciones, sin pendientes) + `db:seed`, servidor
+  `dev:server` en `:3000`. Con `curl`: `GET /health` 200; login de `barbero1`
+  200 y `GET /api/me` → rol `BARBER`; `GET /api/services` 200;
+  `GET /api/appointments?date=…&limit=100` 200 (agenda vacía); reserva real
+  desde `cliente1` → 201 con snapshots; la agenda de `barbero1` muestra su cita
+  y la de `barbero2` queda vacía (IDOR en lectura); cerrar cita futura propia →
+  **409 `CLOSE_TOO_EARLY`**; cerrar cita ajena → **404 `NOT_FOUND`**; cita
+  pasada insertada como fixture → cierre `COMPLETED` **200** y la agenda
+  refleja el estado nuevo. Infra bajada con `docker compose down -v`.
+- **Pendiente / siguiente:** handoff `/inc-auditar INC-13`; después, **INC-14**
+  (UI admin).
+- **Decisiones nuevas:** R-1 (identificador truncado en la agenda del barbero)
+  anotada en el backlog; B5 y filtro de pendientes en cliente ya registrados.
+  Sin ADR nuevo (decisiones de UI, sin cambios de arquitectura de runtime).
+
+### 2026-12-13 — [INC-13: UI barbero (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-13)
+- **Hecho:**
+  - Revisión del Tester/Auditor: **0 hallazgos `C-*`**, `M-01`..`M-08`
+    recomendados. El humano los aceptó **todos como diferidos/no bloqueantes**
+    para no frenar el avance: CSS propio de la agenda, `now` con tick periódico,
+    carrera cambio-de-día durante un cierre, recarga fallida tras cierre
+    exitoso, texto del estado vacío con el filtro activo, nombre de servicio
+    desactivado, `aria-label` del input de fecha y validación de entrada de
+    `shiftBusinessDate`.
+  - El auditor añadió 7 pruebas: `errors.test.ts` (códigos de conflicto),
+    `format.test.ts` y `agenda.test.ts` (bordes y `NaN`), `App.test.tsx`
+    (sesión anónima y roles no barbero) y `views/BarberAgenda.test.tsx`
+    (smoke SSR con reloj fijo y matriz negativa de acciones de admin).
+  - Cierre documental: `docs/BACKLOG.md` → INC-13 `Hecho`;
+    `docs/REVIEW_CURRENT.md` limpio (plantilla sin revisión activa);
+    `AGENTS.md` §2 actualizado (INC-01..INC-13 completados, siguiente INC-14).
+    Sin ADR nuevo (no cambió ninguna decisión de arquitectura de runtime).
+- **Pruebas:** re-ejecutadas al cerrar: `npm run typecheck`, `npm run lint`,
+  `npm run format:check` y `npm test` (**160/160**, 22 archivos) en verde. El
+  auditor reportó además `npm run test:int` **127/127** (PostgreSQL real) y
+  `npm run build` OK. Sin dependencias nuevas ni migraciones.
+- **Pendiente / siguiente:** **INC-14** (UI admin), aún sin abrir.
+- **Decisiones nuevas:** `M-01`..`M-08` aceptados como diferidos (ver arriba);
+  R-1, B5 y B8 ya registrados. Sin ADR nuevo.

@@ -41,6 +41,26 @@ export function formatMoney(priceCents: number): string {
   return moneyFormatter.format(priceCents / 100);
 }
 
+/** Suma dias a una fecha de negocio `YYYY-MM-DD` sin salir de la zona del negocio. */
+export function shiftBusinessDate(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days));
+
+  const parts: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(shifted)) {
+    if (part.type !== "literal") {
+      parts[part.type] = part.value;
+    }
+  }
+
+  return `${parts.year ?? "1970"}-${parts.month ?? "01"}-${parts.day ?? "01"}`;
+}
+
 /** Fecha de negocio `YYYY-MM-DD` en `America/Guayaquil` para `/api/availability`. */
 export function toBusinessDate(instant: Date): string {
   const formatter = new Intl.DateTimeFormat("en-US", {

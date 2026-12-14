@@ -19,10 +19,12 @@ desarrollador responsable del mantenimiento.
   logging), INC-05 (catálogo de servicios), INC-06 (calendario de negocio,
   feriados y bloqueos), INC-07 (motor de disponibilidad puro), INC-08
   (endpoint de disponibilidad y listado de barberos), INC-09 (reserva de cita
-  con concurrencia e idempotencia) e INC-10 (cancelación y transiciones de
-  estado) completados. El siguiente paso es INC-11 (consultas: mis citas /
-  agenda / listados). La API tiene auth, hardening, catálogo, calendario,
-  disponibilidad, reserva de citas y control de estados.
+  con concurrencia e idempotencia), INC-10 (cancelación y transiciones de
+  estado), INC-11 (consultas por rol), INC-12 (UI cliente) e INC-13 (UI
+  barbero) completados. El siguiente paso es INC-14 (UI admin). La API tiene
+  auth, hardening, catálogo, calendario, disponibilidad, reserva, control de
+  estados y consultas; la SPA ya cubre el flujo del cliente y la agenda del
+  barbero.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).

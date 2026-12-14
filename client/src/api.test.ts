@@ -185,3 +185,37 @@ describe("cliente API de la UI cliente", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("cliente API de la agenda del barbero (INC-13)", () => {
+  it("pide la agenda por fecha de negocio con limite de 100", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ appointments: [], pagination: {} }));
+
+    await api.agenda("2026-12-12");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/appointments?date=2026-12-12&limit=100");
+    expect(lastInit().credentials).toBe("same-origin");
+    expect(lastHeaders().has("Content-Type")).toBe(false);
+  });
+
+  it("codifica el id de la cita al cerrar y envia el estado elegido", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ appointment: { id: "a/b" } }));
+
+    await api.closeAppointment("a/b", { status: "NO_SHOW" });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/appointments/a%2Fb/close");
+    expect(lastInit().method).toBe("POST");
+    expect(lastHeaders().get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(lastInit().body))).toEqual({ status: "NO_SHOW" });
+  });
+
+  it("expone CLOSE_TOO_EARLY como ApiClientError para refrescar la agenda", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: "CLOSE_TOO_EARLY", message: "Aun no" } }, 409),
+    );
+
+    await expect(api.closeAppointment("a1", { status: "COMPLETED" })).rejects.toMatchObject({
+      status: 409,
+      code: "CLOSE_TOO_EARLY",
+    });
+  });
+});

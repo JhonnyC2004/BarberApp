@@ -3,6 +3,7 @@ import type { AuthUser } from "../../shared/contracts";
 import { api, onUnauthorized } from "./api";
 import { NoticeLine } from "./components/Notice";
 import { errorMessage } from "./errors";
+import { BarberAgenda } from "./views/BarberAgenda";
 import { AuthForm } from "./views/AuthForm";
 import { Booking } from "./views/Booking";
 import { MyAppointments } from "./views/MyAppointments";
@@ -13,8 +14,133 @@ type AuthState =
   | { kind: "loading" }
   | { kind: "anonymous" }
   | { kind: "client"; user: AuthUser }
+  | { kind: "barber"; user: AuthUser }
   | { kind: "other"; user: AuthUser }
   | { kind: "error"; message: string };
+
+/** La vista la decide el rol de la sesión; el payload nunca fija el rol. */
+function stateForUser(user: AuthUser): AuthState {
+  if (user.role === "CLIENT") {
+    return { kind: "client", user };
+  }
+  if (user.role === "BARBER") {
+    return { kind: "barber", user };
+  }
+  return { kind: "other", user };
+}
+
+interface AppContentProps {
+  auth: AuthState;
+  view: View;
+  refreshKey: number;
+  onViewChange: (view: View) => void;
+  onLogout: () => void;
+  onAuthenticated: (user: AuthUser) => void;
+  onBooked: () => void;
+}
+
+/** Presentacional: permite verificar por SSR cada ruta de rol sin ejecutar efectos. */
+export function AppContent({
+  auth,
+  view,
+  refreshKey,
+  onViewChange,
+  onLogout,
+  onAuthenticated,
+  onBooked,
+}: AppContentProps) {
+  if (auth.kind === "loading") {
+    return (
+      <main className="app">
+        <p>Cargando...</p>
+      </main>
+    );
+  }
+
+  if (auth.kind === "error") {
+    return (
+      <main className="app">
+        <h1>Barbería</h1>
+        <NoticeLine notice={{ kind: "error", text: auth.message }} />
+      </main>
+    );
+  }
+
+  if (auth.kind === "anonymous") {
+    return (
+      <main className="app">
+        <h1>Barbería</h1>
+        <p>Reserva tu cita.</p>
+        <AuthForm onAuthenticated={onAuthenticated} />
+      </main>
+    );
+  }
+
+  if (auth.kind === "other") {
+    return (
+      <main className="app">
+        <h1>Barbería</h1>
+        <p>Esta sección es solo para clientes. Sesión activa: {auth.user.name}.</p>
+        <button type="button" onClick={onLogout}>
+          Cerrar sesión
+        </button>
+      </main>
+    );
+  }
+
+  // Ruta del barbero: agenda propia y logout, sin tabs de reserva ni acciones
+  // de administración (INC-13).
+  if (auth.kind === "barber") {
+    return (
+      <main className="app">
+        <header className="topbar">
+          <h1>Barbería</h1>
+          <span>Hola, {auth.user.name}</span>
+          <button type="button" onClick={onLogout}>
+            Cerrar sesión
+          </button>
+        </header>
+        <BarberAgenda />
+      </main>
+    );
+  }
+
+  // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva.
+  return (
+    <main className="app">
+      <header className="topbar">
+        <h1>Barbería</h1>
+        <span>Hola, {auth.user.name}</span>
+        <button type="button" onClick={onLogout}>
+          Cerrar sesión
+        </button>
+      </header>
+
+      <nav className="tabs">
+        <button
+          type="button"
+          className={view === "reserve" ? "active" : ""}
+          onClick={() => onViewChange("reserve")}
+        >
+          Reservar
+        </button>
+        <button
+          type="button"
+          className={view === "mine" ? "active" : ""}
+          onClick={() => onViewChange("mine")}
+        >
+          Mis citas
+        </button>
+      </nav>
+
+      {view === "reserve" ? (
+        <Booking onBooked={onBooked} />
+      ) : (
+        <MyAppointments refreshKey={refreshKey} />
+      )}
+    </main>
+  );
+}
 
 export function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
@@ -38,11 +164,7 @@ export function App() {
         if (!active) {
           return;
         }
-        setAuth(
-          session.user.role === "CLIENT"
-            ? { kind: "client", user: session.user }
-            : { kind: "other", user: session.user },
-        );
+        setAuth(stateForUser(session.user));
       })
       .catch((error: unknown) => {
         if (!active) {
@@ -66,82 +188,15 @@ export function App() {
     setAuth({ kind: "anonymous" });
   }
 
-  if (auth.kind === "loading") {
-    return (
-      <main className="app">
-        <p>Cargando...</p>
-      </main>
-    );
-  }
-
-  if (auth.kind === "error") {
-    return (
-      <main className="app">
-        <h1>Barbería</h1>
-        <NoticeLine notice={{ kind: "error", text: auth.message }} />
-      </main>
-    );
-  }
-
-  if (auth.kind === "anonymous") {
-    return (
-      <main className="app">
-        <h1>Barbería</h1>
-        <p>Reserva tu cita.</p>
-        <AuthForm
-          onAuthenticated={(user) =>
-            setAuth(user.role === "CLIENT" ? { kind: "client", user } : { kind: "other", user })
-          }
-        />
-      </main>
-    );
-  }
-
-  if (auth.kind === "other") {
-    return (
-      <main className="app">
-        <h1>Barbería</h1>
-        <p>Esta sección es solo para clientes. Sesión activa: {auth.user.name}.</p>
-        <button type="button" onClick={() => void logout()}>
-          Cerrar sesión
-        </button>
-      </main>
-    );
-  }
-
-  // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva.
   return (
-    <main className="app">
-      <header className="topbar">
-        <h1>Barbería</h1>
-        <span>Hola, {auth.user.name}</span>
-        <button type="button" onClick={() => void logout()}>
-          Cerrar sesión
-        </button>
-      </header>
-
-      <nav className="tabs">
-        <button
-          type="button"
-          className={view === "reserve" ? "active" : ""}
-          onClick={() => setView("reserve")}
-        >
-          Reservar
-        </button>
-        <button
-          type="button"
-          className={view === "mine" ? "active" : ""}
-          onClick={() => setView("mine")}
-        >
-          Mis citas
-        </button>
-      </nav>
-
-      {view === "reserve" ? (
-        <Booking onBooked={() => setRefreshKey((key) => key + 1)} />
-      ) : (
-        <MyAppointments refreshKey={refreshKey} />
-      )}
-    </main>
+    <AppContent
+      auth={auth}
+      view={view}
+      refreshKey={refreshKey}
+      onViewChange={setView}
+      onLogout={() => void logout()}
+      onAuthenticated={(user) => setAuth(stateForUser(user))}
+      onBooked={() => setRefreshKey((key) => key + 1)}
+    />
   );
 }

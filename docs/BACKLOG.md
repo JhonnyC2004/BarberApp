@@ -51,7 +51,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-10 | Cancelación y transiciones de estado | M4 | M | 09 | Hecho |
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Hecho |
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Hecho |
-| INC-13 | UI barbero | M6 | M | 10,11 | Pendiente |
+| INC-13 | UI barbero | M6 | M | 10,11 | Hecho |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Pendiente |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Pendiente |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
@@ -585,7 +585,7 @@ reutiliza `05/06`.
   dependencias nuevas ni migración. `docs/REVIEW_CURRENT.md` limpio.
 
 ### INC-13 — UI barbero
-- **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M6 · **Tamaño:** M
 - **Objetivo:** agenda propia y gestión de estados.
 - **Depende de:** INC-10, INC-11.
 - **Alcance:** login barbero; agenda del día/semana; marcar `COMPLETED`/`NO_SHOW`
@@ -595,9 +595,46 @@ reutiliza `05/06`.
 - **Criterios de aceptación:**
   - Barbero solo ve su agenda; acciones solo sobre sus citas.
   - No puede administrar catálogo/usuarios.
-- **Pruebas:** `E2E` agenda + estado; `S` la UI no expone acciones de admin.
-- **Decisión pendiente (B5):** si `NO_SHOW` se habilita desde `starts_at` o
-  recién a `ends_at` en la UI.
+- **Pruebas:** `U` de `api`/`format` y del filtro puro de pendientes, smoke de
+  componentes y **verificación manual** (sin Playwright, B2). `S` la UI no
+  expone acciones de admin.
+- **B5 (resuelto 2026-12-12):** alineado con INC-10: `NO_SHOW` se habilita desde
+  `starts_at` y `COMPLETED` desde `ends_at`. El **servidor es la verdad**: un
+  `409 CLOSE_TOO_EARLY` por desfase de reloj se muestra con su mensaje y se
+  refresca la agenda; nunca se reintenta automáticamente con otro estado.
+- **Pendientes de cierre en cliente (2026-12-12):** se filtra sobre la agenda
+  del barbero con `status === "CONFIRMED" && endsAt <= now` (B8, sin hueco por
+  buffer), **sin tocar la API del backend** (no se añade `pendingClose` a la
+  ruta del barbero). Riesgo residual aceptado: si el reloj del navegador está
+  desfasado, el botón puede aparecer antes/dejarse de mostrar; el servidor
+  rechaza con `409` y la UI refresca la agenda ante ese caso.
+- **Lineamientos de implementación (fijados 2026-12-12):**
+  - Agenda navegable por **día**: `date=YYYY-MM-DD` en `America/Guayaquil`
+    (reutiliza `toBusinessDate`/`shiftBusinessDate` del cliente), con botones
+    día anterior/siguiente y "hoy".
+  - Refresco al recuperar foco: `visibilitychange` y `focus`, además del cambio
+    de día y tras cada mutación.
+  - Botones de cierre deshabilitados mientras hay una mutación en curso; el
+    `409` refresca la agenda en vez de dejar un estado equivocado.
+  - `BarberBlock` (UI de bloqueos) queda **fuera de INC-13**.
+  - Sin dependencias nuevas (B2): mismas librerías que INC-12; E2E real sigue
+    diferido y se documenta la verificación manual.
+- **R-1 (resuelto 2026-12-13):** se mantiene el identificador truncado
+  `Cliente {clientId.slice(0, 8)}` en la agenda del barbero para el MVP. **No**
+  se añade `clientName` a `AppointmentDto` ni se modifica el backend: la UI
+  solo muestra una referencia corta del cliente (su ID completo sigue en la BD
+  y en el DTO). Decisión de presentación, sin ADR nuevo.
+- **Cierre (2026-12-13):** revisión cruzada aprobada (0 hallazgos `C-*`, 0
+  bloqueantes). El humano aceptó **`M-01`..`M-08` como diferidos/no bloqueantes**
+  para no frenar el avance: CSS propio de la agenda, `now` con tick periódico,
+  carrera cambio-de-día durante un cierre, recarga fallida tras cierre exitoso,
+  texto del estado vacío con el filtro activo, nombre de servicio desactivado,
+  `aria-label` del input de fecha y validación de entrada de `shiftBusinessDate`.
+  Verificado al cerrar: `typecheck`, `lint`, `format:check` y `npm test`
+  (**160/160**, 22 archivos: 153 + 7 añadidas por el auditor); el auditor
+  reportó además `npm run test:int` **127/127** (PostgreSQL real) y `build` OK.
+  Sin dependencias nuevas ni migraciones. `docs/REVIEW_CURRENT.md` limpio.
+  Sin ADR nuevo (ninguna decisión de arquitectura de runtime cambió).
 
 ### INC-14 — UI admin
 - **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** L

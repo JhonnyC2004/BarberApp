@@ -1,13 +1,98 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { App } from "./App";
+import type { AuthUser } from "../../shared/contracts";
+import { App, AppContent } from "./App";
+
+const barber: AuthUser = {
+  id: "barber-1",
+  username: "barbero1",
+  name: "Carlos",
+  role: "BARBER",
+};
+
+const client: AuthUser = {
+  id: "client-1",
+  username: "cliente1",
+  name: "Ana",
+  role: "CLIENT",
+};
+
+const admin: AuthUser = {
+  id: "admin-1",
+  username: "admin1",
+  name: "Patricia",
+  role: "ADMIN",
+};
+
+function renderAppContent(auth: Parameters<typeof AppContent>[0]["auth"]): string {
+  return renderToString(
+    <AppContent
+      auth={auth}
+      view="reserve"
+      refreshKey={0}
+      onViewChange={() => {}}
+      onLogout={() => {}}
+      onAuthenticated={() => {}}
+      onBooked={() => {}}
+    />,
+  );
+}
 
 // Smoke de componente sin DOM: en SSR no corren los efectos, asi que se
-// verifica el estado inicial y que el modulo renderiza sin tocar la API.
+// verifica el estado inicial y cada ruta de rol sin tocar la API.
 describe("App (smoke de componente)", () => {
   it("renderiza el estado inicial de carga sin ejecutar efectos", () => {
     const html = renderToString(<App />);
 
     expect(html).toContain("Cargando...");
+  });
+
+  it("muestra la agenda del barbero con sesion y logout, sin tabs de reserva", () => {
+    const html = renderAppContent({ kind: "barber", user: barber });
+
+    // SSR separa los nodos de texto con `<!-- -->`: se aserta por partes.
+    expect(html).toContain("Hola,");
+    expect(html).toContain("Carlos");
+    expect(html).toContain("Cerrar sesión");
+    expect(html).toContain("Mi agenda");
+    expect(html).toContain("Solo pendientes de cierre");
+    expect(html).not.toContain(">Reservar<");
+    expect(html).not.toContain(">Mis citas<");
+    expect(html).not.toContain("Registrarme");
+  });
+
+  it("mantiene el formulario de acceso para una sesión anónima", () => {
+    const html = renderAppContent({ kind: "anonymous" });
+
+    expect(html).toContain("Registrarme");
+    expect(html).toContain("Ingresar");
+    expect(html).not.toContain("Mi agenda");
+    expect(html).not.toContain("Cerrar sesión");
+  });
+
+  it("no deja entrar a la agenda del barbero sin sesión de barbero", () => {
+    for (const auth of [
+      { kind: "anonymous" as const },
+      { kind: "client" as const, user: client },
+      { kind: "other" as const, user: admin },
+    ]) {
+      expect(renderAppContent(auth)).not.toContain("Mi agenda");
+    }
+  });
+
+  it("mantiene las tabs de reserva solo para el cliente", () => {
+    const html = renderAppContent({ kind: "client", user: client });
+
+    expect(html).toContain(">Reservar<");
+    expect(html).toContain(">Mis citas<");
+    expect(html).not.toContain("Mi agenda");
+  });
+
+  it("no expone la agenda del barbero a una sesion de admin", () => {
+    const html = renderAppContent({ kind: "other", user: admin });
+
+    expect(html).toContain("Patricia");
+    expect(html).not.toContain("Mi agenda");
+    expect(html).not.toContain(">Reservar<");
   });
 });

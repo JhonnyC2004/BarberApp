@@ -2,6 +2,7 @@ import type {
   ApiErrorResponse,
   AppointmentListResponse,
   AppointmentResponse,
+  CloseAppointmentRequest,
   AuthResponse,
   AvailabilityResponse,
   BarberListResponse,
@@ -98,6 +99,17 @@ export const api = {
     request<AvailabilityResponse>(`/api/availability${query({ barberId, serviceId, date })}`),
 
   appointments: () => request<AppointmentListResponse>("/api/appointments?limit=50"),
+
+  /** Agenda del barbero por dia de negocio (el servidor filtra por propietario). */
+  agenda: (date: string) =>
+    request<AppointmentListResponse>(`/api/appointments${query({ date, limit: "100" })}`),
+
+  /** Cierre manual: el servidor valida la ventana y responde 409 si es temprano. */
+  closeAppointment: (id: string, body: CloseAppointmentRequest) =>
+    request<AppointmentResponse>(
+      `/api/appointments/${encodeURIComponent(id)}/close`,
+      jsonBody("POST", body),
+    ),
 
   /** La clave de idempotencia se genera por intento en la UI. */
   createAppointment: (body: CreateAppointmentRequest, idempotencyKey: string) =>
