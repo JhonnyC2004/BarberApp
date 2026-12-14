@@ -154,6 +154,76 @@ export interface ReassignAppointmentRequest {
   barberId: string;
 }
 
+/** Estado de cuenta en el dominio (fuente de verdad; distinto de `banned` de auth). */
+export const USER_STATUSES = ["ACTIVE", "INACTIVE"] as const;
+export type UserStatusDto = (typeof USER_STATUSES)[number];
+
+/** Módulo admin (INC-14): nunca expone email ni credenciales. */
+export interface AdminUserDto {
+  id: string;
+  username: string | null;
+  name: string;
+  role: AppRole;
+  status: UserStatusDto;
+}
+
+export interface AdminUserListResponse {
+  users: AdminUserDto[];
+}
+
+export interface AdminUserResponse {
+  user: AdminUserDto;
+}
+
+export interface UpdateUserStatusRequest {
+  status: UserStatusDto;
+}
+
+/** Bodies del panel admin (INC-14); el servidor los valida con Zod estricto. */
+export interface CreateServiceRequest {
+  name: string;
+  durationMin: number;
+  priceCents: number;
+  active?: boolean;
+}
+
+export type UpdateServiceRequest = Partial<CreateServiceRequest>;
+
+export interface CreateCalendarExceptionRequest {
+  date: string;
+  closed: boolean;
+  openTime?: string | null;
+  closeTime?: string | null;
+  note?: string | null;
+}
+
+export interface UpdateCalendarExceptionRequest {
+  closed?: boolean;
+  openTime?: string | null;
+  closeTime?: string | null;
+  note?: string | null;
+}
+
+export interface CreateBarberBlockRequest {
+  barberId: string;
+  startsAt: string;
+  endsAt: string;
+  reason?: string | null;
+}
+
+export interface UpdateBarberBlockRequest {
+  startsAt?: string;
+  endsAt?: string;
+  reason?: string | null;
+}
+
+export interface AdminAppointmentQuery {
+  date?: string;
+  status?: AppointmentStatusDto;
+  pendingClose?: boolean;
+  limit?: number;
+}
+
 export interface ApiErrorDetail {
   field: string;
   message: string;

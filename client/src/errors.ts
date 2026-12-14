@@ -1,8 +1,11 @@
+import type { ApiErrorDetail } from "../../shared/contracts";
 import { ApiClientError } from "./api";
 
 export interface Notice {
   kind: "error" | "success";
   text: string;
+  /** D6: detalles de un 409 (p. ej. la lista de citas en conflicto). */
+  details?: ApiErrorDetail[];
 }
 
 export type Operation = "reserve" | "cancel" | "close" | "auth" | "generic";
@@ -15,6 +18,8 @@ const CODE_MESSAGES: Record<string, string> = {
   CANCEL_WINDOW_CLOSED: "Ya no es posible cancelar: faltan menos de 4 horas.",
   INVALID_STATE: "La cita cambió de estado. Actualiza la lista.",
   CLOSE_TOO_EARLY: "La cita aún no está lista para cerrar.",
+  APPOINTMENT_CONFLICT: "Hay citas confirmadas en el rango. Resuélvelas antes.",
+  CALENDAR_EXCEPTION_EXISTS: "Ya existe una excepción para esa fecha.",
   REASSIGN_NOT_ALLOWED: "Esa cita no se puede reasignar.",
   BARBER_INACTIVE: "El barbero no está activo.",
   FORBIDDEN: "Tu sesión no permite realizar esta acción.",
@@ -40,4 +45,18 @@ export function errorMessage(
   }
 
   return fallback;
+}
+
+/** D6: convierte un error del API en aviso, conservando `error.details`. */
+export function noticeFromError(
+  error: unknown,
+  fallback: string,
+  operation: Operation = "generic",
+): Notice {
+  const details = error instanceof ApiClientError ? error.details : undefined;
+  return {
+    kind: "error",
+    text: errorMessage(error, fallback, operation),
+    ...(details && details.length > 0 ? { details } : {}),
+  };
 }

@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { USER_STATUSES } from "../../shared/contracts.js";
+
+/** El estado se fija desde el servidor; el payload no admite rol ni otros campos. */
+export const updateUserStatusSchema = z
+  .object({
+    status: z.enum(USER_STATUSES, { error: "Debe ser ACTIVE o INACTIVE" }),
+  })
+  .strict();
+
+/** Ids reales son de Better Auth; se admite `-`/`_` para los tests de contrato. */
+export const adminUserIdParamsSchema = z
+  .object({
+    id: z
+      .string({ error: "Requerido" })
+      .trim()
+      .min(1, "Requerido")
+      .max(128, "Maximo 128 caracteres")
+      .regex(/^[A-Za-z0-9_-]+$/, "Id invalido"),
+  })
+  .strict();
+
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
+export type AdminUserIdParams = z.infer<typeof adminUserIdParamsSchema>;

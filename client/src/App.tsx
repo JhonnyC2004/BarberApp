@@ -3,6 +3,7 @@ import type { AuthUser } from "../../shared/contracts";
 import { api, onUnauthorized } from "./api";
 import { NoticeLine } from "./components/Notice";
 import { errorMessage } from "./errors";
+import { AdminPanel } from "./views/admin/AdminPanel";
 import { BarberAgenda } from "./views/BarberAgenda";
 import { AuthForm } from "./views/AuthForm";
 import { Booking } from "./views/Booking";
@@ -15,6 +16,7 @@ type AuthState =
   | { kind: "anonymous" }
   | { kind: "client"; user: AuthUser }
   | { kind: "barber"; user: AuthUser }
+  | { kind: "admin"; user: AuthUser }
   | { kind: "other"; user: AuthUser }
   | { kind: "error"; message: string };
 
@@ -25,6 +27,9 @@ function stateForUser(user: AuthUser): AuthState {
   }
   if (user.role === "BARBER") {
     return { kind: "barber", user };
+  }
+  if (user.role === "ADMIN") {
+    return { kind: "admin", user };
   }
   return { kind: "other", user };
 }
@@ -84,6 +89,23 @@ export function AppContent({
         <button type="button" onClick={onLogout}>
           Cerrar sesión
         </button>
+      </main>
+    );
+  }
+
+  // Ruta del admin: panel completo con logout, sin tabs de reserva ni agenda
+  // del barbero (INC-14).
+  if (auth.kind === "admin") {
+    return (
+      <main className="app">
+        <header className="topbar">
+          <h1>Barbería</h1>
+          <span>Hola, {auth.user.name}</span>
+          <button type="button" onClick={onLogout}>
+            Cerrar sesión
+          </button>
+        </header>
+        <AdminPanel adminId={auth.user.id} />
       </main>
     );
   }

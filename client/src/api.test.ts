@@ -219,3 +219,119 @@ describe("cliente API de la agenda del barbero (INC-13)", () => {
     });
   });
 });
+
+describe("cliente API del panel admin (INC-14)", () => {
+  it("preserva error.details del servidor en ApiClientError (D6)", async () => {
+    const details = [
+      { field: "appointments", message: "Cita c1 del barbero b1 (2027-01-05T14:00:00.000Z)" },
+    ];
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: "APPOINTMENT_CONFLICT", message: "Conflicto", details } }, 409),
+    );
+
+    await expect(
+      api.createBlock({
+        barberId: "b1",
+        startsAt: "2027-01-05T14:00:00.000Z",
+        endsAt: "2027-01-05T15:00:00.000Z",
+      }),
+    ).rejects.toMatchObject({ code: "APPOINTMENT_CONFLICT", details });
+  });
+
+  it("lista staff y cambia el estado con PATCH, codificando el id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ users: [{ id: "u/1", role: "BARBER" }] }));
+    const users = await api.adminUsers();
+    expect(users.users[0]?.id).toBe("u/1");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/admin/users");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ user: { id: "u/1", status: "INACTIVE" } }));
+    await api.updateUserStatus("u/1", "INACTIVE");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/admin/users/u%2F1/status");
+    expect(lastInit().method).toBe("PATCH");
+    expect(JSON.parse(String(lastInit().body))).toEqual({ status: "INACTIVE" });
+  });
+
+  it("compone la agenda global con pendingClose y limite", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ appointments: [], pagination: {} }));
+
+    await api.adminAppointments({ date: "2026-12-13", pendingClose: true, limit: 100 });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "/api/appointments?limit=100&date=2026-12-13&pendingClose=true",
+    );
+  });
+
+  it("envia {} explicito al reabrir y codifica el id", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ appointment: { id: "a/b", status: "CONFIRMED" } }));
+
+    await api.reopenAppointment("a/b");
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/appointments/a%2Fb/reopen");
+    expect(JSON.parse(String(lastInit().body))).toEqual({});
+  });
+
+  it("gestiona bloqueos y servicios del admin sin parsear cuerpo en el DELETE", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ blocks: [] }));
+    await api.blocks("b1");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/blocks?barberId=b1");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ blocks: [] }));
+    await api.blocks();
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/blocks");
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.deleteBlock("b/1");
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/blocks/b%2F1");
+    expect(lastInit().method).toBe("DELETE");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ services: [{ id: "s1", active: false }] }));
+    const adminServices = await api.adminServices();
+    expect(adminServices.services[0]?.active).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ service: { id: "s1", active: true } }));
+    await api.updateService("s1", { active: true });
+    expect(JSON.parse(String(lastInit().body))).toEqual({ active: true });
+  });
+
+  it("cubre los endpoints admin restantes con ruta, método y body correctos", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ service: { id: "s1" } }, 201));
+    await api.createService({ name: "Corte", durationMin: 30, priceCents: 800 });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/admin/services");
+    expect(lastInit().method).toBe("POST");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ exception: { id: "e1" } }, 201));
+    await api.createCalendarException({ date: "2026-12-25", closed: true });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/admin/calendar-exceptions");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ exception: { id: "e1" } }));
+    await api.updateCalendarException("e/1", {
+      closed: false,
+      openTime: "09:00",
+      closeTime: "12:00",
+    });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/admin/calendar-exceptions/e%2F1");
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.deleteCalendarException("e/1");
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/admin/calendar-exceptions/e%2F1");
+    expect(lastInit().method).toBe("DELETE");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ block: { id: "b1" } }, 201));
+    await api.createBlock({
+      barberId: "b1",
+      startsAt: "2026-12-13T14:00:00.000Z",
+      endsAt: "2026-12-13T15:00:00.000Z",
+    });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/blocks");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ block: { id: "b1" } }));
+    await api.updateBlock("b1", { reason: "mantenimiento" });
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/blocks/b1");
+    expect(JSON.parse(String(lastInit().body))).toEqual({ reason: "mantenimiento" });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ appointment: { id: "a1" } }));
+    await api.reassignAppointment("a1", "b2");
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/appointments/a1/reassign");
+    expect(JSON.parse(String(lastInit().body))).toEqual({ barberId: "b2" });
+  });
+});

@@ -1,6 +1,7 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { toNodeHandler } from "better-auth/node";
 import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
+import { createAdminUsersRouter } from "./admin/routes.js";
 import { auth } from "./auth/auth.js";
 import { createAdminRouter, createAuthRouter } from "./auth/routes.js";
 import { createAppointmentsRouter } from "./appointments/routes.js";
@@ -51,6 +52,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use("/api", createAvailabilityRouter({ config, readLimiter }));
   app.use("/api", createAppointmentsRouter({ config }));
   app.use("/api/admin", createAdminRouter());
+  app.use("/api/admin", createAdminUsersRouter());
   app.use("/api/admin", createAdminServicesRouter());
   app.use("/api/admin", createAdminCalendarRouter({ config }));
   app.use("/api/blocks", createBlocksRouter());

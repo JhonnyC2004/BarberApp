@@ -779,3 +779,114 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pendiente / siguiente:** **INC-14** (UI admin), aún sin abrir.
 - **Decisiones nuevas:** `M-01`..`M-08` aceptados como diferidos (ver arriba);
   R-1, B5 y B8 ya registrados. Sin ADR nuevo.
+
+### 2026-12-13 — [INC-14: decisiones fijadas (incremento sigue Pendiente)]
+- **Estado:** Pendiente (INC-14 no se abre hasta completar el cierre de INC-13,
+  ya cerrado y commiteado en `84b708c`).
+- **Hecho:** decisiones asentadas en `docs/BACKLOG.md` INC-14, sin tocar código:
+  - **D1:** backend mínimo admin para listar usuarios/staff y cambiar
+    `User.status`, con `requireRole("ADMIN")` y Zod estricto; al desactivar se
+    revocan sesiones; sin plugin `ban`; el admin no puede desactivarse a sí
+    mismo.
+  - **D2:** B2 se extiende a INC-14 (sin Playwright; unitarios/componentes +
+    verificación manual contra la API real).
+  - **D3:** identificadores truncados (`slice(0, 8)`) como fallback; sin tocar
+    `AppointmentDto` ni queries ya cerradas.
+  - **D4:** `datetime-local` convertido de hora de pared `America/Guayaquil` a
+    ISO con offset explícito; filtro de bloqueos en cliente sobre
+    `GET /api/blocks`.
+  - **D5:** cancelación con override, cierre, reapertura con `{}` explícito y
+    reasignación de `CONFIRMED` futuras a barbero `ACTIVE` distinto.
+  - **D6:** preservar y mostrar `error.details` en `ApiClientError`/UI ante 409.
+- **Pruebas:** no aplica (solo documentación). INC-13 quedó en verde con
+  **160/160** y commit `84b708c`.
+- **Pendiente / siguiente:** abrir INC-14 con `/inc-construir INC-14`.
+- **Decisiones nuevas:** D1..D6 (ver `docs/BACKLOG.md` INC-14); sin ADR nuevo
+  (D1 confirma la fuente de verdad ya documentada, `User.status`).
+
+### 2026-12-13 — [INC-14: UI admin (inicio de implementación)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto tras el cierre de INC-13 (`84b708c`); se
+  implementan las decisiones D1..D6 asentadas en el backlog: backend mínimo de
+  staff, panel admin (servicios, calendario, bloqueos, agenda global) y
+  preservación de `error.details` en la UI.
+- **Pruebas (2026-12-13):** `typecheck`, `lint`, `format:check`, `npm test`
+  (**176/176**, 24 archivos) y `npm run build` en verde; `npm run test:int`
+  (**133/133**, 11 archivos) contra PostgreSQL real con las 5 migraciones
+  aplicadas desde cero. Sin dependencias nuevas ni migraciones nuevas.
+- **Verificación manual contra la API real:** `docker compose up -d db` +
+  `db:seed`, servidor construido (`node dist/server/index.js`) en `:3000`. Con
+  `curl`: login `admin` 200 y `/api/me` → `ADMIN`; `GET /api/admin/users` 200
+  (DTO sin email/`banned`); login `barbero1` 200; `PATCH` a `INACTIVE` → 200 y
+  su `/api/me` y login pasan a 401; reactivación → 200 y login 200;
+  auto-desactivación del admin → 403 `FORBIDDEN`. Reserva real desde
+  `cliente1` 201 y bloqueo del admin sobre ese rango → **409
+  `APPOINTMENT_CONFLICT` con `error.details`**. Reasignación a otro barbero
+  activo → 200 y cancelación con override → 200 `CANCELLED`. Infra bajada con
+  `docker compose down -v`.
+- **Código añadido:** `server/admin/` (schemas + router), ampliación de la
+  interfaz pública de `users` (solo lectura/escritura de cuentas) y su montaje
+  en `app.ts`; `shared/contracts.ts` (DTO de staff y bodies admin);
+  `client/src/api.ts` (`error.details`, endpoints admin y 204 sin cuerpo);
+  `client/src/format.ts` (D4), `errors.ts`/`Notice.tsx` (D6),
+  `client/src/views/admin/` (5 vistas + smoke) y ruta `ADMIN` en `App.tsx`.
+- **Pendiente / siguiente:** handoff `/inc-auditar INC-14`; después, cierre
+  formal del incremento.
+- **Decisiones nuevas:** ninguna (se ejecutan D1..D6 ya registradas); sin ADR
+  nuevo (D1 usa la fuente de verdad existente).
+
+### 2026-12-13 — [INC-14: corrección de C-01 y cierre de revisión]
+- **Estado:** En curso (corrección aplicada; listo para `/inc-cerrar INC-14`).
+- **Hecho:**
+  - **`C-01` corregido:** `client/src/format.ts` valida la fecha de negocio;
+    `businessDayUtcRange` devuelve `null` y `blocksForBusinessDate` devuelve
+    `[]` ante `date` vacío o inválido, sin lanzar `RangeError` durante el
+    render. `client/src/views/admin/BlocksPanel.tsx` ignora el valor vacío en
+    el `onChange` del input de fecha (mismo patrón que `BarberAgenda`), doble
+    capa de defensa. El test de regresión `[C-01]` pasa.
+  - El humano aceptó **`M-01`..`M-09` como diferidos/no bloqueantes** para no
+    frenar el MVP: select de barbero editable al editar bloqueo, fallo de
+    recarga tras mutación exitosa, offset fijo `-05:00` vs `Intl`, fechas
+    imposibles normalizadas, años < 100 en `shiftBusinessDate`, acciones de
+    agenda mostradas siempre, bloqueos sin paginación, formularios perdidos al
+    cambiar de pestaña y destino de reasignación *stale*. Detalle en
+    `docs/BACKLOG.md` INC-14 y en el reporte del auditor.
+  - No se tocó `docs/REVIEW_CURRENT.md`: es el handoff del Tester/Auditor y se
+    limpia en el cierre formal del incremento.
+- **Pruebas:** `npm test` **183/183** (24 archivos, incluye `[C-01]` verde),
+  `npm run test:int` **135/135** (11 archivos, PostgreSQL real con 5
+  migraciones aplicadas desde cero), `npm run typecheck`, `npm run lint`,
+  `npm run format:check` y `npm run build`, todas en verde. Sin dependencias
+  nuevas ni migraciones.
+- **Pendiente / siguiente:** `/inc-cerrar INC-14` (marcar `Hecho`, limpiar
+  `docs/REVIEW_CURRENT.md` y verificar DoD). No se ha commiteado nada en esta
+  corrección.
+- **Decisiones nuevas:** `M-01`..`M-09` aceptados como diferidos (ver arriba);
+  sin ADR nuevo (la corrección de `C-01` no cambia decisiones de arquitectura).
+
+### 2026-12-13 — [INC-14: UI admin (cierre)]
+- **Estado:** Hecho (revisión cruzada cerrada el 2026-12-13)
+- **Hecho:**
+  - Revisión del Tester/Auditor: 1 hallazgo `C-01` (crash al limpiar la fecha
+    en Bloqueos) **corregido** y `M-01`..`M-09` **aceptados por el humano como
+    diferidos/no bloqueantes** para mantener acotado el MVP. El auditor añadió
+    9 pruebas (7 unitarias + 2 de integración), incluida la regresión `[C-01]`.
+  - Backend mínimo de staff (D1) con `requireRole("ADMIN")` y Zod estricto,
+    `User.status` como fuente de verdad, revocación de sesiones al desactivar
+    y bloqueo de auto-desactivación; panel admin con staff, servicios,
+    calendario, bloqueos y agenda global (D3–D5); `error.details` preservado y
+    mostrado ante 409 (D6). Sin Playwright (D2).
+  - Cierre documental: `docs/BACKLOG.md` → INC-14 `Hecho`;
+    `docs/REVIEW_CURRENT.md` limpio (plantilla sin revisión activa);
+    `AGENTS.md` §2 actualizado (INC-01..INC-14 completados, siguiente INC-15).
+    Sin ADR nuevo: D1 confirma la fuente de verdad ya documentada
+    (`User.status`) y el resto son decisiones de UI.
+- **Pruebas:** re-ejecutadas al cerrar: `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm test` (**183/183**, 24 archivos) y
+  `npm run build`, todas en verde; `npm run test:int` **135/135** (11 archivos,
+  PostgreSQL real, 5 migraciones aplicadas desde cero). Sin dependencias
+  nuevas ni migraciones. Verificación manual contra la API real registrada en
+  la entrada de implementación de este incremento.
+- **Pendiente / siguiente:** **INC-15** (endurecimiento de seguridad), aún sin
+  abrir.
+- **Decisiones nuevas:** `M-01`..`M-09` diferidos (ver arriba); sin ADR nuevo.

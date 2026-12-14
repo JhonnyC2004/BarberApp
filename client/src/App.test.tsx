@@ -88,11 +88,30 @@ describe("App (smoke de componente)", () => {
     expect(html).not.toContain("Mi agenda");
   });
 
-  it("no expone la agenda del barbero a una sesion de admin", () => {
+  it("muestra el panel admin para ADMIN, sin tabs de cliente ni agenda del barbero", () => {
+    const html = renderAppContent({ kind: "admin", user: admin });
+
+    expect(html).toContain("Patricia");
+    expect(html).toContain("Cerrar sesión");
+    expect(html).toContain("Panel de administración");
+    expect(html).toContain("Usuarios y staff");
+    expect(html).not.toContain("Mi agenda");
+    expect(html).not.toContain(">Reservar<");
+  });
+
+  it("no expone el panel admin a una sesion que no sea ADMIN", () => {
+    const html = renderAppContent({ kind: "barber", user: barber });
+
+    expect(html).not.toContain("Panel de administración");
+    expect(html).toContain("Mi agenda");
+  });
+
+  it("mantiene la vista segura para roles no reconocidos", () => {
     const html = renderAppContent({ kind: "other", user: admin });
 
     expect(html).toContain("Patricia");
     expect(html).not.toContain("Mi agenda");
+    expect(html).not.toContain("Panel de administración");
     expect(html).not.toContain(">Reservar<");
   });
 });

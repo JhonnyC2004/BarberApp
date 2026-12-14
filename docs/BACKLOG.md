@@ -52,7 +52,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-11 | Consultas: mis citas / agenda / listados | M4 | S | 09,10 | Hecho |
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Hecho |
 | INC-13 | UI barbero | M6 | M | 10,11 | Hecho |
-| INC-14 | UI admin | M6 | L | 05,06,10,11 | Pendiente |
+| INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Pendiente |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
 | INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
@@ -637,13 +637,13 @@ reutiliza `05/06`.
   Sin ADR nuevo (ninguna decisión de arquitectura de runtime cambió).
 
 ### INC-14 — UI admin
-- **Estado:** Pendiente · **Hito:** M6 · **Tamaño:** L
+- **Estado:** Hecho · **Hito:** M6 · **Tamaño:** L
 - **Objetivo:** operación completa del negocio.
 - **Depende de:** INC-05, INC-06, INC-10, INC-11.
 - **Alcance:** gestión de staff/barberos (incluye activar/desactivar vía
   `User.status`, fuente de verdad del estado de cuenta; al desactivar se
   revocan las sesiones del usuario, y login/`getCurrentUser` ya rechazan
-  `INACTIVE`); CRUD de servicios;
+  `INACTIVE`; detalle en D1); CRUD de servicios;
   feriados/excepciones; gestión de bloqueos de barbero; agenda global;
   cancelación con override y reversión de cierres; lista de pendientes de
   cierre; reasignación manual de barbero. SPA **responsive** (móvil y
@@ -652,11 +652,62 @@ reutiliza `05/06`.
 - **Criterios de aceptación:**
   - Admin completa todas las tareas vía UI; acciones restringidas a `ADMIN`.
   - Conflictos y validaciones visibles.
-- **Pruebas:** `E2E` admin (crear servicio, togglear feriado, cancelar override,
-  reasignar con choque → 409); `S` matriz RBAC en UI y API.
+- **Pruebas:** `U` de componentes y del cliente API (incluye D6,
+  `error.details`), `C` de los endpoints admin de D1 (Zod, RBAC,
+  auto-desactivación y revocación de sesiones) y **verificación manual** contra
+  la API real; **sin Playwright** (D2 extiende B2). `S` matriz RBAC en UI y API.
 - **B9 (resuelto 2026-12-10):** en el MVP todos los barberos `ACTIVE`
   atienden todos los servicios activos; no existe relación barbero-servicio.
   La reasignación y la disponibilidad pueden asumirlo.
+- **D1 (resuelto 2026-12-13) — Staff:** INC-14 incluye un **backend mínimo
+  propio** para listar usuarios/staff y cambiar `User.status`
+  (`ACTIVE`/`INACTIVE`), bajo `requireRole("ADMIN")` con Zod `.strict()` en el
+  borde. Al pasar a `INACTIVE` se **revocan las sesiones** del usuario (login y
+  `getCurrentUser` ya rechazan `INACTIVE`). **No** se usa el admin plugin `ban`
+  de Better Auth: `User.status` es la fuente de verdad del estado de cuenta en
+  el dominio y `banned`/`ban*` quedan solo como bloqueo de seguridad de auth.
+  El `ADMIN` **no puede desactivarse a sí mismo**.
+- **D2 (resuelto 2026-12-13) — Pruebas:** se extiende **B2** a INC-14: **sin
+  Playwright**; cobertura con pruebas unitarias/de componentes y verificación
+  manual contra la API real (documentada en `PROGRESS.md`). Sin dependencias
+  nuevas.
+- **D3 (resuelto 2026-12-13) — Nombres:** se mantienen los identificadores
+  truncados (`slice(0, 8)`) como fallback en el MVP, en línea con R-1. **No** se
+  modifica `AppointmentDto` ni las queries ya cerradas para exponer nombres de
+  cliente/barbero.
+- **D4 (resuelto 2026-12-13) — Bloqueos:** los inputs `datetime-local` de la UI
+  se convierten como **hora de pared en `America/Guayaquil`** a ISO 8601 con
+  offset explícito (o UTC `Z`) antes de enviarlos a `POST/PATCH /api/blocks`
+  (INC-06 rechaza fechas sin zona). El listado se lee de `GET /api/blocks` y se
+  **filtra en cliente** (sin añadir filtros al backend).
+- **D5 (resuelto 2026-12-13) — Acciones admin:** la UI soporta cancelación con
+  **override** de ventana, cierre (`COMPLETED`/`NO_SHOW`), reapertura enviando
+  **`{}` explícito** (INC-10 M-01: POST sin body → 400) y reasignación solo de
+  citas `CONFIRMED` **futuras** (`starts_at > now`) a un barbero `ACTIVE`
+  **distinto** del actual (B6). Choque de horario/bloqueo → 409.
+- **D6 (resuelto 2026-12-13) — Conflictos 409:** `ApiClientError` preserva
+  `error.details` del formato uniforme de errores y la UI **muestra esos
+  detalles** cuando el servidor devuelve un conflicto (p. ej. la lista de citas
+  que impide un bloqueo/feriado, INC-06), además del mensaje general.
+- **Corrección de revisión (2026-12-13):** el hallazgo **`C-01`** (crash al
+  limpiar el input "Fecha" en Bloqueos) quedó resuelto: `businessDayUtcRange`
+  devuelve `null` y `blocksForBusinessDate` devuelve `[]` ante fecha
+  vacía/inválida, y el `onChange` del panel ignora valores vacíos como en
+  `BarberAgenda`. Regresión `[C-01]` en verde. El humano aceptó
+  **`M-01`..`M-09` como diferidos/no bloqueantes** para mantener acotado el MVP
+  (select de barbero al editar un bloqueo, separar mutación de recarga, offset
+  fijo UTC-5, fechas imposibles, años < 100, controles de agenda siempre
+  visibles, lista de bloqueos sin paginación, estado de formularios al cambiar
+  de pestaña y destino de reasignación *stale*).
+- **Cierre (2026-12-13):** revisión cruzada cerrada (0 hallazgos `C-*`
+  abiertos: `C-01` corregido; `M-01`..`M-09` aceptados como diferidos).
+  Verificado al cerrar: `typecheck`, `lint`, `format:check`, `npm test`
+  (**183/183**, 24 archivos; incluye `[C-01]`), `npm run test:int`
+  (**135/135**, 11 archivos, PostgreSQL real; 5 migraciones aplicadas desde
+  cero) y `build` en verde. Sin dependencias nuevas ni migraciones nuevas.
+  `docs/REVIEW_CURRENT.md` limpio (plantilla sin revisión activa). Sin ADR
+  nuevo: D1 confirma la fuente de verdad ya documentada (`User.status`) y el
+  resto son decisiones de UI.
 
 ### INC-15 — Endurecimiento de seguridad
 - **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M

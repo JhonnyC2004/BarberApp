@@ -5,5 +5,18 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
     return null;
   }
 
-  return <p className={`notice ${notice.kind}`}>{notice.text}</p>;
+  return (
+    <div className={`notice ${notice.kind}`}>
+      <p>{notice.text}</p>
+      {notice.details && notice.details.length > 0 && (
+        <ul className="notice-details">
+          {notice.details.map((detail, index) => (
+            <li key={`${detail.field}-${index}`}>
+              <strong>{detail.field}</strong>: {detail.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

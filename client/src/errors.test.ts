@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiClientError } from "./api";
-import { errorMessage } from "./errors";
+import { errorMessage, noticeFromError } from "./errors";
 
 describe("mensajes de error por codigo (M-01)", () => {
   it("distingue los 409 de reserva, cancelacion y estado", () => {
@@ -39,5 +39,26 @@ describe("mensajes de error por codigo (M-01)", () => {
       "Error interno",
     );
     expect(errorMessage(new Error("otro"), "fallo")).toBe("fallo");
+  });
+
+  it("preserva error.details en el aviso de la UI (D6)", () => {
+    const details = [
+      { field: "appointments", message: "Cita c1 del barbero b1 (2027-01-05T14:00:00.000Z)" },
+    ];
+    const notice = noticeFromError(
+      new ApiClientError(409, "APPOINTMENT_CONFLICT", "Conflicto", details),
+      "fallo",
+    );
+
+    expect(notice.kind).toBe("error");
+    expect(notice.text).toContain("citas confirmadas");
+    expect(notice.details).toEqual(details);
+  });
+
+  it("no añade details vacíos al aviso", () => {
+    expect(
+      noticeFromError(new ApiClientError(400, "VALIDATION_ERROR", "x"), "fallo").details,
+    ).toBeUndefined();
+    expect(noticeFromError(new Error("otro"), "fallo").details).toBeUndefined();
   });
 });
