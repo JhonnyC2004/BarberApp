@@ -25,6 +25,10 @@ describe("loadConfig", () => {
       max: 60,
       windowMs: 60000,
     });
+    expect(config.rateLimit.write).toEqual({
+      max: 30,
+      windowMs: 60000,
+    });
   });
 
   it("lee variables del entorno", () => {
@@ -40,6 +44,8 @@ describe("loadConfig", () => {
       RATE_LIMIT_LOGIN_WINDOW_MS: "30000",
       RATE_LIMIT_READ_MAX: "20",
       RATE_LIMIT_READ_WINDOW_MS: "15000",
+      RATE_LIMIT_WRITE_MAX: "7",
+      RATE_LIMIT_WRITE_WINDOW_MS: "12000",
     });
 
     expect(config.port).toBe(4000);
@@ -56,6 +62,10 @@ describe("loadConfig", () => {
     expect(config.rateLimit.read).toEqual({
       max: 20,
       windowMs: 15000,
+    });
+    expect(config.rateLimit.write).toEqual({
+      max: 7,
+      windowMs: 12000,
     });
   });
 
@@ -97,5 +107,26 @@ describe("loadConfig", () => {
   it("usa los valores por defecto cuando la ventana de reserva viene vacia", () => {
     const config = loadConfig({ BOOKING_MIN_LEAD_MINUTES: "", BOOKING_HORIZON_DAYS: "" });
     expect(config.bookingWindow).toEqual({ minLeadMinutes: 60, horizonDays: 30 });
+  });
+
+  it("exige HTTPS y orígenes públicos en producción (S3)", () => {
+    const secret = "x".repeat(40);
+    const valid = {
+      NODE_ENV: "production",
+      BETTER_AUTH_SECRET: secret,
+      BETTER_AUTH_URL: "https://barberia.example",
+      TRUSTED_ORIGINS: "https://app.example,https://admin.example",
+    };
+
+    expect(() => loadConfig(valid)).not.toThrow();
+    expect(() => loadConfig({ ...valid, BETTER_AUTH_URL: "http://barberia.example" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "http://localhost:5173" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "http://127.0.0.1:3000" })).toThrow();
+  });
+
+  it("permite HTTP y localhost fuera de producción", () => {
+    expect(() =>
+      loadConfig({ BETTER_AUTH_URL: "http://localhost:3000", TRUSTED_ORIGINS: "http://localhost:5173" }),
+    ).not.toThrow();
   });
 });

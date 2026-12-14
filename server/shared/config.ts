@@ -55,7 +55,21 @@ const rateLimitSchema = z.object({
     max: z.coerce.number().int().min(1).max(1000).default(60),
     windowMs: z.coerce.number().int().min(1000).max(86_400_000).default(60_000),
   }),
+  /** S1: escrituras por usuario autenticado (IP para anónimos). */
+  write: z.object({
+    max: z.coerce.number().int().min(1).max(1000).default(30),
+    windowMs: z.coerce.number().int().min(1000).max(86_400_000).default(60_000),
+  }),
 });
+
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const host = new URL(origin).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  } catch {
+    return false;
+  }
+}
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -87,6 +101,23 @@ const configSchema = z
         message: "BETTER_AUTH_SECRET must be set in production",
         path: ["auth", "secret"],
       });
+    }
+
+    if (value.nodeEnv === "production") {
+      if (!value.auth.baseUrl.startsWith("https://")) {
+        ctx.addIssue({
+          code: "custom",
+          message: "BETTER_AUTH_URL must use https:// in production",
+          path: ["auth", "baseUrl"],
+        });
+      }
+      if (value.auth.trustedOrigins.some(isLocalOrigin)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "TRUSTED_ORIGINS must not include localhost in production",
+          path: ["auth", "trustedOrigins"],
+        });
+      }
     }
 
     if (value.bookingWindow.minLeadMinutes > value.bookingWindow.horizonDays * MINUTES_PER_DAY) {
@@ -128,6 +159,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       read: {
         max: env.RATE_LIMIT_READ_MAX,
         windowMs: env.RATE_LIMIT_READ_WINDOW_MS,
+      },
+      write: {
+        max: env.RATE_LIMIT_WRITE_MAX,
+        windowMs: env.RATE_LIMIT_WRITE_WINDOW_MS,
       },
     },
   });

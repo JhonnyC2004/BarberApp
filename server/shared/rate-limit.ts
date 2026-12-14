@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import type { AuthUser } from "../../shared/contracts.js";
 import { ApiError } from "./errors.js";
 
 export interface RateLimitOptions {
@@ -93,6 +94,28 @@ export class InMemoryRateLimiter {
 /** Clave por IP para limites globales (login ya usa IP + identificador). */
 export function ipRateLimitKey(req: Request): string {
   return req.ip ?? req.socket.remoteAddress ?? "desconocido";
+}
+
+/** S1: clave por usuario autenticado; para anónimos se usa la IP. */
+export function userRateLimitKey(req: Request, res: Response): string {
+  const user = res.locals.user as AuthUser | undefined;
+  return user?.id ? `user:${user.id}` : ipRateLimitKey(req);
+}
+
+/** Middleware de escrituras por usuario (o IP si no hay sesión). */
+export function userRateLimitMiddleware(
+  limiter: InMemoryRateLimiter,
+  message = "Demasiadas escrituras. Intenta de nuevo mas tarde.",
+) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const decision = limiter.consume(userRateLimitKey(req, res));
+    if (!decision.allowed) {
+      res.setHeader("Retry-After", String(decision.retryAfterSeconds));
+      next(new ApiError(429, "RATE_LIMITED", message));
+      return;
+    }
+    next();
+  };
 }
 
 /**

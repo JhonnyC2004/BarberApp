@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { Prisma, Role, UserStatus, type Appointment } from "@prisma/client";
 import type {
   AppointmentDto,
@@ -64,6 +64,7 @@ import {
 
 export interface AppointmentsRouterOptions {
   config: AppConfig;
+  writeGuard: RequestHandler;
 }
 
 interface BookingOutcome {
@@ -384,6 +385,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
   router.post(
     "/appointments",
     requireRole("CLIENT"),
+    options.writeGuard,
     validateBody(createAppointmentSchema),
     async (req, res) => {
       const input = req.body as CreateAppointmentInput;
@@ -410,6 +412,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
   router.post(
     "/appointments/:id/cancel",
     requireRole("CLIENT", "ADMIN"),
+    options.writeGuard,
     validateBody(cancelAppointmentSchema),
     async (req, res) => {
       const id = parseAppointmentId(req);
@@ -472,6 +475,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
   router.post(
     "/appointments/:id/close",
     requireRole("BARBER", "ADMIN"),
+    options.writeGuard,
     validateBody(closeAppointmentSchema),
     async (req, res) => {
       const id = parseAppointmentId(req);
@@ -534,6 +538,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
   router.post(
     "/appointments/:id/reopen",
     requireRole("ADMIN"),
+    options.writeGuard,
     validateBody(reopenAppointmentSchema),
     async (req, res) => {
       const id = parseAppointmentId(req);
@@ -578,6 +583,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
   router.post(
     "/appointments/:id/reassign",
     requireRole("ADMIN"),
+    options.writeGuard,
     validateBody(reassignAppointmentSchema),
     async (req, res) => {
       const id = parseAppointmentId(req);

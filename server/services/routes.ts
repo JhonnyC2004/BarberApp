@@ -1,9 +1,10 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { Prisma, type Service } from "@prisma/client";
 import type { ServiceDto, ServiceListResponse, ServiceResponse } from "../../shared/contracts.js";
 import { requireRole } from "../auth/session.js";
 import { prisma } from "../db/prisma.js";
 import { ApiError } from "../shared/errors.js";
+import { rateLimitMiddleware, type InMemoryRateLimiter } from "../shared/rate-limit.js";
 import { validateBody } from "../shared/validation.js";
 import {
   createServiceSchema,
@@ -36,10 +37,10 @@ function isRecordNotFound(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025";
 }
 
-export function createPublicServicesRouter(): Router {
+export function createPublicServicesRouter(readLimiter: InMemoryRateLimiter): Router {
   const router = Router();
 
-  router.get("/services", async (_req, res) => {
+  router.get("/services", rateLimitMiddleware(readLimiter), async (_req, res) => {
     const services = await prisma.service.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -52,7 +53,7 @@ export function createPublicServicesRouter(): Router {
   return router;
 }
 
-export function createAdminServicesRouter(): Router {
+export function createAdminServicesRouter(writeGuard: RequestHandler): Router {
   const router = Router();
 
   router.use(requireRole("ADMIN"));
@@ -64,7 +65,7 @@ export function createAdminServicesRouter(): Router {
     res.status(200).json(body);
   });
 
-  router.post("/services", validateBody(createServiceSchema), async (req, res) => {
+  router.post("/services", writeGuard, validateBody(createServiceSchema), async (req, res) => {
     const input = req.body as CreateServiceInput;
     const service = await prisma.service.create({ data: input });
 
@@ -72,7 +73,7 @@ export function createAdminServicesRouter(): Router {
     res.status(201).json(body);
   });
 
-  router.patch("/services/:id", validateBody(updateServiceSchema), async (req, res) => {
+  router.patch("/services/:id", writeGuard, validateBody(updateServiceSchema), async (req, res) => {
     const id = parseServiceId(req);
     const input = req.body as UpdateServiceInput;
 
@@ -90,7 +91,7 @@ export function createAdminServicesRouter(): Router {
     res.status(200).json(body);
   });
 
-  router.delete("/services/:id", async (req, res) => {
+  router.delete("/services/:id", writeGuard, async (req, res) => {
     const id = parseServiceId(req);
 
     try {

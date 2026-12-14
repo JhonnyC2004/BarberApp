@@ -49,6 +49,50 @@ export async function getCurrentUser(req: Request): Promise<AuthUser | null> {
   return toAuthUser(session.user);
 }
 
+/**
+ * F-1: el handler de Better Auth gestiona sesiones por su cuenta y no pasa por
+ * `getCurrentUser`. Con `User.status = INACTIVE` escrito en BD sin revocar, la
+ * sesión seguiría viva en `/api/auth/*`; esta guarda la rechaza igual que
+ * `/api/me` (AGENTS §4), sin usar el flag `ban` de la librería (D1).
+ */
+export function rejectInactiveSession() {
+  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (session) {
+        const account = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: { status: true },
+        });
+        if (!account || account.status !== UserStatus.ACTIVE) {
+          next(new ApiError(401, "UNAUTHENTICATED", "No autenticado"));
+          return;
+        }
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+/** F-2: toda la gestión de cuentas/estados pasa por `/api/admin/users`. */
+export function blockAuthAdminEndpoints() {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (req.path === "/api/auth/admin" || req.path.startsWith("/api/auth/admin/")) {
+      next(
+        new ApiError(
+          403,
+          "FORBIDDEN",
+          "La gestión de cuentas se realiza en /api/admin/users",
+        ),
+      );
+      return;
+    }
+    next();
+  };
+}
+
 export function requireRole(...allowed: AppRole[]) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

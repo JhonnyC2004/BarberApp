@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { Prisma, type CalendarException } from "@prisma/client";
 import type { AuthUser, CalendarExceptionDto } from "../../shared/contracts.js";
 import { requireRole } from "../auth/session.js";
@@ -82,6 +82,7 @@ function isRecordNotFound(error: unknown): boolean {
 
 export interface CalendarRouterOptions {
   config: AppConfig;
+  writeGuard: RequestHandler;
 }
 
 export function createAdminCalendarRouter(options: CalendarRouterOptions): Router {
@@ -97,6 +98,7 @@ export function createAdminCalendarRouter(options: CalendarRouterOptions): Route
 
   router.post(
     "/calendar-exceptions",
+    options.writeGuard,
     validateBody(createCalendarExceptionSchema),
     async (req, res) => {
       const input = req.body as CreateCalendarExceptionInput;
@@ -151,6 +153,7 @@ export function createAdminCalendarRouter(options: CalendarRouterOptions): Route
 
   router.patch(
     "/calendar-exceptions/:id",
+    options.writeGuard,
     validateBody(updateCalendarExceptionSchema),
     async (req, res) => {
       const id = parseExceptionId(req);
@@ -210,7 +213,7 @@ export function createAdminCalendarRouter(options: CalendarRouterOptions): Route
     },
   );
 
-  router.delete("/calendar-exceptions/:id", async (req, res) => {
+  router.delete("/calendar-exceptions/:id", options.writeGuard, async (req, res) => {
     const id = parseExceptionId(req);
 
     const existing = await prisma.calendarException.findUnique({ where: { id } });

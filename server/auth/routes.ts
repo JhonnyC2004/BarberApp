@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { UserStatus } from "@prisma/client";
 import type { AuthResponse } from "../../shared/contracts.js";
@@ -45,12 +45,14 @@ function rateLimitKey(req: Request, identifier: string): string {
 
 export interface AuthRouterOptions {
   loginLimiter: InMemoryRateLimiter;
+  /** S1: límite de escrituras; en registro (anónimo) la clave es la IP. */
+  writeGuard: RequestHandler;
 }
 
 export function createAuthRouter(options: AuthRouterOptions): Router {
   const router = Router();
 
-  router.post("/register", validateBody(registerSchema), async (req, res) => {
+  router.post("/register", options.writeGuard, validateBody(registerSchema), async (req, res) => {
     const { username, fullName, phone, password } = req.body as RegisterInput;
     const normalized = username.toLowerCase();
 
@@ -155,12 +157,13 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   return router;
 }
 
-export function createAdminRouter(): Router {
+export function createAdminRouter(writeGuard: RequestHandler): Router {
   const router = Router();
 
   router.post(
     "/users/:id/reset-password",
     requireRole("ADMIN"),
+    writeGuard,
     validateBody(resetPasswordSchema),
     async (req, res) => {
       const rawTargetId = req.params.id;

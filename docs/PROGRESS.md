@@ -890,3 +890,48 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pendiente / siguiente:** **INC-15** (endurecimiento de seguridad), aún sin
   abrir.
 - **Decisiones nuevas:** `M-01`..`M-09` diferidos (ver arriba); sin ADR nuevo.
+
+### 2026-12-13 — [INC-15: decisiones asentadas (incremento sigue Pendiente)]
+- **Estado:** Pendiente (INC-15 no se abre; solo se asientan decisiones y se
+  audita el estado actual tras el cierre de INC-14 en `136e546`).
+- **Hecho:**
+  - **S1:** rate limits de escrituras por usuario autenticado con
+    `InMemoryRateLimiter` configurable, enfoque en memoria por instancia, y
+    cobertura de rutas públicas faltantes (`GET /api/services`).
+  - **S2:** vulnerabilidades del CLI de Prisma aceptadas como riesgo post-MVP;
+    sin salto a Prisma 7 durante el cierre del MVP.
+  - **S3:** cabeceras `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`,
+    `CSP` compatible con la SPA y `HSTS` solo en HTTPS; validación en config
+    de `BETTER_AUTH_URL` HTTPS y `TRUSTED_ORIGINS` sin localhost en producción;
+    hardening de red/compose diferido a INC-16.
+  - **S4:** checklist permanente creado en `docs/SECURITY.md`; auditoría de
+    `/api/auth/*` frente a `User.status` con tres hallazgos (F-1: sesiones
+    activas si el estado cambia sin revocar; F-2: endpoints `admin/*` del
+    plugin más allá del MVP y sin gate de `User.status`; F-3: `get-session`
+    expone email sintético y teléfono), con acciones a ejecutar en INC-15.
+    F-3 queda **sin decidir** a la espera de aprobación humana.
+  - Verificado en la auditoría: login y `/api/me` rechazan `INACTIVE`; la baja
+    por API revoca sesiones (`get-session` → `null`); `admin/list-users`
+    200 para ADMIN / 403 para BARBER; sin secretos ni PII en logs.
+- **Pruebas:** sin cambios de código; verificaciones de la línea base en verde:
+  `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test`
+  (**183/183**, 24 archivos) y `npm run test:int` (**135/135**, 11 archivos,
+  PostgreSQL real con 5 migraciones desde cero). Sin dependencias nuevas.
+- **Pendiente / siguiente:** abrir INC-15 para implementar S1, S3, F-1/F-2 y
+  resolver F-3 con el humano; INC-16 documentará S2 y el hardening de red.
+- **Decisiones nuevas:** S1..S4 (ver `docs/BACKLOG.md` INC-15 y
+  `docs/SECURITY.md`); sin ADR nuevo (aún no hay cambios de arquitectura).
+
+### 2026-12-13 — [INC-15: endurecimiento de seguridad (inicio)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto con las decisiones aprobadas por el humano:
+  **F-1** (rechazar sesiones `INACTIVE` en `/api/auth/*`), **F-2** (bloquear
+  endpoints admin no deseados del plugin de Better Auth), **F-3** (aceptar
+  documentadamente el payload de `get-session`, sin tocarlo), **S1** (rate
+  limit de escrituras por usuario y cobertura de lectura pública) y **S3**
+  (cabeceras de seguridad y validación estricta de entorno en producción).
+- **Pruebas:** pendientes al cierre del incremento.
+- **Pendiente / siguiente:** terminar INC-15; después, revisión cruzada
+  (`/inc-auditar INC-15`).
+- **Decisiones nuevas:** ninguna (se ejecutan S1/S3 y F-1/F-2/F-3 ya
+  registradas).

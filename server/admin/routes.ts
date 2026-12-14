@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import type { AdminUserListResponse, AdminUserResponse, AuthUser } from "../../shared/contracts.js";
 import { auth } from "../auth/auth.js";
@@ -18,7 +18,7 @@ import {
  * fuente de verdad: no se usa el plugin `ban` de Better Auth y al desactivar
  * se revocan las sesiones del usuario.
  */
-export function createAdminUsersRouter(): Router {
+export function createAdminUsersRouter(writeGuard: RequestHandler): Router {
   const router = Router();
 
   router.use(requireRole("ADMIN"));
@@ -30,6 +30,7 @@ export function createAdminUsersRouter(): Router {
 
   router.patch(
     "/users/:id/status",
+    writeGuard,
     validateParams(adminUserIdParamsSchema),
     validateBody(updateUserStatusSchema),
     async (req, res) => {

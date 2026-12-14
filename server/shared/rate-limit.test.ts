@@ -1,7 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./errors.js";
-import { InMemoryRateLimiter, ipRateLimitKey, rateLimitMiddleware } from "./rate-limit.js";
+import {
+  InMemoryRateLimiter,
+  ipRateLimitKey,
+  rateLimitMiddleware,
+  userRateLimitKey,
+  userRateLimitMiddleware,
+} from "./rate-limit.js";
 
 describe("InMemoryRateLimiter", () => {
   it("permite hasta el maximo y luego bloquea", () => {
@@ -61,6 +67,34 @@ describe("ipRateLimitKey", () => {
     expect(ipRateLimitKey(fakeRequest("1.2.3.4", "5.6.7.8"))).toBe("1.2.3.4");
     expect(ipRateLimitKey(fakeRequest(undefined, "5.6.7.8"))).toBe("5.6.7.8");
     expect(ipRateLimitKey(fakeRequest())).toBe("desconocido");
+  });
+});
+
+describe("userRateLimitKey (S1)", () => {
+  it("usa el usuario autenticado y cae a la IP si no hay sesión", () => {
+    const req = fakeRequest("1.1.1.1");
+    const { res } = fakeResponse();
+    Object.assign(res, { locals: {} });
+
+    expect(userRateLimitKey(req, res)).toBe("1.1.1.1");
+    Object.assign(res, { locals: { user: { id: "user-1" } } });
+    expect(userRateLimitKey(req, res)).toBe("user:user-1");
+  });
+
+  it("el guard de escrituras separa cupos por usuario", () => {
+    const limiter = new InMemoryRateLimiter({ max: 1, windowMs: 60_000 });
+    const guard = userRateLimitMiddleware(limiter);
+    const { res, headers } = fakeResponse();
+    Object.assign(res, { locals: { user: { id: "user-1" } } });
+    const next = vi.fn();
+
+    guard(fakeRequest("1.1.1.1"), res, next as unknown as NextFunction);
+    expect(next).toHaveBeenCalledWith();
+
+    guard(fakeRequest("1.1.1.1"), res, next as unknown as NextFunction);
+    const error = next.mock.calls[1]?.[0] as ApiError;
+    expect(error.status).toBe(429);
+    expect(headers["retry-after"]).toBeDefined();
   });
 });
 

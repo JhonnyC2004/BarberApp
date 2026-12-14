@@ -1,4 +1,4 @@
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
 import { Prisma, Role, UserStatus, type BarberBlock } from "@prisma/client";
 import type { AuthUser, BarberBlockDto } from "../../shared/contracts.js";
 import { requireRole } from "../auth/session.js";
@@ -81,7 +81,7 @@ function parseBarberFilter(req: Request): string | undefined {
   return value.length > 0 ? value : undefined;
 }
 
-export function createBlocksRouter(): Router {
+export function createBlocksRouter(writeGuard: RequestHandler): Router {
   const router = Router();
 
   router.use(requireRole("BARBER", "ADMIN"));
@@ -98,7 +98,7 @@ export function createBlocksRouter(): Router {
     res.status(200).json({ blocks: blocks.map(toBarberBlockDto) });
   });
 
-  router.post("/", validateBody(createBarberBlockSchema), async (req, res) => {
+  router.post("/", writeGuard, validateBody(createBarberBlockSchema), async (req, res) => {
     const input = req.body as CreateBarberBlockInput;
     const user = res.locals.user as AuthUser;
     const barberId = resolveTargetBarberId(user, input.barberId);
@@ -135,7 +135,7 @@ export function createBlocksRouter(): Router {
     res.status(201).json({ block: toBarberBlockDto(block) });
   });
 
-  router.patch("/:id", validateBody(updateBarberBlockSchema), async (req, res) => {
+  router.patch("/:id", writeGuard, validateBody(updateBarberBlockSchema), async (req, res) => {
     const id = parseBlockId(req);
     const input = req.body as UpdateBarberBlockInput;
     const user = res.locals.user as AuthUser;
@@ -196,7 +196,7 @@ export function createBlocksRouter(): Router {
     res.status(200).json({ block: toBarberBlockDto(block) });
   });
 
-  router.delete("/:id", async (req, res) => {
+  router.delete("/:id", writeGuard, async (req, res) => {
     const id = parseBlockId(req);
     const user = res.locals.user as AuthUser;
 

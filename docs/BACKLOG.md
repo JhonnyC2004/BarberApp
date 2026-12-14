@@ -53,7 +53,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Hecho |
 | INC-13 | UI barbero | M6 | M | 10,11 | Hecho |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
-| INC-15 | Endurecimiento de seguridad | M7 | M | todos | Pendiente |
+| INC-15 | Endurecimiento de seguridad | M7 | M | todos | En curso |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
 | INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
 
@@ -710,7 +710,7 @@ reutiliza `05/06`.
   resto son decisiones de UI.
 
 ### INC-15 — Endurecimiento de seguridad
-- **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M
+- **Estado:** En curso · **Hito:** M7 · **Tamaño:** M
 - **Objetivo:** cerrar brechas antes de exponer público.
 - **Depende de:** todos los anteriores.
 - **Alcance:** auditoría de IDOR/ownership en todos los endpoints; revisar
@@ -725,6 +725,27 @@ reutiliza `05/06`.
   - Checklist de seguridad aprobado; ningún endpoint filtra datos ajenos.
   - Sin secretos versionados; cabeceras presentes.
 - **Pruebas:** `S` authz/IDOR/CSRF/rate-limit; revisión manual documentada.
+- **Decisiones asentadas (2026-12-13, incremento sigue `Pendiente`):**
+  - **S1 (Rate limits):** reutilizar `InMemoryRateLimiter` configurable por
+    entorno, en memoria por instancia; bucket de escrituras por **usuario
+    autenticado** en mutaciones propias (citas, bloqueos, servicios,
+    calendario, staff) con clave de IP para anónimas; añadir límite a rutas
+    públicas sin él (p. ej. `GET /api/services`) reutilizando el bucket `read`.
+    429 con `Retry-After`; `/api/auth/*` conserva el rate limit nativo.
+  - **S2 (Dependencias):** riesgo **aceptado para post-MVP**: 4 vulnerabilidades
+    altas del CLI de Prisma (árbol dev/build, no runtime). Sin migración mayor
+    a Prisma 7 durante el cierre del MVP; revisar en INC-16/post-MVP.
+  - **S3 (Cabeceras y producción):** añadir `X-Content-Type-Options: nosniff`,
+    `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`,
+    `CSP` compatible con la SPA y `HSTS` solo en HTTPS; validar en config que
+    en producción `BETTER_AUTH_URL` use `https://` y `TRUSTED_ORIGINS` no
+    contenga `localhost`. Hardening de red/compose (API no publicada, solo
+    Caddy; DB sin exponer) se documenta en INC-16.
+  - **S4 (Checklist y Better Auth):** checklist permanente en
+    `docs/SECURITY.md`; auditoría de `/api/auth/*` frente a `User.status` con
+    hallazgos F-1/F-2/F-3 registrados allí; ejecutar pruebas `S` y
+    verificaciones completas (`typecheck`, `lint`, `format:check`, `npm test`,
+    `npm run test:int`).
 
 ### INC-16 — Despliegue, backups y documentación
 - **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M
