@@ -19,12 +19,21 @@ disponibilidad ni escalado horizontal.
 Desplegar en un **VPS pequeño** (orden de magnitud ~US$4–6/mes; a verificar al
 contratar) con **Docker Compose**:
 
-- Contenedores: `api` (sirve API + estáticos del SPA), `db` (PostgreSQL con
-  volumen persistente) y `caddy` (TLS automático / reverse proxy).
-- Migraciones aplicadas en el arranque (`prisma migrate deploy`).
-- **Backup nocturno** con `pg_dump` a almacenamiento de objetos (p. ej.
-  Backblaze B2 / Cloudflare R2, ~US$1/mes), con **restauración probada**.
-- Monitorización mínima (uptime) y logs estructurados.
+- Contenedores (`docker-compose.prod.yml`): `db` (PostgreSQL 16 interno con
+  volumen persistente), `migrate` (etapa `migrator` del `Dockerfile` que aplica
+  `prisma migrate deploy` antes de levantar la API y termina), `api` (sirve API
+  + estáticos del SPA, sin `devDependencies`, usuario no-root `node`,
+  `HEALTHCHECK` contra `/health`, sin puerto publicado al host) y `caddy`
+  (`Caddyfile.prod`, único servicio expuesto en `80/443` con TLS automático).
+- Bootstrap inicial de administrador mediante `npm run db:bootstrap-admin`
+  (`server/db/bootstrap-admin.ts`): crea el `ADMIN` solo si no existe ninguno,
+  sin contraseñas por defecto y sin sobrescribir cuentas existentes.
+- **Backup nocturno** con `pg_dump -Fc` (`scripts/backup.sh` / `scripts/backup.ps1`)
+  con checksum SHA-256, retención configurable y subida opcional con `rclone` a
+  almacenamiento de objetos (p. ej. Backblaze B2 / Cloudflare R2, ~US$1/mes),
+  con **restauración probada** (`scripts/restore.sh` / `scripts/restore.ps1`).
+- Monitorización mínima (`/health` valida conectividad real con PostgreSQL) y
+  logs estructurados JSON sin PII.
 
 ### Costo operativo estimado (aproximado, no verificado)
 
@@ -63,6 +72,6 @@ contratar) con **Docker Compose**:
 
 ## Seguimiento
 
-- [ ] Elegir proveedor de VPS y de almacenamiento de backups al llegar a INC-16.
-- [ ] Implementar y **probar** restauración antes de exponer al público.
-- [ ] Documentar runbook de operación en el repo.
+- [ ] Elegir proveedor de VPS, dominio y almacenamiento de backups al pasar a producción (el MVP se valida primero en local; INC-16 deja el stack y runbook parametrizados).
+- [x] Implementar y **probar** restauración en entorno limpio (INC-16).
+- [x] Documentar runbook de operación en `docs/RUNBOOK.md` (INC-16).

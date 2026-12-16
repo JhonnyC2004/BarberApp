@@ -1,3 +1,4 @@
+import path from "node:path";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { toNodeHandler } from "better-auth/node";
 import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
@@ -27,6 +28,8 @@ export interface CreateAppOptions {
   loginRateLimit?: RateLimitOptions;
   readRateLimit?: RateLimitOptions;
   writeRateLimit?: RateLimitOptions;
+  checkDb?: () => Promise<void>;
+  clientDir?: string;
 }
 
 export function createApp(options: CreateAppOptions = {}): Express {
@@ -55,12 +58,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   app.use(express.json({ limit: "100kb" }));
 
-  app.get("/health", (_req, res) => {
-    const body: HealthResponse = {
-      status: "ok",
-      timestamp: new Date().toISOString(),
-    };
-    res.status(200).json(body);
+  app.get("/health", async (_req, res, next) => {
+    try {
+      if (options.checkDb) {
+        await options.checkDb();
+      }
+      const body: HealthResponse = {
+        status: "ok",
+        timestamp: new Date().toISOString(),
+      };
+      res.status(200).json(body);
+    } catch {
+      next(new ApiError(503, "SERVICE_UNAVAILABLE", "Servicio no disponible"));
+    }
   });
 
   const loginLimiter = new InMemoryRateLimiter(options.loginRateLimit ?? config.rateLimit.login);
@@ -82,6 +92,22 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use("/api", (_req, _res, next) => {
     next(new ApiError(404, "NOT_FOUND", "Recurso no encontrado"));
   });
+
+  if (options.clientDir) {
+    const indexHtml = path.join(options.clientDir, "index.html");
+    app.use(express.static(options.clientDir));
+    app.use((req, res, next) => {
+      if (req.method !== "GET") {
+        next();
+        return;
+      }
+      res.sendFile(indexHtml, (err) => {
+        if (err) {
+          next(err);
+        }
+      });
+    });
+  }
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const resolved = resolveError(error);

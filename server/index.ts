@@ -1,24 +1,62 @@
 import "dotenv/config";
+import fs from "node:fs";
 import path from "node:path";
-import express from "express";
 import { createApp } from "./app.js";
+import { prisma } from "./db/prisma.js";
 import { loadConfig } from "./shared/config.js";
+import { logger } from "./shared/logger.js";
 
 const config = loadConfig();
-const app = createApp({ config });
+const candidateClientDir = path.resolve(process.cwd(), "dist/client");
+const shouldServeClient =
+  (config.nodeEnv === "production" || process.env.SERVE_CLIENT === "true") &&
+  fs.existsSync(candidateClientDir);
 
-if (config.nodeEnv === "production") {
-  const clientDir = path.resolve(process.cwd(), "dist/client");
-  app.use(express.static(clientDir));
-  app.use((req, res, next) => {
-    if (req.method !== "GET") {
-      next();
-      return;
+const app = createApp({
+  config,
+  checkDb: async () => {
+    await prisma.$queryRaw`SELECT 1`;
+  },
+  ...(shouldServeClient ? { clientDir: candidateClientDir } : {}),
+});
+
+const server = app.listen(config.port, () => {
+  logger.info("server_started", {
+    port: config.port,
+    nodeEnv: config.nodeEnv,
+    serveClient: shouldServeClient,
+  });
+});
+
+let shuttingDown = false;
+
+function shutdown(signal: string): void {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  logger.info("server_stopping", { signal });
+
+  const forceTimer = setTimeout(() => {
+    logger.error("server_shutdown_timeout", { signal });
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(async (closeError) => {
+    try {
+      await prisma.$disconnect();
+    } catch {
+      // Ignorado al cerrar el proceso.
     }
-    res.sendFile(path.join(clientDir, "index.html"));
+    clearTimeout(forceTimer);
+    if (closeError) {
+      logger.error("server_close_failed", { signal });
+      process.exit(1);
+    }
+    process.exit(0);
   });
 }
 
-app.listen(config.port, () => {
-  console.log(`[server] listening on port ${config.port} (${config.nodeEnv})`);
-});
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

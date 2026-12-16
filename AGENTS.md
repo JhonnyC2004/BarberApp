@@ -21,9 +21,11 @@ desarrollador responsable del mantenimiento.
   (endpoint de disponibilidad y listado de barberos), INC-09 (reserva de cita
   con concurrencia e idempotencia), INC-10 (cancelación y transiciones de
   estado), INC-11 (consultas por rol), INC-12 (UI cliente), INC-13 (UI
-  barbero), INC-14 (UI admin) e INC-15 (endurecimiento de seguridad)
-  completados. El siguiente paso es **INC-16** (despliegue, backups y
-  documentación). La API tiene auth, hardening, catálogo,
+  barbero), INC-14 (UI admin), INC-15 (endurecimiento de seguridad) e INC-16
+  (despliegue, backups y documentación) completados. El **MVP está completo**
+  (listo para validar en local y desplegar en VPS con `docs/RUNBOOK.md`); el
+  siguiente incremento es post-MVP: **INC-17** (métricas básicas, pendiente
+  decisión A6). La API tiene auth, hardening, catálogo,
   calendario, disponibilidad, reserva, control de estados, consultas y
   gestión admin de staff; la SPA ya cubre el flujo del cliente, la agenda del
   barbero y el panel de administración.

@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { loadConfig } from "./shared/config";
 
@@ -10,6 +13,90 @@ describe("GET /health", () => {
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ status: "ok" });
     expect(typeof response.body.timestamp).toBe("string");
+  });
+
+  it("responde 200 cuando checkDb tiene éxito y 503 sin internos cuando falla", async () => {
+    const healthy = await request(createApp({ checkDb: async () => {} })).get("/health");
+    expect(healthy.status).toBe(200);
+    expect(healthy.body.status).toBe("ok");
+
+    const unhealthy = await request(
+      createApp({
+        checkDb: async () => {
+          throw new Error("ECONNREFUSED postgres://secret");
+        },
+      }),
+    ).get("/health");
+    expect(unhealthy.status).toBe(503);
+    expect(unhealthy.body).toEqual({
+      error: { code: "SERVICE_UNAVAILABLE", message: "Servicio no disponible" },
+    });
+    expect(unhealthy.text).not.toContain("ECONNREFUSED");
+    expect(unhealthy.text).not.toContain("secret");
+  });
+});
+
+describe("servido estático de la SPA (INC-16)", () => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "barberia-spa-"));
+  fs.writeFileSync(
+    path.join(tempDir, "index.html"),
+    "<!doctype html><html><body>SPA</body></html>",
+  );
+
+  afterAll(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("sirve index.html en rutas cliente con cabeceras S3 y mantiene 404 JSON en /api", async () => {
+    const app = createApp({ clientDir: tempDir });
+
+    const root = await request(app).get("/");
+    expect(root.status).toBe(200);
+    expect(root.text).toContain("SPA");
+    expect(root.headers["x-content-type-options"]).toBe("nosniff");
+    expect(root.headers["content-security-policy"]).toContain("default-src 'self'");
+
+    const deepRoute = await request(app).get("/reservar");
+    expect(deepRoute.status).toBe(200);
+    expect(deepRoute.text).toContain("SPA");
+
+    const apiMissing = await request(app).get("/api/inexistente");
+    expect(apiMissing.status).toBe(404);
+    expect(apiMissing.body.error.code).toBe("NOT_FOUND");
+
+    const apiRoot = await request(app).get("/api");
+    expect(apiRoot.status).toBe(404);
+    expect(apiRoot.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("sirve HEAD / con cabeceras S3 y no entrega index.html en métodos no-GET", async () => {
+    const app = createApp({ clientDir: tempDir });
+
+    const headRoot = await request(app).head("/");
+    expect(headRoot.status).toBe(200);
+    expect(headRoot.headers["x-content-type-options"]).toBe("nosniff");
+    expect(headRoot.headers["x-frame-options"]).toBe("DENY");
+    expect(headRoot.headers["content-security-policy"]).toContain("default-src 'self'");
+
+    const postSpa = await request(app).post("/reservar");
+    expect(postSpa.status).toBe(404);
+    expect(postSpa.text).not.toContain("SPA");
+  });
+
+  it("pasa errores de sendFile al error handler sin filtrar rutas del sistema de archivos", async () => {
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), "barberia-spa-empty-"));
+    try {
+      const app = createApp({ clientDir: emptyDir });
+
+      const response = await request(app).get("/reservar");
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({
+        error: { code: "INTERNAL_ERROR", message: "Error interno" },
+      });
+      expect(response.text).not.toContain(emptyDir);
+    } finally {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    }
   });
 });
 

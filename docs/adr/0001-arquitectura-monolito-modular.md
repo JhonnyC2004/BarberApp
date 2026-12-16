@@ -50,36 +50,35 @@ La corrección de no-solapamiento se garantiza en la base de datos (ver
 ADR-0002). La autenticación se resuelve con una librería (ADR-0003). El hosting
 es un VPS pequeño (ADR-0004).
 
-### Estructura propuesta
+### Estructura implementada
 
 ```
 barberia/
-├── server/            # API REST + módulos de dominio
-│   ├── modules/
-│   │   ├── auth/
-│   │   ├── users/
-│   │   ├── clients/
-│   │   ├── services/
-│   │   ├── calendar/
-│   │   ├── availability/
-│   │   ├── appointments/
-│   │   └── admin/
-│   └── shared/        # config, db (Prisma), validación, errores, logging
+├── server/            # API REST + módulos de dominio (auth, users, services,
+│   │                  # calendar, blocks, availability, appointments, admin)
+│   ├── db/            # cliente Prisma y bootstrap de admin en producción
+│   └── shared/        # config, validación, errores, rate limit, seguridad, locks, logging
 ├── client/            # SPA React
-├── shared/            # tipos y contratos compartidos
-├── prisma/            # schema + migraciones (incluye SQL de exclusión)
-└── docs/              # ADR, backlog, bitácora
+├── shared/            # tipos y contratos compartidos (`contracts.ts`)
+├── prisma/            # schema + migraciones (incluye SQL de exclusión) + seed dev
+├── scripts/           # backup y restore PostgreSQL (sh / ps1)
+└── docs/              # ADR, backlog, bitácora, seguridad y runbook
 ```
+
+> Nota: respecto al borrador inicial se eliminó el subnivel `server/modules/` y
+> el módulo `clients/` (los clientes son `User` con `role = CLIENT`),
+> manteniendo fronteras estrictas donde cada módulo accede en Prisma solo a su
+> propia tabla.
 
 ### Módulos y responsabilidades
 
 | Módulo | Responsabilidad |
 |--------|-----------------|
 | `auth` | Sesiones, login por usuario/teléfono, guards de rol. |
-| `users` | Cuentas y perfiles (`full_name`, `phone`), estado. |
-| `clients` | Datos y relación con sus citas. |
+| `users` | Cuentas y perfiles (`full_name`, `phone`), estado (`ACTIVE`/`INACTIVE`). |
 | `services` | Catálogo: duración (15–30), precio, activo. |
 | `calendar` | Horario base + excepciones/feriados gestionados por admin. |
+| `blocks` | Bloqueos puntuales (`BarberBlock`) por barbero con validación contra citas. |
 | `availability` | Cálculo puro de slots (buffer, horario, citas, feriados). |
 | `appointments` | Reserva/cancelación, máquina de estados, idempotencia. |
 | `admin` | Composición: staff, servicios, calendario, agenda global, override. |
@@ -136,6 +135,6 @@ barberia/
 
 ## Seguimiento
 
-- [ ] Validar supuestos (sede única, 1 servicio por cita, DST) al iniciar INC-01.
-- [ ] Definir comandos reales en INC-01 y actualizar `AGENTS.md`.
-- [ ] Mantener el backlog y los ADR sincronizados con cada incremento.
+- [x] Validar supuestos (sede única, 1 servicio por cita, DST) al iniciar INC-01.
+- [x] Definir comandos reales en INC-01 y actualizar `AGENTS.md`.
+- [x] Mantener el backlog y los ADR sincronizados con cada incremento.

@@ -995,3 +995,54 @@ anteriores; este archivo es la memoria del proyecto.
   retención de backups, admin inicial en producción y revisión S2).
 - **Decisiones nuevas:** residual de `M-03` diferido por el humano; ADR-0003
   actualizado (sin ADR nuevo).
+
+### 2026-12-15 — [INC-16: despliegue, backups y documentación (inicio)]
+- **Estado:** En curso
+- **Hecho:**
+  - `barberia/` separado en su propio repositorio Git (`main` con historial
+    completo INC-01..INC-15 extraído vía `git subtree split`) y workflow de CI
+    migrado a `.github/workflows/ci.yml` (con `format:check`).
+  - Decisiones P1–P5 asentadas en `docs/BACKLOG.md` con aprobación del humano:
+    entorno local MVP primero (VPS/dominio parametrizables en `.env`), backups
+    nocturnos con retención y scripts de restore probados, `Dockerfile` con
+    `migrate deploy` en arranque + `USER node` + bootstrap admin dedicado
+    (sin tocar cuentas existentes), `docker-compose.prod.yml` + `Caddyfile.prod`
+    y mejoras de runtime (`express.static` antes del error handler, `/health`
+    con chequeo de BD, shutdown ordenado).
+- **Pruebas:** pendientes al finalizar la implementación.
+- **Pendiente / siguiente:** implementar los cambios de INC-16, verificar suite,
+  imagen Docker y drill real de backup/restore, y pasar revisión cruzada.
+- **Decisiones nuevas:** P1–P5 (ver `docs/BACKLOG.md` INC-16).
+
+### 2026-12-15 — [INC-16: despliegue, backups y documentación (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-15)
+- **Hecho:**
+  - Revisión cruzada independiente del Tester/Auditor: veredicto inicial
+    `REQUIERE CORRECCIONES` (`C-01..C-03`, `M-01..M-05`), corregido por
+    completo y re-verificado con veredicto final **APROBADO** (`0` hallazgos
+    `C-*`, `0` hallazgos `M-*` abiertos).
+  - Correcciones cerradas: `C-01` (`openssl rand -hex 32` URL-safe para
+    `POSTGRES_PASSWORD` en `RUNBOOK.md` y `.env.prod.example`), `C-02`
+    (checksum `.sha256` portable con basename en `backup.sh` y verificación por
+    hash en `restore.sh`), `C-03` (`bootstrap-admin.ts` reutiliza
+    `usernameSchema`), `M-01` (lectura segura de `.env` sin `source`), `M-02`
+    (aserción `DO $$ ... RAISE EXCEPTION` si falta `appointments_no_overlap` en
+    `restore.{sh,ps1}`), `M-03` (`Dockerfile` sin `chown -R`,
+    `./node_modules/.bin/prisma` y docs alineados), `M-04` (`read -rsp` para
+    `ADMIN_PASSWORD` en `RUNBOOK.md`) y `M-05` (limpieza de comillas en
+    `Read-DotEnv`, tabla de módulos en `ADR-0001` y P3 en `BACKLOG.md`).
+  - Cierre documental: `docs/BACKLOG.md` → INC-16 `Hecho`; `AGENTS.md` §2 y
+    `README.md` actualizados (MVP completo INC-01..INC-16); `ADR-0001` y
+    `ADR-0004` sincronizados; `docs/REVIEW_CURRENT.md` limpio.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
+  `npm test` (**209/209**, 26 archivos), `npm run test:int` (**153/153**, 12
+  archivos contra PostgreSQL real) y `npm run build` en verde; drill real de
+  `backup.ps1` + `restore.ps1` sobre BD limpia (`appointments_no_overlap = t`),
+  prueba real de `bootstrap-admin` y bloqueo de `seed.ts` en producción,
+  validación de `docker-compose.prod.yml` y stack Docker local levantado en
+  `http://localhost:8080`.
+- **Pendiente / siguiente:** probar el MVP en local (`http://localhost:8080`);
+  al contratar VPS/dominio ejecutar la puesta en marcha documentada en
+  `docs/RUNBOOK.md` (HTTPS/TLS). Siguiente incremento post-MVP: **INC-17**
+  (métricas básicas, tras resolver A6).
+- **Decisiones nuevas:** P1–P5 cerradas; `ADR-0001` y `ADR-0004` actualizados.

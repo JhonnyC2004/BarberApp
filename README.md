@@ -2,46 +2,51 @@
 
 Sistema web de reservas para barberías pequeñas. Permite a los clientes reservar y gestionar sus citas, a los barberos administrar su agenda y al administrador configurar los servicios y la operación del negocio.
 
-> **Estado:** proyecto en desarrollo. El flujo principal de cliente, la agenda del barbero, el panel administrativo y el endurecimiento de seguridad (INC-15) están completados. Queda pendiente INC-16 (despliegue, backups y documentación) antes de pasar a producción.
+> **Estado:** MVP completo (INC-01 a INC-16 cerrados). Listo para probar en local con Docker Compose y para desplegar en un VPS siguiendo [`docs/RUNBOOK.md`](./docs/RUNBOOK.md).
 
 ## Funcionalidades
 
-- Registro e inicio de sesión con usuario o teléfono y contraseña.
-- Roles de cliente, barbero y administrador.
-- Catálogo de servicios con duración y precio.
-- Consulta de disponibilidad por barbero, servicio y fecha.
-- Reserva con protección ante conflictos simultáneos e idempotencia.
-- Consulta y cancelación de citas según las reglas del negocio.
-- Agenda del barbero, cierre de citas como atendidas o inasistencia, y gestión de bloqueos.
-- Panel de administración para servicios, calendario, personal y citas.
-- Horarios, feriados y excepciones configurables.
+- Registro e inicio de sesión con usuario o teléfono y contraseña (sin email visible).
+- Roles de cliente (`CLIENT`), barbero (`BARBER`) y administrador (`ADMIN`).
+- Catálogo de servicios con duración (15–30 min) y precio en USD.
+- Consulta de disponibilidad por barbero, servicio y fecha en `America/Guayaquil`.
+- Reserva con no-solapamiento garantizado por PostgreSQL (`btree_gist`) e idempotencia.
+- Cancelación según ventana configurable, cierre de citas (`COMPLETED`/`NO_SHOW`), reapertura y reasignación.
+- Agenda del barbero y gestión de bloqueos.
+- Panel de administración para staff, servicios, calendario/feriados, bloqueos y citas.
 
 ## Tecnologías
 
-- TypeScript, Node.js y Express
-- React y Vite
-- PostgreSQL y Prisma
+- TypeScript estricto, Node.js 22 y Express 5
+- React 19 y Vite
+- PostgreSQL 16 y Prisma 6
 - Better Auth
 - Docker Compose, Caddy y Vitest
 
 ## Requisitos
 
 - Node.js 20 o superior y npm
-- Docker Desktop con Docker Compose
+- Docker Desktop (Windows/macOS) o Docker Engine con Docker Compose (Linux)
 
-## Inicio rápido (Windows PowerShell)
-
-Desde la raíz del repositorio:
+## Inicio rápido en local (Windows PowerShell)
 
 ```powershell
-Set-Location .\barberia
 npm install
 Copy-Item .env.example .env
 ```
 
-Edita `.env` y reemplaza `BETTER_AUTH_SECRET` por un secreto aleatorio de al menos 32 caracteres. Para desarrollo local, el archivo de ejemplo configura PostgreSQL en `localhost:5432`.
+Edita `.env` y reemplaza `BETTER_AUTH_SECRET` por un secreto aleatorio de al menos 32 caracteres.
 
-Inicia la base de datos, aplica las migraciones, carga datos de desarrollo y ejecuta la aplicación:
+### Opción A: probar el MVP completo con Docker Compose
+
+```powershell
+docker compose up --build -d
+npm run db:seed
+```
+
+Esto levanta PostgreSQL, aplica las migraciones automáticamente (`migrate`), arranca la API con la SPA compilada y expone todo mediante Caddy en **`http://localhost:8080`** (salud en `http://localhost:8080/health`).
+
+### Opción B: desarrollo con recarga en vivo
 
 ```powershell
 docker compose up -d db
@@ -50,19 +55,11 @@ npm run db:seed
 npm run dev
 ```
 
-La aplicación web estará disponible en `http://localhost:5173` y la API en `http://localhost:3000`. El endpoint de salud es `http://localhost:3000/health`.
+La interfaz queda en `http://localhost:5173` y la API en `http://localhost:3000`.
 
-También puedes iniciar todo el stack con Docker Compose:
-
-```powershell
-docker compose up --build
-```
-
-En ese modo (con `NODE_ENV=development` por defecto), Caddy expone la API y `/health` en `http://localhost:8080`; para la interfaz web en desarrollo usa `npm run dev` en `http://localhost:5173`. El servido estático de la SPA en producción (`NODE_ENV=production`) se completa en INC-16. No uses las credenciales ni los secretos de desarrollo en un entorno real.
+> No uses `npm run db:seed` ni las credenciales de desarrollo en producción (`seed.ts` rechaza `NODE_ENV=production`). Para producción usa `npm run db:bootstrap-admin` (ver [`docs/RUNBOOK.md`](./docs/RUNBOOK.md)).
 
 ## Comandos útiles
-
-Ejecuta estos comandos desde `barberia/`:
 
 | Comando | Descripción |
 | --- | --- |
@@ -71,26 +68,32 @@ Ejecuta estos comandos desde `barberia/`:
 | `npm start` | Ejecuta el servidor compilado |
 | `npm run typecheck` | Verifica los tipos de TypeScript |
 | `npm run lint` | Ejecuta ESLint |
+| `npm run format:check` | Verifica el formato con Prettier |
 | `npm test` | Ejecuta las pruebas unitarias |
-| `npm run test:int` | Ejecuta pruebas de integración; requiere PostgreSQL |
+| `npm run test:int` | Ejecuta pruebas de integración (requiere PostgreSQL) |
 | `npm run db:deploy` | Aplica migraciones pendientes |
 | `npm run db:seed` | Carga datos base de desarrollo |
+| `npm run db:bootstrap-admin` | Crea el admin inicial en producción si no existe |
 
 ## Estructura
 
-El proyecto de la aplicación está en [`barberia/`](./barberia/):
-
 ```text
-barberia/
-├── client/      # SPA React
-├── server/      # API Express organizada por dominios
-├── shared/      # Contratos compartidos entre cliente y servidor
-├── prisma/      # Esquema, migraciones y seed
-└── docs/        # Backlog, decisiones y documentación del proyecto
+.
+├── client/       # SPA React
+├── server/       # API Express organizada por dominios
+├── shared/       # Contratos compartidos entre cliente y servidor
+├── prisma/       # Esquema, migraciones y seed de desarrollo
+├── scripts/      # Scripts de backup y restore (bash y PowerShell)
+└── docs/         # Backlog, progreso, seguridad, runbook y ADRs
 ```
 
-Consulta [`barberia/docs/BACKLOG.md`](./barberia/docs/BACKLOG.md) para el alcance y avance, [`barberia/docs/SECURITY.md`](./barberia/docs/SECURITY.md) para las consideraciones de seguridad y [`barberia/docs/adr/`](./barberia/docs/adr/) para las decisiones de arquitectura.
+## Documentación
+
+- Operación, despliegue en VPS, backups y restauración: [`docs/RUNBOOK.md`](./docs/RUNBOOK.md)
+- Seguridad y checklist auditado: [`docs/SECURITY.md`](./docs/SECURITY.md)
+- Backlog incremental: [`docs/BACKLOG.md`](./docs/BACKLOG.md)
+- Decisiones de arquitectura (ADR-0001 a ADR-0005): [`docs/adr/`](./docs/adr/)
 
 ## Alcance
 
-El producto está orientado a una barbería pequeña y prioriza simplicidad, seguridad y mantenibilidad. Funcionalidades como pagos, notificaciones por correo, citas recurrentes y reservas walk-in no forman parte del alcance actual.
+El producto está orientado a una barbería pequeña y prioriza simplicidad, seguridad y mantenibilidad. Funcionalidades como pagos, notificaciones por correo/WhatsApp, citas recurrentes y reservas walk-in quedan fuera del MVP.

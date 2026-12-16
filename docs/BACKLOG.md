@@ -54,7 +54,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-13 | UI barbero | M6 | M | 10,11 | Hecho |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Hecho |
-| INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
+| INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Hecho |
 | INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
 
 **Grafo de dependencias:**
@@ -780,7 +780,7 @@ reutiliza `05/06`.
   limpio.
 
 ### INC-16 — Despliegue, backups y documentación
-- **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M7 · **Tamaño:** M
 - **Objetivo:** operación real barata y recuperable.
 - **Depende de:** INC-15.
 - **Alcance:** VPS + Docker Compose (api, db, caddy) con TLS; `migrate deploy` en
@@ -795,6 +795,61 @@ reutiliza `05/06`.
   limpio; documentación suficiente para operar solo.
 - **Pruebas:** `E2E` smoke en producción; drill de restore; verificación de
   renovación TLS.
+- **Decisiones asentadas (2026-12-15, aprobadas por el humano):**
+  - **P1 (entorno objetivo inicial):** aún no se contrata VPS/dominio/object
+    storage; primero se valida el MVP en local. INC-16 deja la infraestructura
+    parametrizada por `.env` (`docker-compose.prod.yml` + `Caddyfile.prod` +
+    `.env.prod.example`), scripts de backup/restore con drill verificado en
+    PostgreSQL real limpio y runbook completo listo para cuando se elija
+    proveedor. La verificación HTTPS/TLS pública queda documentada como paso de
+    puesta en marcha en el VPS.
+  - **P2 (política de backups):** volcado nocturno `pg_dump` (formato custom
+    comprimido `.dump`, sugerido `03:00 America/Guayaquil`) con retención
+    configurable (default 14 días) y subida opcional a object storage (ej.
+    `rclone`/S3); scripts locales en Bash y PowerShell (`scripts/backup.*`,
+    `scripts/restore.*`) probados contra BD limpia.
+  - **P3 (migraciones y admin inicial):** el `Dockerfile` multi-etapa incluye
+    la etapa `migrator` (con `prisma/schema.prisma`, `prisma/migrations` y CLI
+    de `prisma`) ejecutada como servicio *one-shot* `migrate` antes de `api`
+    (`service_completed_successfully`), y la etapa `runtime` corre como usuario
+    no-root (`USER node`) con `HEALTHCHECK`. `prisma/seed.ts` queda solo para
+    desarrollo (rechaza `NODE_ENV=production`). Se añade un script dedicado de
+    bootstrap de admin (`server/db/bootstrap-admin.ts`, compilado en `dist/`)
+    que lee `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_PHONE` y
+    **solo crea el admin inicial si no existe ningún usuario `ADMIN`** (nunca
+    sobrescribe ni reactiva cuentas existentes).
+  - **P4 (compose dev vs prod y runtime):** `docker-compose.yml` se mantiene
+    para desarrollo local; `docker-compose.prod.yml` + `Caddyfile.prod`
+    levantan el stack de producción sin publicar los puertos de `api` ni `db`
+    (solo Caddy `80/443`, `NODE_ENV=production`, volúmenes `caddy_data`/
+    `caddy_config`). Se corrige el orden de `express.static`/fallback SPA
+    antes del manejador de errores (`server/app.ts` / `server/index.ts`), se
+    añade cierre ordenado (`SIGTERM`/`SIGINT`) y verificación de BD en
+    `/health`.
+  - **P5 (repositorio independiente):** `barberia/` separado en su propio
+    repositorio Git (preservando todo el historial INC-01..INC-15 vía
+    `git subtree split`), con `.github/workflows/ci.yml` propio (incluyendo
+    `format:check`).
+- **Cierre (2026-12-15):** revisión cruzada **aprobada** (`0` hallazgos `C-*`
+  abiertos, `0` hallazgos `M-*` abiertos; corregidos y re-verificados
+  `C-01..C-03` y `M-01..M-05`). Entregables: repositorio independiente con CI
+  (`.github/workflows/ci.yml`), `Dockerfile` multi-etapa (`migrator` + `runtime`
+  no-root con `HEALTHCHECK`), `docker-compose.yml` (MVP local en `:8080` con
+  SPA) y `docker-compose.prod.yml` + `Caddyfile.prod` + `.env.prod.example`
+  (solo Caddy `80/443`, `api` y `db` internos), `/health` verificando BD,
+  `express.static`/SPA antes del manejador de errores, cierre ordenado en
+  `server/index.ts`, `prisma/seed.ts` bloqueado en producción,
+  `server/db/bootstrap-admin.ts` (`npm run db:bootstrap-admin`), scripts
+  `scripts/backup.{sh,ps1}` y `scripts/restore.{sh,ps1}` con checksum SHA-256
+  portable y verificación obligatoria de `appointments_no_overlap`,
+  `docs/RUNBOOK.md`, `README.md` y ADRs `0001`/`0004` actualizados. Verificado:
+  `typecheck`, `lint`, `format:check`, `npm test` (**209/209**, 26 archivos),
+  `npm run test:int` (**153/153**, 12 archivos contra PostgreSQL real),
+  `build`, stack Docker local (`db`/`migrate`/`api` healthy/`caddy` en `:8080`),
+  drill real de backup/restore en BD limpia y prueba real de `bootstrap-admin`
+  y bloqueo de `seed.ts` en producción. Pendiente solo al contratar VPS (P1):
+  smoke HTTPS público y renovación TLS en el dominio real. `docs/REVIEW_CURRENT.md`
+  limpio.
 
 ### INC-17 — (Post-MVP) Métricas básicas
 - **Estado:** Pendiente · **Hito:** Post-MVP · **Tamaño:** M

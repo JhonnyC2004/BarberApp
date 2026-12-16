@@ -119,6 +119,12 @@ async function ensureUser(seedUser: SeedUser): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "prisma/seed.ts es solo para desarrollo; en produccion usa npm run db:bootstrap-admin",
+    );
+  }
+
   for (const seedUser of seedUsers) {
     await ensureUser(seedUser);
   }
