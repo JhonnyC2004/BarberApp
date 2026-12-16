@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../shared/contracts";
-import { api, onUnauthorized } from "./api";
+import { api, ApiClientError, onUnauthorized } from "./api";
 import { NoticeLine } from "./components/Notice";
 import { errorMessage } from "./errors";
 import { AdminPanel } from "./views/admin/AdminPanel";
@@ -32,6 +32,18 @@ function stateForUser(user: AuthUser): AuthState {
     return { kind: "admin", user };
   }
   return { kind: "other", user };
+}
+
+/**
+ * En el arranque de la SPA (`GET /api/me`), un 401 significa simplemente que
+ * no hay sesión activa y debe mostrarse el formulario de acceso, no una
+ * pantalla de error.
+ */
+export function authStateFromBootstrapError(error: unknown): AuthState {
+  if (error instanceof ApiClientError && error.status === 401) {
+    return { kind: "anonymous" };
+  }
+  return { kind: "error", message: errorMessage(error, "No se pudo conectar", "auth") };
 }
 
 interface AppContentProps {
@@ -176,7 +188,7 @@ export function App() {
     // El cliente HTTP avisa y la SPA vuelve al login de forma centralizada.
     onUnauthorized(() => {
       if (active) {
-        setAuth({ kind: "anonymous" });
+        setAuth((prev) => (prev.kind === "anonymous" ? prev : { kind: "anonymous" }));
       }
     });
 
@@ -192,7 +204,7 @@ export function App() {
         if (!active) {
           return;
         }
-        setAuth({ kind: "error", message: errorMessage(error, "No se pudo conectar", "auth") });
+        setAuth(authStateFromBootstrapError(error));
       });
 
     return () => {

@@ -1,7 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AuthUser } from "../../shared/contracts";
-import { App, AppContent } from "./App";
+import { ApiClientError } from "./api";
+import { App, AppContent, authStateFromBootstrapError } from "./App";
 
 const barber: AuthUser = {
   id: "barber-1",
@@ -113,5 +114,21 @@ describe("App (smoke de componente)", () => {
     expect(html).not.toContain("Mi agenda");
     expect(html).not.toContain("Panel de administración");
     expect(html).not.toContain(">Reservar<");
+  });
+
+  it("convierte el 401 del bootstrap (/api/me) en estado anónimo para mostrar el login", () => {
+    const unauth = new ApiClientError(401, "UNAUTHENTICATED", "No autenticado");
+    expect(authStateFromBootstrapError(unauth)).toEqual({ kind: "anonymous" });
+
+    const serverDown = new ApiClientError(503, "SERVICE_UNAVAILABLE", "Servicio no disponible");
+    expect(authStateFromBootstrapError(serverDown)).toEqual({
+      kind: "error",
+      message: "Servicio no disponible",
+    });
+
+    expect(authStateFromBootstrapError(new TypeError("Failed to fetch"))).toEqual({
+      kind: "error",
+      message: "No se pudo conectar",
+    });
   });
 });
