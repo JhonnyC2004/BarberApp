@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin, username } from "better-auth/plugins";
 import { prisma } from "../db/prisma.js";
-import { loadConfig } from "../shared/config.js";
+import { isHttpsUrl, loadConfig } from "../shared/config.js";
 import { ac, roles } from "./permissions.js";
 
 const config = loadConfig();
@@ -38,7 +38,7 @@ export const auth = betterAuth({
     defaultCookieAttributes: {
       httpOnly: true,
       sameSite: "lax",
-      secure: config.auth.baseUrl.startsWith("https://"),
+      secure: isHttpsUrl(config.auth.baseUrl),
     },
   },
   user: {

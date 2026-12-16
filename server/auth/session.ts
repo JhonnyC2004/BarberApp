@@ -49,6 +49,19 @@ export async function getCurrentUser(req: Request): Promise<AuthUser | null> {
   return toAuthUser(session.user);
 }
 
+const AUTH_SIGN_OUT_PATH = "/api/auth/sign-out";
+
+/**
+ * Endpoints nativos de Better Auth expuestos por HTTP (ADR-0003, INC-15/Q1).
+ * Se valida tanto el método HTTP como la ruta exacta (`C-01`).
+ * Registro, login y gestión de cuentas pasan por los endpoints propios con
+ * Zod, que invocan `auth.api.*` internamente sin pasar por HTTP.
+ */
+export const AUTH_HTTP_ALLOWLIST: ReadonlySet<string> = new Set([
+  `POST ${AUTH_SIGN_OUT_PATH}`,
+  "GET /api/auth/get-session",
+]);
+
 /**
  * F-1: el handler de Better Auth gestiona sesiones por su cuenta y no pasa por
  * `getCurrentUser`. Con `User.status = INACTIVE` escrito en BD sin revocar, la
@@ -57,6 +70,12 @@ export async function getCurrentUser(req: Request): Promise<AuthUser | null> {
  */
 export function rejectInactiveSession() {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+    // `POST sign-out` queda exento: un usuario INACTIVE debe poder cerrar su
+    // sesión y limpiar la cookie (borrar la sesión nunca concede acceso).
+    if (req.method.toUpperCase() === "POST" && req.path === AUTH_SIGN_OUT_PATH) {
+      next();
+      return;
+    }
     try {
       const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
       if (session) {
@@ -76,20 +95,25 @@ export function rejectInactiveSession() {
   };
 }
 
-/** F-2: toda la gestión de cuentas/estados pasa por `/api/admin/users`. */
-export function blockAuthAdminEndpoints() {
+/**
+ * F-2/F-4: lista blanca de `/api/auth/*`. Todo lo demás (`admin/*`,
+ * `sign-up/email`, `sign-in/*`, `update-user`, `change-password`, ...) se
+ * saltaría el borde de la app (Zod, limitador de login, rechazo de INACTIVE).
+ */
+export function restrictAuthEndpoints() {
   return (req: Request, _res: Response, next: NextFunction): void => {
-    if (req.path === "/api/auth/admin" || req.path.startsWith("/api/auth/admin/")) {
-      next(
-        new ApiError(
-          403,
-          "FORBIDDEN",
-          "La gestión de cuentas se realiza en /api/admin/users",
-        ),
-      );
+    const key = `${req.method.toUpperCase()} ${req.path}`;
+    if (AUTH_HTTP_ALLOWLIST.has(key)) {
+      next();
       return;
     }
-    next();
+    next(
+      new ApiError(
+        403,
+        "FORBIDDEN",
+        "Endpoint de autenticación no disponible; usa la API de la aplicación",
+      ),
+    );
   };
 }
 

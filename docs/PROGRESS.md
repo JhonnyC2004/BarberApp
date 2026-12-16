@@ -935,3 +935,63 @@ anteriores; este archivo es la memoria del proyecto.
   (`/inc-auditar INC-15`).
 - **Decisiones nuevas:** ninguna (se ejecutan S1/S3 y F-1/F-2/F-3 ya
   registradas).
+
+### 2026-12-15 — [INC-15: lista blanca de `/api/auth/*` y sincronización documental]
+- **Estado:** En curso (implementado, pendiente de `test:int` y revisión cruzada)
+- **Hecho:**
+  - Trazabilidad: la primera parte del código de INC-15 quedó commiteada en
+    `3b26dcd` (`docs: add BarberApp README`, junto con archivos ajenos). Para
+    la auditoría usar `git show 3b26dcd -- barberia/` más los cambios actuales
+    del árbol de trabajo.
+  - **Q1 / F-4:** `restrictAuthEndpoints()` reemplaza `blockAuthAdminEndpoints()`
+    en `server/auth/session.ts` y `server/app.ts` aplicando una lista blanca
+    HTTP (`/api/auth/sign-out` y `/api/auth/get-session`); el resto responde
+    403. `sign-out` queda exento de `rejectInactiveSession()` (H-2) para que un
+    usuario `INACTIVE` pueda limpiar su cookie. ADR-0003 actualizado.
+  - **Q2 / Q3:** asentados en `docs/BACKLOG.md` y `docs/SECURITY.md` (topes por
+    cliente = rate limit de escrituras por usuario; un único bucket de
+    escrituras configurable).
+  - Documentación sincronizada: `AGENTS.md` §2, `docs/BACKLOG.md`,
+    `docs/SECURITY.md`, `.opencode/agents/arquitecto.md` y
+    `.opencode/commands/inc-auditar.md` (soporte para rango de commits).
+- **Pruebas:** unitarias ampliadas en `server/auth/guards.test.ts` e
+  integración ampliadas en `server/auth/auth-plugins.int.test.ts`; pendiente
+  ejecutar `npm run test:int` con PostgreSQL en Docker.
+- **Pendiente / siguiente:** levantar BD (`docker compose up -d db`), correr
+  `npm run test:int`, ejecutar auditoría cruzada (`/inc-auditar INC-15`),
+  corregir hallazgos si los hay y cerrar INC-15.
+- **Decisiones nuevas:** Q1–Q3 aprobadas; ADR-0003 actualizado con la lista
+  blanca HTTP de Better Auth.
+
+### 2026-12-15 — [INC-15: endurecimiento de seguridad (cierre)]
+- **Estado:** Hecho (revisión cruzada aprobada el 2026-12-15)
+- **Hecho:**
+  - Revisión cruzada independiente del Tester/Auditor sobre `3b26dcd` +
+    cambios del árbol de trabajo: veredicto inicial `REQUIERE CORRECCIONES`
+    (`C-01`, `M-01..M-05`), corregido y re-verificado con veredicto final
+    **APROBADO** (`0` hallazgos `C-*` abiertos).
+  - Correcciones cerradas: `C-01` (`AUTH_HTTP_ALLOWLIST` por método + ruta y
+    exención solo de `POST /api/auth/sign-out`), `M-01` (`isHttpsUrl` y
+    `!isLocalOrigin` en producción para `BETTER_AUTH_URL` y `TRUSTED_ORIGINS`),
+    `M-02` (`originGuard` montado antes de `/api/auth/*splat`), `M-03` (cota
+    `maxEntries = 10 000` y *throttling* de `prune` en `InMemoryRateLimiter`),
+    `M-04` (regex `^[A-Za-z0-9_-]+$` en `availabilityQuerySchema` y redacción
+    de `docs/SECURITY.md`) y `M-05` (aclaración de `docker-compose.yml` en
+    `README.md`).
+  - Residual aceptado explícitamente por el humano: parte secundaria de `M-03`
+    (sin limitador secundario solo-IP en `POST /api/login` para el MVP; se
+    mantiene `5/60 s` por `IP + identificador`).
+  - Cierre documental: `docs/BACKLOG.md` → INC-15 `Hecho`; `docs/SECURITY.md`
+    y `README.md` actualizados; `AGENTS.md` §2 actualizado (INC-01..INC-15
+    completados, siguiente INC-16); `docs/adr/0003-autenticacion.md`
+    actualizado con la lista blanca HTTP de Better Auth; `docs/REVIEW_CURRENT.md`
+    limpio (plantilla sin revisión activa).
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`,
+  `npm test` (**197/197**, 25 archivos), `npm run test:int` (**153/153**, 12
+  archivos sobre PostgreSQL real, 5 migraciones aplicadas desde cero) y
+  `npm run build`, todas en verde. Sin dependencias nuevas ni migraciones.
+- **Pendiente / siguiente:** **INC-16** (despliegue, backups y documentación).
+  Resolver decisiones previas con el humano (VPS, dominio, object storage,
+  retención de backups, admin inicial en producción y revisión S2).
+- **Decisiones nuevas:** residual de `M-03` diferido por el humano; ADR-0003
+  actualizado (sin ADR nuevo).

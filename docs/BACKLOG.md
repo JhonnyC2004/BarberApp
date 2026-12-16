@@ -53,7 +53,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-12 | UI cliente | M5 | L | 08,09,10,11 | Hecho |
 | INC-13 | UI barbero | M6 | M | 10,11 | Hecho |
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
-| INC-15 | Endurecimiento de seguridad | M7 | M | todos | En curso |
+| INC-15 | Endurecimiento de seguridad | M7 | M | todos | Hecho |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Pendiente |
 | INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
 
@@ -710,7 +710,7 @@ reutiliza `05/06`.
   resto son decisiones de UI.
 
 ### INC-15 — Endurecimiento de seguridad
-- **Estado:** En curso · **Hito:** M7 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M7 · **Tamaño:** M
 - **Objetivo:** cerrar brechas antes de exponer público.
 - **Depende de:** todos los anteriores.
 - **Alcance:** auditoría de IDOR/ownership en todos los endpoints; revisar
@@ -725,7 +725,7 @@ reutiliza `05/06`.
   - Checklist de seguridad aprobado; ningún endpoint filtra datos ajenos.
   - Sin secretos versionados; cabeceras presentes.
 - **Pruebas:** `S` authz/IDOR/CSRF/rate-limit; revisión manual documentada.
-- **Decisiones asentadas (2026-12-13, incremento sigue `Pendiente`):**
+- **Decisiones asentadas (2026-12-13, antes de abrir el incremento):**
   - **S1 (Rate limits):** reutilizar `InMemoryRateLimiter` configurable por
     entorno, en memoria por instancia; bucket de escrituras por **usuario
     autenticado** en mutaciones propias (citas, bloqueos, servicios,
@@ -746,6 +746,38 @@ reutiliza `05/06`.
     hallazgos F-1/F-2/F-3 registrados allí; ejecutar pruebas `S` y
     verificaciones completas (`typecheck`, `lint`, `format:check`, `npm test`,
     `npm run test:int`).
+- **Decisiones de continuidad (2026-12-15, aprobadas por el humano):**
+  - **Q1 (superficie de Better Auth, F-4):** lista blanca HTTP de
+    `/api/auth/*`: solo `POST sign-out` y `GET get-session`; el resto responde
+    403 (incluye `sign-up/email`, `sign-in/*`, `update-user`,
+    `change-password`, `is-username-available` y `admin/*`). `sign-out` queda
+    exento del rechazo de sesiones `INACTIVE`. ADR-0003 actualizado.
+  - **Q2 ("topes por cliente"):** se interpreta como el rate limit de
+    escrituras por usuario de S1; **no** se añade un tope de negocio de citas
+    futuras por cliente en el MVP.
+  - **Q3 (bucket de escrituras):** un único bucket por usuario para todas las
+    mutaciones (`RATE_LIMIT_WRITE_*`, default 30/60 s).
+  - **Trazabilidad:** la primera parte del código de INC-15 quedó en el commit
+    `3b26dcd` (mezclado con otros cambios); la auditoría revisó
+    `git show 3b26dcd -- barberia/` más los cambios posteriores.
+- **Cierre (2026-12-15):** revisión cruzada **aprobada** (0 hallazgos `C-*`
+  abiertos). Corregidos y re-verificados: **`C-01`** (método + ruta en
+  `AUTH_HTTP_ALLOWLIST` y exención solo de `POST /api/auth/sign-out`),
+  **`M-01`** (`isHttpsUrl` y `!isLocalOrigin` en producción para
+  `BETTER_AUTH_URL` y todos los `TRUSTED_ORIGINS`, cubriendo `*.localhost`,
+  `127.*`, `0.0.0.0`, `[::1]`), **`M-02`** (`originGuard` montado antes de
+  `/api/auth/*splat`), **`M-03`** (cota `maxEntries = 10 000` y *throttling* de
+  `prune` en `InMemoryRateLimiter`), **`M-04`** (regex seguro en IDs de
+  `GET /api/availability` y redacción ajustada en `docs/SECURITY.md`) y
+  **`M-05`** (aclaración de `docker-compose.yml` en `README.md`). El humano
+  aprobó diferir el punto residual no bloqueante de **`M-03`** (limitador
+  secundario por IP en `POST /api/login` contra *password spraying*; el MVP
+  mantiene `5/60 s` por `IP + identificador`). Verificado: `typecheck`, `lint`,
+  `format:check`, `npm test` (**197/197**, 25 archivos), `npm run test:int`
+  (**153/153**, 12 archivos contra PostgreSQL real; 5 migraciones desde cero) y
+  `build` en verde. Sin dependencias nuevas ni migraciones. `ADR-0003`
+  actualizado con la lista blanca HTTP de Better Auth. `docs/REVIEW_CURRENT.md`
+  limpio.
 
 ### INC-16 — Despliegue, backups y documentación
 - **Estado:** Pendiente · **Hito:** M7 · **Tamaño:** M

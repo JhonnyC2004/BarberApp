@@ -62,10 +62,24 @@ const rateLimitSchema = z.object({
   }),
 });
 
+export function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isLocalOrigin(origin: string): boolean {
   try {
-    const host = new URL(origin).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+    const host = new URL(origin).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "0.0.0.0" ||
+      host === "[::1]" ||
+      host.startsWith("127.")
+    );
   } catch {
     return false;
   }
@@ -104,11 +118,25 @@ const configSchema = z
     }
 
     if (value.nodeEnv === "production") {
-      if (!value.auth.baseUrl.startsWith("https://")) {
+      if (!isHttpsUrl(value.auth.baseUrl)) {
         ctx.addIssue({
           code: "custom",
           message: "BETTER_AUTH_URL must use https:// in production",
           path: ["auth", "baseUrl"],
+        });
+      }
+      if (isLocalOrigin(value.auth.baseUrl)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "BETTER_AUTH_URL must not point to a local host in production",
+          path: ["auth", "baseUrl"],
+        });
+      }
+      if (value.auth.trustedOrigins.some((origin) => !isHttpsUrl(origin))) {
+        ctx.addIssue({
+          code: "custom",
+          message: "TRUSTED_ORIGINS must use https:// in production",
+          path: ["auth", "trustedOrigins"],
         });
       }
       if (value.auth.trustedOrigins.some(isLocalOrigin)) {

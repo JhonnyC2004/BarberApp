@@ -22,6 +22,7 @@ const app = createApp({
     BOOKING_MIN_LEAD_MINUTES: "60",
     BOOKING_HORIZON_DAYS: "30",
   }),
+  writeRateLimit: { max: 1000, windowMs: 60_000 },
 });
 const ORIGIN = "http://localhost:3000";
 const PREFIX = "itbk_";

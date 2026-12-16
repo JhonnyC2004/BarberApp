@@ -1,9 +1,9 @@
 # Checklist de seguridad — barbería
 
-> Documento permanente de seguridad. Las decisiones S1–S4 fueron aprobadas por
-> el humano el 2026-12-13 para **INC-15** (aún `Pendiente`). Los estados
-> «Verificado» son evidencia del código actual; «Pendiente» son acciones a
-> ejecutar al construir INC-15. Handoff de revisión: `docs/REVIEW_CURRENT.md`.
+> Documento permanente de seguridad. Las decisiones S1–S4 (2026-12-13) y Q1–Q3
+> (2026-12-15) quedaron implementadas y cerradas en **INC-15** (`Hecho`,
+> revisión cruzada aprobada el 2026-12-15). Las casillas marcadas son evidencia
+> verificada en el código actual. Handoff de revisión: `docs/REVIEW_CURRENT.md`.
 
 ## 1. Checklist aprobado (incidencias check)
 
@@ -27,14 +27,23 @@
 - [x] **`/api/auth/*` con `User.status`**: guarda `rejectInactiveSession()`
       antes del handler de Better Auth; rechaza 401 si la sesión pertenece a un
       usuario `INACTIVE` aunque el estado cambiara en BD sin revocar (F-1).
-- [x] **Plugin admin de Better Auth bloqueado**: `/api/auth/admin/*` responde
-      403; la gestión de cuentas y estados pasa solo por `/api/admin/users`
-      (F-2).
+- [x] **Lista blanca de `/api/auth/*`** (F-2 ampliado, Q1): por HTTP solo se
+      exponen `POST /api/auth/sign-out` y `GET /api/auth/get-session` (método +
+      ruta); el resto (incluido `admin/*`, `sign-up/email`, `sign-in/*`,
+      `update-user`, `change-password`, `is-username-available` y métodos no
+      permitidos) responde 403. Registro, login y gestión de cuentas pasan por
+      los endpoints propios con Zod (ADR-0003).
+- [x] **`POST sign-out` siempre disponible**: queda exento de
+      `rejectInactiveSession()` para que un usuario `INACTIVE` pueda cerrar su
+      sesión y limpiar la cookie. `originGuard` corre antes de `/api/auth/*`
+      para mantener protección CSRF uniforme (`403 CSRF_ORIGIN_FORBIDDEN`).
 
 ### Validación, errores y secretos
 
-- [x] **Zod en el borde**: bodies, query y params validados; schemas `.strict()`
-      en mutaciones (mass-assignment cubierto por tests `S`).
+- [x] **Zod en el borde**: bodies, query y params validados; los schemas
+      descartan campos desconocidos y los endpoints críticos (citas, staff y
+      parches de bloques/calendario) aplican `.strict()` (mass-assignment
+      cubierto por tests `S`).
 - [x] **Formato de error uniforme**: `{error:{code,message,details?}}`; stack
       solo fuera de producción; 409 para conflictos de agenda.
 - [x] **Sin secretos versionados**: secretos solo en `.env` (no versionado);
@@ -82,7 +91,9 @@
   `Referrer-Policy: strict-origin-when-cross-origin`,
   `Content-Security-Policy` compatible con la SPA (solo recursos `self`,
   sin scripts ni estilos externos; `frame-ancestors 'none'`),
-  y `Strict-Transport-Security` **solo** cuando la conexión es HTTPS.
+  y `Strict-Transport-Security` **solo** cuando `BETTER_AUTH_URL` es
+  `https://` (en producción la validación de config lo exige, por lo que HSTS
+  siempre se envía allí).
 - Validación de configuración en producción: `BETTER_AUTH_URL` debe usar
   `https://` y `TRUSTED_ORIGINS` no debe contener `localhost`/`127.0.0.1`.
 - **INC-16** (documentar allí): compose de producción sin publicar el puerto
@@ -115,7 +126,8 @@ y `admin/*` (`list-users`, `get-user`, `update-user`, `create-user`,
 | ID | Hallazgo | Evidencia | Acción en INC-15 |
 |---|---|---|---|
 | F-1 | `User.status` no se valida en `/api/auth/*`. La baja desde el panel revoca sesiones y mitiga el flujo normal, pero si el estado cambia en BD sin revocar (escritura directa, fallo silencioso de `revokeUserSessions` o seed) la sesión sigue activa. | Con `barbero1` `INACTIVE` en BD **sin** revocar: `/api/me` → 401, `GET /api/auth/get-session` → 200 con sesión y usuario. Con la baja por API (sí revoca): `get-session` → `null`. | **Corregido en INC-15:** `rejectInactiveSession()` antes del handler de Better Auth valida `User.status` con la misma regla que `getCurrentUser` (sin usar `ban`, D1). Cubierto por test `S`. |
-| F-2 | Endpoints del plugin admin más allá del MVP (`impersonate-user`, `ban-user`/`unban-user`, `set-role`, `remove-user`). El gate de rol funciona, pero no hay gate de `User.status`. | `GET /api/auth/admin/list-users` → 200 con sesión `ADMIN`, 403 con sesión `BARBER`. | **Corregido en INC-15:** `blockAuthAdminEndpoints()` responde 403 a todo `/api/auth/admin/*`, autenticado o no. Toda gestión pasa por `/api/admin/users` (listado/status) y `/api/admin/users/:id/reset-password`; las llamadas internas `auth.api.revokeUserSessions` siguen funcionando. Cubierto por test `S`. |
+| F-2 | Endpoints del plugin admin más allá del MVP (`impersonate-user`, `ban-user`/`unban-user`, `set-role`, `remove-user`). El gate de rol funciona, pero no hay gate de `User.status`. | `GET /api/auth/admin/list-users` → 200 con sesión `ADMIN`, 403 con sesión `BARBER`. | **Corregido en INC-15** y ampliado por F-4: la lista blanca responde 403 a todo `/api/auth/admin/*`, autenticado o no. Toda gestión pasa por `/api/admin/users` (listado/status) y `/api/admin/users/:id/reset-password`; las llamadas internas `auth.api.*` siguen funcionando. Cubierto por test `S`. |
+| F-4 | Endpoints nativos fuera de `admin/*` se saltan el borde de la app: `sign-up/email` (alta sin el Zod de `/api/register` y con email arbitrario, contra ADR-0003), `sign-in/*` (sin limitador propio ni rechazo de `INACTIVE` en login), `update-user` (`phone` con `input: true`, sin Zod), `change-password`, `list-sessions`, `revoke-session(s)`, `is-username-available` (enumeración). | Revisión de arquitectura del 2026-12-15 sobre `server/auth/auth.ts` (`emailAndPassword.enabled`) y `server/app.ts`. La SPA solo usa `/api/auth/sign-out`. | **Corregido en INC-15 (Q1):** `restrictAuthEndpoints()` aplica una lista blanca (`sign-out`, `get-session`); todo lo demás responde 403. Cubierto por tests `U` y `S`. |
 | F-3 | `/api/auth/get-session` devuelve `email` sintético y `phone` del usuario. ADR-0003 exige que el email sintético no se exponga. | Respuesta de `get-session` para `barbero1` incluye `email: "barbero1@barberia.local"` y `phone`. | **Riesgo aceptado documentadamente (2026-12-13, aprobado por el humano):** no se modifica el payload nativo de Better Auth para no alterar su contrato. La SPA nunca consume este endpoint: usa `/api/me`, cuyo DTO no expone email ni teléfono. Revisar si se cambia la librería o se expone la API públicamente. |
 
 ### Verificado en la auditoría (sin hallazgos)
@@ -128,11 +140,18 @@ y `admin/*` (`list-users`, `get-user`, `update-user`, `create-user`,
 
 ## 4. Seguimiento
 
-- INC-15 implementó S1 (`RATE_LIMIT_WRITE_*`, guard por usuario autenticado con
-  fallback a IP, `GET /api/services` con el bucket `read`), S3 (cabeceras y
-  validación de entorno; HSTS solo con `BETTER_AUTH_URL` HTTPS) y las
-  correcciones de F-1/F-2; F-3 queda aceptado documentadamente. S4 se completa
-  con las pruebas `S` y las verificaciones del incremento.
+- INC-15 cerró el 2026-12-15 tras revisión cruzada aprobada (`0` hallazgos
+  `C-*` abiertos): S1 (`RATE_LIMIT_WRITE_*`, guard por usuario autenticado con
+  fallback a IP, `GET /api/services` con el bucket `read`, `InMemoryRateLimiter`
+  acotado a `maxEntries = 10 000`), S3 (cabeceras, `originGuard` antes de
+  `/api/auth/*`, validación estricta HTTPS + no-local para `BETTER_AUTH_URL` y
+  `TRUSTED_ORIGINS` en producción) y correcciones F-1/F-2/F-4 (lista blanca
+  método + ruta); F-3 y el residual de M-03 (sin limitador secundario solo-IP
+  en `POST /api/login`) quedan aceptados documentadamente para el MVP.
+- Decisiones del 2026-12-15: **Q1** lista blanca de `/api/auth/*` (F-4);
+  **Q2** «topes por cliente» = rate limit de escrituras por usuario (sin tope
+  de negocio de citas en el MVP); **Q3** un único bucket de escrituras por
+  usuario para todas las mutaciones, configurable por entorno.
 - El compose de desarrollo usa `NODE_ENV=development` por defecto para no
   contradecir la validación estricta de producción; el despliegue real debe
   fijar `NODE_ENV=production`, `BETTER_AUTH_URL=https://…` y orígenes públicos.

@@ -4,13 +4,13 @@ import type { ApiErrorResponse, HealthResponse } from "../shared/contracts.js";
 import { createAdminUsersRouter } from "./admin/routes.js";
 import { auth } from "./auth/auth.js";
 import { createAdminRouter, createAuthRouter } from "./auth/routes.js";
-import { blockAuthAdminEndpoints, rejectInactiveSession } from "./auth/session.js";
+import { rejectInactiveSession, restrictAuthEndpoints } from "./auth/session.js";
 import { createAppointmentsRouter } from "./appointments/routes.js";
 import { createAvailabilityRouter } from "./availability/routes.js";
 import { createBlocksRouter } from "./blocks/routes.js";
 import { createAdminCalendarRouter } from "./calendar/routes.js";
 import { createAdminServicesRouter, createPublicServicesRouter } from "./services/routes.js";
-import { loadConfig, type AppConfig } from "./shared/config.js";
+import { isHttpsUrl, loadConfig, type AppConfig } from "./shared/config.js";
 import { ApiError, resolveError, toErrorBody } from "./shared/errors.js";
 import { requestLogger } from "./shared/http.js";
 import { logger } from "./shared/logger.js";
@@ -36,18 +36,23 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.set("trust proxy", config.nodeEnv === "production" ? 1 : false);
 
   app.use(requestLogger());
-  app.use(securityHeaders(config.auth.baseUrl.startsWith("https://")));
+  app.use(securityHeaders(isHttpsUrl(config.auth.baseUrl)));
 
-  // F-1/F-2: Better Auth se gestiona solo; se filtran sesiones INACTIVE y los
-  // endpoints admin del plugin no deseados antes de llegar a su handler.
+  // M-02: originGuard antes de /api/auth/* para que POST /api/auth/sign-out
+  // reciba la misma protección CSRF (403 CSRF_ORIGIN_FORBIDDEN) en todos los
+  // entornos, incluyendo test y trustedOrigins inyectados.
+  app.use("/api", originGuard(config.auth.trustedOrigins));
+
+  // F-1/F-2/F-4: Better Auth se gestiona solo; se exponen por HTTP únicamente
+  // los endpoints de la lista blanca y se filtran sesiones INACTIVE antes de
+  // llegar a su handler (ADR-0003).
   app.all(
     "/api/auth/*splat",
-    blockAuthAdminEndpoints(),
+    restrictAuthEndpoints(),
     rejectInactiveSession(),
     toNodeHandler(auth),
   );
 
-  app.use("/api", originGuard(config.auth.trustedOrigins));
   app.use(express.json({ limit: "100kb" }));
 
   app.get("/health", (_req, res) => {

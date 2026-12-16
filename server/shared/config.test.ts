@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig } from "./config";
+import { isHttpsUrl, loadConfig } from "./config";
 
 describe("loadConfig", () => {
   it("aplica valores por defecto", () => {
@@ -120,13 +120,39 @@ describe("loadConfig", () => {
 
     expect(() => loadConfig(valid)).not.toThrow();
     expect(() => loadConfig({ ...valid, BETTER_AUTH_URL: "http://barberia.example" })).toThrow();
+    expect(() => loadConfig({ ...valid, BETTER_AUTH_URL: "https://localhost:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, BETTER_AUTH_URL: "https://app.localhost" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "http://barberia.example" })).toThrow();
     expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "http://localhost:5173" })).toThrow();
     expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "http://127.0.0.1:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "https://127.0.0.2:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "https://0.0.0.0:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "https://app.localhost" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "https://[::1]:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: "https://LOCALHOST:3000" })).toThrow();
+    expect(() => loadConfig({ ...valid, TRUSTED_ORIGINS: undefined })).toThrow();
+    expect(() =>
+      loadConfig({
+        ...valid,
+        BETTER_AUTH_URL: "HTTPS://barberia.example",
+        TRUSTED_ORIGINS: "HTTPS://app.example",
+      }),
+    ).not.toThrow();
+  });
+
+  it("isHttpsUrl detecta el esquema sin distinguir mayúsculas [M-01]", () => {
+    expect(isHttpsUrl("https://barberia.example")).toBe(true);
+    expect(isHttpsUrl("HTTPS://barberia.example")).toBe(true);
+    expect(isHttpsUrl("http://barberia.example")).toBe(false);
+    expect(isHttpsUrl("no-es-url")).toBe(false);
   });
 
   it("permite HTTP y localhost fuera de producción", () => {
     expect(() =>
-      loadConfig({ BETTER_AUTH_URL: "http://localhost:3000", TRUSTED_ORIGINS: "http://localhost:5173" }),
+      loadConfig({
+        BETTER_AUTH_URL: "http://localhost:3000",
+        TRUSTED_ORIGINS: "http://localhost:5173",
+      }),
     ).not.toThrow();
   });
 });

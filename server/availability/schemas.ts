@@ -5,7 +5,8 @@ const identifierSchema = z
   .string({ error: "Requerido" })
   .trim()
   .min(1, "Requerido")
-  .max(100, "Maximo 100 caracteres");
+  .max(100, "Maximo 100 caracteres")
+  .regex(/^[A-Za-z0-9_-]+$/, "Identificador invalido");
 
 export const availabilityQuerySchema = z.object({
   barberId: identifierSchema,

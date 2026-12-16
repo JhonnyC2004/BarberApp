@@ -47,9 +47,11 @@ describe("availabilityQuerySchema", () => {
     expect(fieldsOf({ ...VALID, date: "2024-02-29" })).toEqual([]);
   });
 
-  it("rechaza identificadores vacios, demasiado largos o que no son string", () => {
+  it("rechaza identificadores vacios, demasiado largos, con bytes NUL o que no son string", () => {
     expect(fieldsOf({ ...VALID, barberId: "   " })).toContain("barberId");
     expect(fieldsOf({ ...VALID, serviceId: "x".repeat(101) })).toContain("serviceId");
+    expect(fieldsOf({ ...VALID, barberId: "a\0b" })).toContain("barberId");
+    expect(fieldsOf({ ...VALID, serviceId: "svc/bad" })).toContain("serviceId");
     expect(fieldsOf({ ...VALID, barberId: ["a", "b"] })).toContain("barberId");
     expect(fieldsOf({ ...VALID, date: ["2026-12-11"] })).toContain("date");
   });

@@ -2,7 +2,7 @@
 
 Sistema web de reservas para barberías pequeñas. Permite a los clientes reservar y gestionar sus citas, a los barberos administrar su agenda y al administrador configurar los servicios y la operación del negocio.
 
-> **Estado:** proyecto en desarrollo. El flujo principal de cliente, la agenda del barbero y el panel administrativo están implementados. El endurecimiento de seguridad (INC-15) sigue en curso; no se considera listo para producción.
+> **Estado:** proyecto en desarrollo. El flujo principal de cliente, la agenda del barbero, el panel administrativo y el endurecimiento de seguridad (INC-15) están completados. Queda pendiente INC-16 (despliegue, backups y documentación) antes de pasar a producción.
 
 ## Funcionalidades
 
@@ -58,7 +58,7 @@ También puedes iniciar todo el stack con Docker Compose:
 docker compose up --build
 ```
 
-En ese modo, la aplicación queda disponible mediante Caddy en `http://localhost:8080`. No uses las credenciales ni los secretos de desarrollo en un entorno real.
+En ese modo (con `NODE_ENV=development` por defecto), Caddy expone la API y `/health` en `http://localhost:8080`; para la interfaz web en desarrollo usa `npm run dev` en `http://localhost:5173`. El servido estático de la SPA en producción (`NODE_ENV=production`) se completa en INC-16. No uses las credenciales ni los secretos de desarrollo en un entorno real.
 
 ## Comandos útiles
 

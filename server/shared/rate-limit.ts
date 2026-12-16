@@ -5,7 +5,11 @@ import { ApiError } from "./errors.js";
 export interface RateLimitOptions {
   max: number;
   windowMs: number;
+  maxEntries?: number;
 }
+
+const DEFAULT_MAX_ENTRIES = 10_000;
+const PRUNE_THRESHOLD = 1000;
 
 export interface RateLimitDecision {
   allowed: boolean;
@@ -20,16 +24,22 @@ interface RateLimitEntry {
 
 export class InMemoryRateLimiter {
   private readonly entries = new Map<string, RateLimitEntry>();
+  private readonly maxEntries: number;
+  private lastPrunedAt = -Infinity;
 
   constructor(private readonly options: RateLimitOptions) {
+    const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     if (
       !Number.isInteger(options.max) ||
       options.max < 1 ||
       !Number.isInteger(options.windowMs) ||
-      options.windowMs < 1
+      options.windowMs < 1 ||
+      !Number.isInteger(maxEntries) ||
+      maxEntries < 1
     ) {
       throw new Error("Opciones de rate limit invalidas");
     }
+    this.maxEntries = maxEntries;
   }
 
   consume(key: string, now = Date.now()): RateLimitDecision {
@@ -37,6 +47,9 @@ export class InMemoryRateLimiter {
 
     const entry = this.entries.get(key);
     if (!entry || now >= entry.resetAt) {
+      if (!entry && this.entries.size >= this.maxEntries) {
+        this.evictOldest();
+      }
       const resetAt = now + this.options.windowMs;
       this.entries.set(key, { count: 1, resetAt });
       return {
@@ -75,14 +88,28 @@ export class InMemoryRateLimiter {
   }
 
   private prune(now: number): void {
-    if (this.entries.size < 1000) {
+    const atCapacity = this.entries.size >= this.maxEntries;
+    if (!atCapacity && this.entries.size < PRUNE_THRESHOLD) {
       return;
     }
 
+    const minInterval = Math.min(this.options.windowMs, 1000);
+    if (!atCapacity && now - this.lastPrunedAt < minInterval) {
+      return;
+    }
+
+    this.lastPrunedAt = now;
     for (const [key, entry] of this.entries) {
       if (now >= entry.resetAt) {
         this.entries.delete(key);
       }
+    }
+  }
+
+  private evictOldest(): void {
+    const oldest = this.entries.keys().next().value;
+    if (oldest !== undefined) {
+      this.entries.delete(oldest);
     }
   }
 

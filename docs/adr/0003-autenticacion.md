@@ -42,6 +42,18 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 > expuesto ni usado para comunicaciones. El fallback `crypto.scrypt` no se
 > activó.
 
+> **Actualización INC-15 (2026-12-15): superficie HTTP de Better Auth.** El
+> handler nativo publica endpoints que se saltan el borde de la app (Zod,
+> limitador de login, rechazo de `INACTIVE`), p. ej. `sign-up/email`,
+> `sign-in/*`, `update-user`, `change-password` e `is-username-available`. Se
+> adopta una **lista blanca**: por HTTP solo se exponen
+> `POST /api/auth/sign-out` y `GET /api/auth/get-session`; el resto de
+> `/api/auth/*` responde **403**. Registro, login, perfil y reset pasan por los
+> endpoints propios (`/api/register`, `/api/login`, `/api/me`,
+> `/api/admin/users/*`), que invocan `auth.api.*` internamente. El cambio de
+> contraseña por el propio usuario **no** se expone en el MVP (no tiene UI); si
+> se necesita, se añadirá como endpoint propio con Zod y contraseña actual.
+
 ## Alternativas consideradas
 
 - **Clerk / Supabase Auth / Auth0:** buena experiencia, pero giran en torno a
@@ -80,4 +92,5 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 
 - [x] Integrar Better Auth y validar login sin email (INC-03).
 - [x] Implementar endpoint de reset asistido por admin (INC-03/INC-14).
+- [x] Restringir la superficie HTTP de Better Auth a una lista blanca (INC-15).
 - [ ] Si se activa el fallback, crear ADR de reemplazo.
