@@ -1104,3 +1104,22 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (29 archivos, **227/227**), `npm run test:int` (12 archivos, **154/154** contra PostgreSQL local) y `npm run build` en verde. Sin `<style>` inline, fuentes externas ni `orange`/`amber` (`style-src 'self'`, `font-src 'self'` intactos).
 - **Pendiente / siguiente:** **INC-21** (módulo de mensajería, esquema de notificaciones y proveedor WhatsApp — inicio de M9) o encender Docker Desktop para validar `docker compose build api`.
 - **Decisiones nuevas:** ninguna adicional.
+
+### 2026-12-19 — [INC-17: métricas básicas admin (inicio)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto tras fijar A6 (clientes distintos excluyendo `CANCELLED`, ocupación transparente `occupiedMinutes / availableMinutes` acotada a `[0, 100]` y recaudación estimada = suma de `price_cents` de `COMPLETED` en USD `es-EC`).
+- **Pruebas:** pendientes al finalizar la implementación.
+- **Pendiente / siguiente:** implementar `server/metrics/` (`GET /api/admin/metrics`), contratos en `shared/contracts.ts`, pestaña `Métricas` en `AdminPanel.tsx` y pruebas `U`/`I`/`S`.
+- **Decisiones nuevas:** A6 fijada en `docs/BACKLOG.md`.
+
+### 2026-12-19 — [INC-17: métricas básicas admin (cierre)]
+- **Estado:** Hecho (aprobado en auditoría de solo lectura el 2026-12-19)
+- **Hecho:**
+  - Backend modular en `server/metrics/` (`metrics.ts`, `schemas.ts`, `routes.ts`) montado en `GET /api/admin/metrics` bajo `requireRole("ADMIN")` (solo lectura, Zod `.strict()`, sin PII), consumiendo interfaces públicas `findAppointmentsForMetrics` (`appointments`), `findCalendarExceptionsInRange` (`calendar`) y `listActiveBarbers` (`users`).
+  - Rangos `week` (lunes–domingo), `month` y `year` en `America/Guayaquil` convertidos a `[startsAt, endsAt)` UTC; cálculo A6 exacto (`distinctClients` sin `CANCELLED`, `estimatedRevenueCents` solo `COMPLETED`, `occupancyPercent` acotado a `[0, 100]` con manejo de división por cero y `CalendarException`).
+  - Contratos `AdminMetricsDto`/`AdminMetricsResponse` en `shared/contracts.ts`, método `api.adminMetrics` en `client/src/api.ts` y nueva pestaña `Métricas` en `AdminPanel.tsx` (`MetricsPanel.tsx`) con paleta clásica (sin naranja ni `style=` inline).
+  - Parche aplicado **`M-01`**: contador `requestIdRef` en `client/src/views/admin/MetricsPanel.tsx` para descartar respuestas obsoletas al alternar filtros rápidamente.
+  - Notas registradas: **`N-01`** (agregación en memoria con proyección estrecha adecuada a ~30 citas/día), **`N-02`** (ocupación usa `durationMin` neto y barberos `ACTIVE` actuales con `CalendarException`) y **`N-03`** (`period=year` cubierto en unitarias; `week`/`month` en integración).
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (31 archivos, **234/234**), `npm run test:int` (13 archivos, **157/157** contra PostgreSQL local) y `npm run build` en verde. `docs/REVIEW_CURRENT.md` limpio.
+- **Pendiente / siguiente:** **INC-21** (módulo de mensajería, esquema de notificaciones y proveedor WhatsApp — inicio de M9).
+- **Decisiones nuevas:** A6 cerrada y aplicada.

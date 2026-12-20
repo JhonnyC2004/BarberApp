@@ -10,6 +10,7 @@ import { createAppointmentsRouter } from "./appointments/routes.js";
 import { createAvailabilityRouter } from "./availability/routes.js";
 import { createBlocksRouter } from "./blocks/routes.js";
 import { createAdminCalendarRouter } from "./calendar/routes.js";
+import { createAdminMetricsRouter } from "./metrics/routes.js";
 import { createAdminServicesRouter, createPublicServicesRouter } from "./services/routes.js";
 import { isHttpsUrl, loadConfig, type AppConfig } from "./shared/config.js";
 import { ApiError, resolveError, toErrorBody } from "./shared/errors.js";
@@ -87,6 +88,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use("/api/admin", createAdminUsersRouter(writeGuard));
   app.use("/api/admin", createAdminServicesRouter(writeGuard));
   app.use("/api/admin", createAdminCalendarRouter({ config, writeGuard }));
+  app.use("/api/admin", createAdminMetricsRouter({ config }));
   app.use("/api/blocks", createBlocksRouter(writeGuard));
 
   app.use("/api", (_req, _res, next) => {

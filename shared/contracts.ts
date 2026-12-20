@@ -182,6 +182,34 @@ export interface UpdateUserStatusRequest {
   status: UserStatusDto;
 }
 
+/** Metricas basicas solo lectura para ADMIN (INC-17 / A6). */
+export const METRICS_PERIODS = ["week", "month", "year"] as const;
+export type MetricsPeriod = (typeof METRICS_PERIODS)[number];
+
+export interface AdminMetricsDto {
+  period: MetricsPeriod;
+  anchorDate: string;
+  startDate: string;
+  endDate: string;
+  startsAt: string;
+  endsAt: string;
+  totalAppointments: number;
+  confirmedCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  noShowCount: number;
+  distinctClients: number;
+  estimatedRevenueCents: number;
+  occupiedMinutes: number;
+  availableMinutes: number;
+  occupancyPercent: number;
+  activeBarbersCount: number;
+}
+
+export interface AdminMetricsResponse {
+  metrics: AdminMetricsDto;
+}
+
 /** Bodies del panel admin (INC-14); el servidor los valida con Zod estricto. */
 export interface CreateServiceRequest {
   name: string;

@@ -333,5 +333,11 @@ describe("cliente API del panel admin (INC-14)", () => {
     await api.reassignAppointment("a1", "b2");
     expect(fetchMock.mock.calls.at(-1)?.[0]).toBe("/api/appointments/a1/reassign");
     expect(JSON.parse(String(lastInit().body))).toEqual({ barberId: "b2" });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ metrics: { period: "month" } }));
+    await api.adminMetrics("month", "2026-12-19");
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe(
+      "/api/admin/metrics?period=month&anchorDate=2026-12-19",
+    );
   });
 });

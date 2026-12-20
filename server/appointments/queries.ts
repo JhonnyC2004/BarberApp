@@ -259,6 +259,35 @@ export async function findAppointmentForActor(
   return client.appointment.findUnique({ where: { id }, include: APPOINTMENT_NAMES_INCLUDE });
 }
 
+export interface AppointmentMetricsRecord {
+  clientId: string;
+  status: AppointmentStatus;
+  durationMin: number;
+  priceCents: number;
+}
+
+/**
+ * Interfaz publica de solo lectura para metricas agregadas (INC-17).
+ * Filtra sobre `startsAt` en `[rangeStart, rangeEnd)` sin exponer PII.
+ */
+export async function findAppointmentsForMetrics(
+  rangeStart: Date,
+  rangeEnd: Date,
+  client: Prisma.TransactionClient = prisma,
+): Promise<AppointmentMetricsRecord[]> {
+  return client.appointment.findMany({
+    where: {
+      startsAt: { gte: rangeStart, lt: rangeEnd },
+    },
+    select: {
+      clientId: true,
+      status: true,
+      durationMin: true,
+      priceCents: true,
+    },
+  });
+}
+
 /** B6: no se guarda `reassigned_from`; el rastro es `updatedAt` + nuevo `barberId`. */
 export async function reassignConfirmedAppointment(
   client: Prisma.TransactionClient,

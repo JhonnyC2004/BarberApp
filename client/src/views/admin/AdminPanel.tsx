@@ -1,13 +1,14 @@
-import { Ban, CalendarDays, ClipboardList, Scissors, Users } from "lucide-react";
+import { Ban, BarChart3, CalendarDays, ClipboardList, Scissors, Users } from "lucide-react";
 import { useState, type ComponentType } from "react";
 import { Card } from "../../components/ui";
 import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlocksPanel } from "./BlocksPanel";
 import { CalendarPanel } from "./CalendarPanel";
+import { MetricsPanel } from "./MetricsPanel";
 import { ServicesPanel } from "./ServicesPanel";
 import { StaffPanel } from "./StaffPanel";
 
-type Tab = "staff" | "services" | "calendar" | "blocks" | "appointments";
+type Tab = "staff" | "services" | "calendar" | "blocks" | "appointments" | "metrics";
 
 const TABS: ReadonlyArray<{
   id: Tab;
@@ -19,6 +20,7 @@ const TABS: ReadonlyArray<{
   { id: "calendar", label: "Calendario", Icon: CalendarDays },
   { id: "blocks", label: "Bloqueos", Icon: Ban },
   { id: "appointments", label: "Agenda", Icon: ClipboardList },
+  { id: "metrics", label: "Métricas", Icon: BarChart3 },
 ];
 
 /** Panel admin: las acciones son exclusivas de `ADMIN` (la ruta lo garantiza). */
@@ -39,7 +41,7 @@ export function AdminPanel({ adminId }: { adminId: string }) {
 
         <nav
           aria-label="Secciones de administración"
-          className="grid grid-cols-2 gap-1.5 rounded-xl border border-brand-border bg-brand-surface p-1.5 sm:grid-cols-5"
+          className="grid grid-cols-2 gap-1.5 rounded-xl border border-brand-border bg-brand-surface p-1.5 sm:grid-cols-3 lg:grid-cols-6"
         >
           {TABS.map(({ id, label, Icon }) => {
             const active = tab === id;
@@ -68,6 +70,7 @@ export function AdminPanel({ adminId }: { adminId: string }) {
       {tab === "calendar" && <CalendarPanel />}
       {tab === "blocks" && <BlocksPanel />}
       {tab === "appointments" && <AppointmentsPanel />}
+      {tab === "metrics" && <MetricsPanel />}
     </section>
   );
 }

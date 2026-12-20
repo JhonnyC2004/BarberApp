@@ -57,7 +57,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Hecho |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Hecho |
-| INC-17 | (Post-MVP) Métricas básicas | Post-MVP | M | 14 | Pendiente |
+| INC-17 | (Post-MVP) Métricas básicas | Post-MVP | M | 14 | Hecho |
 | INC-18 | Sistema de diseño UI (Tailwind v4 + Lucide + paleta clásica) | M8 | S | 16 | Hecho |
 | INC-19 | Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso | M8 | M | 18 | Hecho |
 | INC-20 | Rediseño UI barbero y panel admin (USD + modales + nombres reales) | M8 | L | 18 | Hecho |
@@ -860,7 +860,7 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
   limpio.
 
 ### INC-17 — (Post-MVP) Métricas básicas
-- **Estado:** Pendiente · **Hito:** Post-MVP · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** Post-MVP · **Tamaño:** M
 - **Objetivo:** visibilidad mínima para el admin.
 - **Depende de:** INC-14.
 - **Alcance:** conteos por rango sobre `starts_at` (citas, cancelaciones,
@@ -873,9 +873,22 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
   solo `COMPLETED` suma recaudación); solo `ADMIN`; límites de rango en
   `America/Guayaquil` correctos al convertir a `timestamptz`.
 - **Pruebas:** `I` agregados y bordes de rango/semana; `S` RBAC.
-- **Decisión pendiente (A6):** si "clientes distintos" incluye citas
-  `CANCELLED` y la fórmula exacta de "ocupación". Resolver antes de
-  implementar.
+- **Decisión A6 (resuelta 2026-12-19):**
+  - **Clientes distintos:** `clientId` únicos con cita en el rango excluyendo `CANCELLED`.
+  - **Ocupación:** `clamp(0, 100, round1(occupiedMinutes / availableMinutes * 100))`, donde `occupiedMinutes` es la suma de `duration_min` de citas no canceladas (`status <> 'CANCELLED'`) en el rango y `availableMinutes` es la suma de minutos abiertos del negocio en cada día del rango (aplicando `CalendarException`) multiplicada por la cantidad de barberos `ACTIVE` (`0` si `availableMinutes === 0`).
+  - **Recaudación estimada:** suma de `price_cents` (snapshot) de citas `COMPLETED` en el rango, formateada en USD (`es-EC`).
+- **Cierre (2026-12-19):** auditoría **aprobada** sin hallazgos `C-*` (fronteras
+  modulares `AGENTS.md §6` sin acceso directo a tablas ajenas, `requireRole("ADMIN")`,
+  solo lectura, sin PII, bordes `America/Guayaquil` → UTC verificados y A6
+  exacto). Aplicado parche **`M-01`** (`requestIdRef` en `MetricsPanel.tsx`
+  para descartar respuestas obsoletas al alternar filtros). Notas registradas:
+  **`N-01`** (agregación en memoria con proyección de 4 columnas, adecuada a ~30
+  citas/día), **`N-02`** (ocupación usa `durationMin` neto y barberos `ACTIVE`
+  actuales aplicando `CalendarException`) y **`N-03`** (`period=year` cubierto
+  en unitarias; `week`/`month` en integración). Verificado: `typecheck`, `lint`,
+  `format:check`, `npm test` (31 archivos, **234/234**), `npm run test:int`
+  (13 archivos, **157/157** contra PostgreSQL real) y `npm run build` en verde.
+  `docs/REVIEW_CURRENT.md` limpio.
 
 ---
 

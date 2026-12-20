@@ -4,6 +4,7 @@ import { AdminPanel } from "./AdminPanel";
 import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlocksPanel } from "./BlocksPanel";
 import { CalendarPanel } from "./CalendarPanel";
+import { MetricsPanel } from "./MetricsPanel";
 import { ServicesPanel } from "./ServicesPanel";
 import { StaffPanel } from "./StaffPanel";
 
@@ -20,6 +21,7 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
     expect(html).toContain(">Calendario<");
     expect(html).toContain(">Bloqueos<");
     expect(html).toContain(">Agenda<");
+    expect(html).toContain(">Métricas<");
     expect(html).not.toContain("Mi agenda");
     expect(html).not.toContain(">Reservar<");
   });
@@ -32,6 +34,11 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
     expect(blocksHtml).toContain("Bloqueos de barberos");
     expect(blocksHtml).toContain("No hay bloqueos para este día.");
     expect(renderToString(<AppointmentsPanel />)).toContain("No hay citas para este filtro.");
+    const metricsHtml = renderToString(<MetricsPanel />);
+    expect(metricsHtml).toContain("Métricas del negocio");
+    expect(metricsHtml).toContain("Semana");
+    expect(metricsHtml).toContain("Mes");
+    expect(metricsHtml).toContain("Año");
   });
 
   it("usa MoneyInput en USD en ServicesPanel y respeta CSP/paleta clásica (INC-20)", () => {
@@ -48,6 +55,7 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
       renderToString(<CalendarPanel />),
       renderToString(<BlocksPanel />),
       renderToString(<AppointmentsPanel />),
+      renderToString(<MetricsPanel />),
     ].join("\n");
 
     expect(allHtml).not.toMatch(/\sstyle=/i);

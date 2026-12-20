@@ -1,5 +1,6 @@
 import type {
   AdminAppointmentQuery,
+  AdminMetricsResponse,
   AdminUserListResponse,
   AdminUserResponse,
   ApiErrorDetail,
@@ -19,6 +20,7 @@ import type {
   CreateCalendarExceptionRequest,
   CreateServiceRequest,
   LoginRequest,
+  MetricsPeriod,
   RegisterRequest,
   ServiceListResponse,
   ServiceResponse,
@@ -231,4 +233,12 @@ export const api = {
 
   deleteBlock: (id: string) =>
     emptyRequest(`/api/blocks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  adminMetrics: (period: MetricsPeriod, anchorDate?: string) => {
+    const params: Record<string, string> = { period };
+    if (anchorDate) {
+      params.anchorDate = anchorDate;
+    }
+    return request<AdminMetricsResponse>(`/api/admin/metrics${query(params)}`);
+  },
 };
