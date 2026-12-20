@@ -1084,3 +1084,23 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `client/src/booking.test.ts` (4 tests) y `client/src/App.test.tsx` ampliado; `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (29 archivos, **225/225**) y `npm run build` en verde.
 - **Pendiente / siguiente:** **INC-20** (rediseño UI barbero y panel admin con `MoneyInput` USD, modales y nombres reales Q2).
 - **Decisiones nuevas:** ninguna adicional.
+
+### 2026-12-19 — [INC-20: rediseño UI barbero y panel admin (inicio)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto: ampliación de `AppointmentDto` con nombres reales (`clientName`, `barberName`, `serviceName`, Q2), `onBlur` en `MoneyInput` (cierre de `M-03` de INC-18), rediseño de `BarberAgenda.tsx` y `AdminPanel.tsx` + 5 pestañas (`Staff`, `Servicios` en USD, `Calendario`, `Bloqueos`, `Agenda`) con `<ConfirmDialog>` y `error.details`, y limpieza de `Notice.tsx` y estilos legados en `styles.css` (`N-01`/`N-02`/`N-03`).
+- **Pruebas:** pendientes al finalizar la implementación.
+- **Pendiente / siguiente:** implementar backend Q2, componentes y vistas, limpiar legados, actualizar pruebas y ejecutar verificación completa.
+- **Decisiones nuevas:** ninguna adicional.
+
+### 2026-12-19 — [INC-20: rediseño UI barbero y panel admin (cierre)]
+- **Estado:** Hecho (aprobado en auditoría de solo lectura el 2026-12-19)
+- **Hecho:**
+  - Nombres reales en citas (**Q2**): `AppointmentDto` en `shared/contracts.ts` ampliado con `clientName?`, `barberName?` y `serviceName?`; `APPOINTMENT_NAMES_INCLUDE` en `server/appointments/queries.ts` selecciona solo `{ name: true }` (sin `email`, `phone` ni credenciales) y `toAppointmentDto` mapea lista cerrada manteniendo anti-IDOR (`404`) y locks canónicos (`ADR-0002`/`ADR-0005`).
+  - `MoneyInput.tsx` con `onBlur` opcional (cierra `M-03` de INC-18) y `ServicesPanel.tsx` migrado a USD con normalización a 2 decimales y persistencia exacta en `priceCents`.
+  - Rediseño con paleta clásica (blanco, negro carbón, azul y rojo; sin naranja ni `style=` inline) de `BarberAgenda.tsx` y `AdminPanel.tsx` con sus 5 pestañas (`Staff`, `Servicios`, `Calendario`, `Bloqueos`, `Agenda`), `<ConfirmDialog>` en acciones sensibles, `Alert` con `error.details` para conflictos `409`, guarda de fecha vacía (`C-01`) y conversión `wallTimeToIso`/`isoToWallTime` (`D4`).
+  - Limpieza de legados (`N-01`/`N-02`/`N-03`): eliminado `client/src/components/Notice.tsx`, limpiado `client/src/styles.css` (solo Tailwind v4, `@theme` clásico, `@layer base` mínimo y `dialog::backdrop`) y migrado `<main className="app">` en `client/src/App.tsx`.
+  - Diferidos/notas registrados: **`M-01`** (filtro por barbero en `BlocksPanel.tsx`), **`M-02`** (`reload()` silencioso en `catch` de `StaffPanel.tsx`), **`N-01`** (horario prellenado `09:00`–`15:00` en `CalendarPanel.tsx`), **`N-02`** (preferir `appointment.barberName`/`serviceName` en `MyAppointments.tsx`) y **`N-03`** (`onBlur` de `MoneyInput` sin test DOM por B2).
+  - Pendiente de entorno: `docker compose build api` queda pendiente hasta encender Docker Desktop.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (29 archivos, **227/227**), `npm run test:int` (12 archivos, **154/154** contra PostgreSQL local) y `npm run build` en verde. Sin `<style>` inline, fuentes externas ni `orange`/`amber` (`style-src 'self'`, `font-src 'self'` intactos).
+- **Pendiente / siguiente:** **INC-21** (módulo de mensajería, esquema de notificaciones y proveedor WhatsApp — inicio de M9) o encender Docker Desktop para validar `docker compose build api`.
+- **Decisiones nuevas:** ninguna adicional.

@@ -60,7 +60,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-17 | (Post-MVP) Métricas básicas | Post-MVP | M | 14 | Pendiente |
 | INC-18 | Sistema de diseño UI (Tailwind v4 + Lucide + paleta clásica) | M8 | S | 16 | Hecho |
 | INC-19 | Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso | M8 | M | 18 | Hecho |
-| INC-20 | Rediseño UI barbero y panel admin (USD + modales + nombres reales) | M8 | L | 18 | Pendiente |
+| INC-20 | Rediseño UI barbero y panel admin (USD + modales + nombres reales) | M8 | L | 18 | Hecho |
 | INC-21 | Módulo de mensajería, esquema de notificaciones y proveedor WhatsApp | M9 | M | 16 | Pendiente |
 | INC-22 | Webhook de WhatsApp y bot de bienvenida con Magic Link | M9 | M | 21 | Pendiente |
 | INC-23 | Flujo de entrada desde Magic Link móvil (`#t=...`) y opt-in | M9 | M | 19,22 | Pendiente |
@@ -999,7 +999,7 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
   `npm run build` en verde.
 
 ### INC-20 — Rediseño UI barbero y panel admin (USD + modales + nombres reales)
-- **Estado:** Pendiente · **Hito:** M8 · **Tamaño:** L
+- **Estado:** Hecho · **Hito:** M8 · **Tamaño:** L
 - **Objetivo:** operación diaria rápida y sin errores para barberos y
   administrador sobre la paleta clásica blanco, negro, azul y rojo.
 - **Depende de:** INC-18.
@@ -1024,6 +1024,20 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
 - **Pruebas:** `U` smoke SSR (`BarberAgenda.test.tsx`, `AdminPanel.test.tsx`) y
   conversión USD; `I/S` enriquecimiento de `AppointmentDto` sin fugas IDOR;
   verificación manual completa.
+- **Cierre (2026-12-19):** auditoría **aprobada** sin hallazgos `C-*` (Q2 sin
+  fuga de PII y anti-IDOR intacto; `MoneyInput` con `onBlur` cerrando `M-03` de
+  INC-18; `<ConfirmDialog>` en acciones sensibles; `error.details` en `Alert`;
+  `Notice.tsx` y estilos legados eliminados; CSP `style-src 'self'` y
+  `font-src 'self'` intactas). Diferidos/notas: **`M-01`** (filtro secundario
+  por barbero `filterBarberId` en `BlocksPanel.tsx`), **`M-02`** (`reload()`
+  silencioso en `catch` de `executeToggleStatus` en `StaffPanel.tsx`),
+  **`N-01`** (horario prellenado `09:00`–`15:00` en `CalendarPanel.tsx`),
+  **`N-02`** (preferir `appointment.barberName`/`serviceName` en
+  `MyAppointments.tsx`) y **`N-03`** (`onBlur` de `MoneyInput` sin test DOM por
+  B2). Pendiente de entorno: `docker compose build api` queda pendiente hasta
+  encender Docker Desktop. Verificado: `typecheck`, `lint`, `format:check`,
+  `npm test` (29 archivos, **227/227**), `npm run test:int` (12 archivos,
+  **154/154**) y `npm run build` en verde.
 
 ### INC-21 — Módulo de mensajería, esquema de notificaciones y proveedor WhatsApp
 - **Estado:** Pendiente · **Hito:** M9 · **Tamaño:** M

@@ -171,7 +171,7 @@ export function AppContent({
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
         <TopBar shopName={shopName} userName={auth.user.name} onLogout={onLogout} />
-        <main className="app">
+        <main className="mx-auto max-w-4xl px-4 pb-12">
           <AdminPanel adminId={auth.user.id} />
         </main>
       </div>
@@ -184,7 +184,7 @@ export function AppContent({
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
         <TopBar shopName={shopName} userName={auth.user.name} onLogout={onLogout} />
-        <main className="app">
+        <main className="mx-auto max-w-3xl px-4 pb-12">
           <BarberAgenda />
         </main>
       </div>

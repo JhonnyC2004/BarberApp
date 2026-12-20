@@ -1,7 +1,21 @@
-import { AppointmentStatus, type Appointment, type Prisma } from "@prisma/client";
+import { AppointmentStatus, type Prisma } from "@prisma/client";
 import { businessDayRange } from "../calendar/calendar.js";
 import { prisma } from "../db/prisma.js";
 import type { CloseStatus } from "./status.js";
+
+/**
+ * Q2 (INC-20): incluye unicamente los nombres de cliente, barbero y servicio
+ * (nunca email, telefono ni credenciales) para poblar `AppointmentDto`.
+ */
+export const APPOINTMENT_NAMES_INCLUDE = {
+  client: { select: { name: true } },
+  barber: { select: { name: true } },
+  service: { select: { name: true } },
+} as const satisfies Prisma.AppointmentInclude;
+
+export type AppointmentWithNames = Prisma.AppointmentGetPayload<{
+  include: typeof APPOINTMENT_NAMES_INCLUDE;
+}>;
 
 /** Cita (o parte de ella) que ocupa `[startsAt, blockedUntil)`, buffer incluido. */
 export interface OccupyingAppointment {
@@ -66,19 +80,20 @@ export async function findAppointmentByClientAndIdempotencyKey(
   client: Prisma.TransactionClient,
   clientId: string,
   idempotencyKey: string,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   return client.appointment.findUnique({
     where: {
       clientId_idempotencyKey: { clientId, idempotencyKey },
     },
+    include: APPOINTMENT_NAMES_INCLUDE,
   });
 }
 
 export async function findAppointmentById(
   client: Prisma.TransactionClient,
   id: string,
-): Promise<Appointment | null> {
-  return client.appointment.findUnique({ where: { id } });
+): Promise<AppointmentWithNames | null> {
+  return client.appointment.findUnique({ where: { id }, include: APPOINTMENT_NAMES_INCLUDE });
 }
 
 /**
@@ -91,7 +106,7 @@ export async function cancelConfirmedAppointment(
   id: string,
   cancelledAt: Date,
   cancellationReason: string | null,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   const result = await client.appointment.updateMany({
     where: { id, status: AppointmentStatus.CONFIRMED },
     data: { status: AppointmentStatus.CANCELLED, cancelledAt, cancellationReason },
@@ -104,7 +119,7 @@ export async function closeConfirmedAppointment(
   client: Prisma.TransactionClient,
   id: string,
   target: CloseStatus,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   const result = await client.appointment.updateMany({
     where: { id, status: AppointmentStatus.CONFIRMED },
     data: { status: target },
@@ -116,7 +131,7 @@ export async function closeConfirmedAppointment(
 export async function reopenClosedAppointment(
   client: Prisma.TransactionClient,
   id: string,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   const result = await client.appointment.updateMany({
     where: { id, status: { in: [AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW] } },
     data: { status: AppointmentStatus.CONFIRMED },
@@ -142,7 +157,7 @@ export interface AppointmentListFilters {
 }
 
 export interface AppointmentPage {
-  items: Appointment[];
+  items: AppointmentWithNames[];
   total: number;
 }
 
@@ -183,6 +198,7 @@ async function findPage(
   const [items, total] = await Promise.all([
     client.appointment.findMany({
       where,
+      include: APPOINTMENT_NAMES_INCLUDE,
       // M-01: desempate por id para que LIMIT/OFFSET sea determinista en empates.
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: filters.limit,
@@ -227,14 +243,20 @@ export async function findAppointmentForActor(
   client: Prisma.TransactionClient,
   id: string,
   reader: AppointmentReader,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   if (reader.role === "CLIENT") {
-    return client.appointment.findFirst({ where: { id, clientId: reader.clientId } });
+    return client.appointment.findFirst({
+      where: { id, clientId: reader.clientId },
+      include: APPOINTMENT_NAMES_INCLUDE,
+    });
   }
   if (reader.role === "BARBER") {
-    return client.appointment.findFirst({ where: { id, barberId: reader.barberId } });
+    return client.appointment.findFirst({
+      where: { id, barberId: reader.barberId },
+      include: APPOINTMENT_NAMES_INCLUDE,
+    });
   }
-  return client.appointment.findUnique({ where: { id } });
+  return client.appointment.findUnique({ where: { id }, include: APPOINTMENT_NAMES_INCLUDE });
 }
 
 /** B6: no se guarda `reassigned_from`; el rastro es `updatedAt` + nuevo `barberId`. */
@@ -242,7 +264,7 @@ export async function reassignConfirmedAppointment(
   client: Prisma.TransactionClient,
   id: string,
   barberId: string,
-): Promise<Appointment | null> {
+): Promise<AppointmentWithNames | null> {
   const result = await client.appointment.updateMany({
     where: { id, status: AppointmentStatus.CONFIRMED },
     data: { barberId },

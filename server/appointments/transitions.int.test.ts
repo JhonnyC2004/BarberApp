@@ -124,13 +124,16 @@ function book(agent: Agent, startsAt: Date) {
 
 const APPOINTMENT_DTO_KEYS = [
   "barberId",
+  "barberName",
   "blockedUntil",
   "clientId",
+  "clientName",
   "durationMin",
   "endsAt",
   "id",
   "priceCents",
   "serviceId",
+  "serviceName",
   "startsAt",
   "status",
 ];

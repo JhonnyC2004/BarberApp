@@ -42,4 +42,11 @@ describe("BarberAgenda (smoke SSR)", () => {
       expect(html).not.toContain(forbidden);
     }
   });
+
+  it("respeta la paleta clásica sin estilos inline ni naranja (INC-20)", () => {
+    const html = renderToString(<BarberAgenda />);
+
+    expect(html).not.toMatch(/\sstyle=/i);
+    expect(html).not.toMatch(/orange|amber/i);
+  });
 });

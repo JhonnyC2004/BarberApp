@@ -21,6 +21,7 @@ import { validateBody, validateParams, validateQuery } from "../shared/validatio
 import { findBarberAccount } from "../users/queries.js";
 import { bookingFingerprintHash } from "./idempotency.js";
 import {
+  APPOINTMENT_NAMES_INCLUDE,
   cancelConfirmedAppointment,
   closeConfirmedAppointment,
   findAllForAdmin,
@@ -34,6 +35,7 @@ import {
   reopenClosedAppointment,
   type AppointmentListFilters,
   type AppointmentReader,
+  type AppointmentWithNames,
 } from "./queries.js";
 import {
   appointmentIdParamsSchema,
@@ -69,15 +71,18 @@ export interface AppointmentsRouterOptions {
 
 interface BookingOutcome {
   created: boolean;
-  appointment: Appointment;
+  appointment: AppointmentWithNames;
 }
 
-function toAppointmentDto(appointment: Appointment): AppointmentDto {
+function toAppointmentDto(appointment: AppointmentWithNames): AppointmentDto {
   return {
     id: appointment.id,
     clientId: appointment.clientId,
     barberId: appointment.barberId,
     serviceId: appointment.serviceId,
+    clientName: appointment.client.name,
+    barberName: appointment.barber.name,
+    serviceName: appointment.service.name,
     startsAt: appointment.startsAt.toISOString(),
     endsAt: appointment.endsAt.toISOString(),
     blockedUntil: appointment.blockedUntil.toISOString(),
@@ -106,7 +111,7 @@ function parseIdempotencyKey(req: Request): string | null {
   return result.data;
 }
 
-function replayOutcome(existing: Appointment, fingerprintHash: string): BookingOutcome {
+function replayOutcome(existing: AppointmentWithNames, fingerprintHash: string): BookingOutcome {
   if (existing.idempotencyHash !== fingerprintHash) {
     throw new ApiError(
       409,
@@ -283,6 +288,7 @@ async function bookAppointment(
         idempotencyKey,
         idempotencyHash: idempotencyKey ? fingerprintHash : null,
       },
+      include: APPOINTMENT_NAMES_INCLUDE,
     });
 
     return { created: true, appointment };
@@ -652,7 +658,7 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
           );
         }
 
-        let result: Appointment | null;
+        let result: AppointmentWithNames | null;
         try {
           result = await reassignConfirmedAppointment(tx, id, targetBarberId);
         } catch (error) {

@@ -7,6 +7,7 @@ export interface MoneyInputProps {
   label: string;
   value: string;
   onChange: (raw: string, cents: number | null) => void;
+  onBlur?: () => void;
   error?: string | null;
   helperText?: string;
   placeholder?: string;
@@ -21,6 +22,7 @@ export function MoneyInput({
   label,
   value,
   onChange,
+  onBlur,
   error,
   helperText,
   placeholder = "0.00",
@@ -70,6 +72,7 @@ export function MoneyInput({
             const raw = event.target.value;
             onChange(raw, parseUsdToCents(raw));
           }}
+          onBlur={onBlur}
           className={`w-full rounded-lg border bg-brand-white py-2 pl-7 pr-14 text-sm text-brand-ink focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:opacity-55 ${inputBorderClass}`}
         />
         <span

@@ -33,4 +33,24 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
     expect(blocksHtml).toContain("No hay bloqueos para este día.");
     expect(renderToString(<AppointmentsPanel />)).toContain("No hay citas para este filtro.");
   });
+
+  it("usa MoneyInput en USD en ServicesPanel y respeta CSP/paleta clásica (INC-20)", () => {
+    const servicesHtml = renderToString(<ServicesPanel />);
+    expect(servicesHtml).toContain("Precio (USD)");
+    expect(servicesHtml).toContain(`inputMode="decimal"`);
+    expect(servicesHtml).toContain(`value="8.00"`);
+    expect(servicesHtml).not.toContain("Precio (centavos)");
+
+    const allHtml = [
+      renderToString(<AdminPanel adminId="admin-1" />),
+      renderToString(<StaffPanel adminId="admin-1" />),
+      servicesHtml,
+      renderToString(<CalendarPanel />),
+      renderToString(<BlocksPanel />),
+      renderToString(<AppointmentsPanel />),
+    ].join("\n");
+
+    expect(allHtml).not.toMatch(/\sstyle=/i);
+    expect(allHtml).not.toMatch(/orange|amber/i);
+  });
 });

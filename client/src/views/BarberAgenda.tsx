@@ -1,164 +1,353 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { AppointmentDto } from "../../../shared/contracts";
-import { canCloseAt, isPendingClose, type CloseTarget } from "../agenda";
-import { api } from "../api";
-import { NoticeLine } from "../components/Notice";
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  RefreshCw,
+  Scissors,
+  User,
+  UserX,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
+import { canCloseAt, isPendingClose } from "../agenda";
+import { ApiClientError, api } from "../api";
+import { Alert, Badge, Button, Card, Spinner, type BadgeVariant } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
-import { formatDateTime, shiftBusinessDate, toBusinessDate } from "../format";
+import {
+  BUSINESS_UTC_OFFSET,
+  formatDate,
+  formatMoney,
+  formatTime,
+  shiftBusinessDate,
+  toBusinessDate,
+} from "../format";
 
-export function BarberAgenda() {
-  const [date, setDate] = useState(() => toBusinessDate(new Date()));
-  const [pendingOnly, setPendingOnly] = useState(false);
+interface BarberAgendaProps {
+  /** Fecha inicial opcional `YYYY-MM-DD` (útil en pruebas; por defecto hoy). */
+  initialDate?: string;
+}
+
+const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
+  CONFIRMED: "Confirmada",
+  CANCELLED: "Cancelada",
+  COMPLETED: "Completada",
+  NO_SHOW: "No show",
+};
+
+const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
+  CONFIRMED: "blue",
+  COMPLETED: "dark",
+  NO_SHOW: "red",
+  CANCELLED: "neutral",
+};
+
+function formatHeadingDate(date: string): string {
+  const instant = new Date(`${date}T12:00:00${BUSINESS_UTC_OFFSET}`);
+  if (Number.isNaN(instant.getTime())) {
+    return date;
+  }
+  return formatDate(instant.toISOString());
+}
+
+/**
+ * Agenda propia del barbero (INC-13 / INC-20).
+ * Sin acciones de administración ni gestos swipe: el cierre de atención
+ * siempre es con botones explícitos `Completada` / `No show`.
+ */
+export function BarberAgenda({ initialDate }: BarberAgendaProps) {
+  const [date, setDate] = useState<string>(() => initialDate ?? toBusinessDate(new Date()));
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
   const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
 
-  // Foco, cambio de día y mutaciones pueden disparar reload simultáneos. Solo
-  // la respuesta más reciente debe pintarse: se descartan las tardías.
-  const reloadSeq = useRef(0);
-
-  const reload = useCallback(async () => {
-    const seq = ++reloadSeq.current;
-    const [agenda, services] = await Promise.all([api.agenda(date), api.services()]);
-    if (seq !== reloadSeq.current) {
-      return;
+  const loadAgenda = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.agenda(date);
+      setAppointments(response.appointments);
+      setNow(new Date());
+    } catch (error) {
+      setNotice({
+        kind: "error",
+        text: errorMessage(error, "No se pudo cargar tu agenda"),
+      });
+    } finally {
+      setLoading(false);
     }
-    setAppointments(agenda.appointments);
-    setServiceNames(
-      Object.fromEntries(services.services.map((service) => [service.id, service.name])),
-    );
   }, [date]);
 
   useEffect(() => {
-    let active = true;
-    reload().catch((error: unknown) => {
-      if (active) {
-        setNotice({ kind: "error", text: errorMessage(error, "No se pudo cargar la agenda") });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [reload]);
+    api
+      .services()
+      .then((response) => {
+        setServiceNames(
+          Object.fromEntries(response.services.map((service) => [service.id, service.name])),
+        );
+      })
+      .catch(() => {
+        // Fallback: `AppointmentDto` ya incluye `serviceName` desde INC-20.
+      });
+  }, []);
 
-  // Refresco al recuperar foco: la agenda cambia mientras el barbero está en
-  // otra pestaña o vuelve de atender a un cliente.
+  useEffect(() => {
+    void loadAgenda();
+  }, [loadAgenda]);
+
+  // Refresco al recuperar foco o visibilidad de la pestaña (INC-13).
   useEffect(() => {
     const refresh = () => {
-      reload().catch(() => {
-        // Error secundario: no pisa el aviso principal.
-      });
-    };
-    const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        refresh();
+        void loadAgenda();
       }
     };
-
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("focus", refresh);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("focus", refresh);
+    const onFocus = () => {
+      void loadAgenda();
     };
-  }, [reload]);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadAgenda]);
 
-  async function close(id: string, target: CloseTarget) {
+  async function handleClose(id: string, status: "COMPLETED" | "NO_SHOW") {
     setBusyId(id);
     setNotice(null);
-
     try {
-      await api.closeAppointment(id, { status: target });
-      await reload();
-      setNotice({ kind: "success", text: `Cita cerrada como ${target}` });
-    } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error, "No se pudo cerrar la cita", "close") });
-      // El servidor es la verdad: ante 409 (p. ej. CLOSE_TOO_EARLY por desfase
-      // del reloj) se refresca la agenda en vez de conservar un estado viejo.
-      await reload().catch(() => {
-        // Error secundario: el aviso principal ya fue mostrado.
+      await api.closeAppointment(id, { status });
+      setNotice({
+        kind: "success",
+        text:
+          status === "COMPLETED" ? "Cita marcada como completada." : "Cita marcada como no show.",
       });
+      await loadAgenda();
+    } catch (error) {
+      setNotice({
+        kind: "error",
+        text: errorMessage(error, "No se pudo cerrar la cita", "close"),
+      });
+      // B5: si el servidor rechaza con 409 (reloj desfasado o cambio concurrente),
+      // refrescar la agenda y nunca reintentar con otro estado.
+      if (error instanceof ApiClientError && error.status === 409) {
+        await loadAgenda();
+      }
     } finally {
       setBusyId(null);
     }
   }
 
-  const now = new Date();
-  const visible = pendingOnly
-    ? appointments.filter((item) => isPendingClose(item, now))
-    : appointments;
+  const pending = appointments.filter((item) => isPendingClose(item, now));
+  const pendingIds = new Set(pending.map((item) => item.id));
+  const visible = onlyPending ? pending : appointments;
 
   return (
-    <section className="card">
-      <h2>Mi agenda</h2>
+    <section className="space-y-4">
+      <Card padding="md" className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-blue">
+              Agenda diaria · America/Guayaquil
+            </p>
+            <h2 className="m-0 mt-0.5 text-xl font-black tracking-tight text-brand-ink">
+              Mi agenda
+            </h2>
+            <p className="m-0 mt-1 text-sm text-brand-ink/70">{formatHeadingDate(date)}</p>
+          </div>
+          <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadAgenda()}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Actualizar
+          </Button>
+        </div>
 
-      <div className="agenda-day">
-        <button type="button" onClick={() => setDate(shiftBusinessDate(date, -1))}>
-          ← Día anterior
-        </button>
-        <input
-          type="date"
-          value={date}
-          onChange={(event) => {
-            // Un valor vacío no es una fecha: se ignora para no caer en 1970.
-            if (event.target.value) {
-              setDate(event.target.value);
-            }
-          }}
-        />
-        <button type="button" onClick={() => setDate(shiftBusinessDate(date, 1))}>
-          Día siguiente →
-        </button>
-        <button type="button" onClick={() => setDate(toBusinessDate(new Date()))}>
-          Hoy
-        </button>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setDate((current) => shiftBusinessDate(current, -1))}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Día anterior
+          </Button>
 
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={pendingOnly}
-          onChange={(event) => setPendingOnly(event.target.checked)}
-        />
-        Solo pendientes de cierre
-      </label>
+          <div className="relative flex items-center">
+            <Calendar
+              className="pointer-events-none absolute left-2.5 h-4 w-4 text-brand-ink/60"
+              aria-hidden="true"
+            />
+            <input
+              type="date"
+              aria-label="Fecha de agenda"
+              value={date}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setDate(event.target.value);
+                }
+              }}
+              className="rounded-lg border border-brand-border bg-brand-white py-1.5 pl-8 pr-2.5 text-sm font-medium text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+            />
+          </div>
 
-      {visible.length === 0 ? (
-        <p>No hay citas para este día.</p>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setDate((current) => shiftBusinessDate(current, 1))}
+          >
+            Día siguiente
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+
+          <Button variant="primary" size="sm" onClick={() => setDate(toBusinessDate(new Date()))}>
+            Hoy
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border pt-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
+            <input
+              type="checkbox"
+              checked={onlyPending}
+              onChange={(event) => setOnlyPending(event.target.checked)}
+              className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+            />
+            <span>Solo pendientes de cierre</span>
+          </label>
+          <span className="text-xs font-medium text-brand-ink/70">
+            {`${appointments.length} ${appointments.length === 1 ? "cita" : "citas"} en el día`}
+          </span>
+        </div>
+      </Card>
+
+      {pending.length > 0 && (
+        <Card
+          variant="accent"
+          padding="sm"
+          className="flex flex-wrap items-center justify-between gap-3 border-brand-red/30 border-l-brand-red bg-brand-red/5"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-red" aria-hidden="true" />
+            <div>
+              <p className="m-0 text-sm font-bold text-brand-red-dark">
+                {pending.length === 1
+                  ? "Tienes 1 cita pendiente de cierre"
+                  : `Tienes ${pending.length} citas pendientes de cierre`}
+              </p>
+              <p className="m-0 text-xs text-brand-ink/80">
+                Marca cada cita vencida como Completada o No show.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant={onlyPending ? "secondary" : "danger"}
+            size="sm"
+            onClick={() => setOnlyPending((current) => !current)}
+          >
+            {onlyPending ? "Ver todas" : "Ver pendientes"}
+          </Button>
+        </Card>
+      )}
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && appointments.length === 0 ? (
+        <Card padding="lg" className="flex items-center justify-center">
+          <Spinner label="Cargando agenda..." />
+        </Card>
+      ) : visible.length === 0 ? (
+        <Card padding="lg" className="text-center">
+          <p className="m-0 text-sm text-brand-ink/70">
+            {onlyPending ? "No hay citas pendientes de cierre." : "No hay citas para este día."}
+          </p>
+        </Card>
       ) : (
-        <ul className="appointments">
-          {visible.map((appointment) => (
-            <li key={appointment.id}>
-              <strong>{formatDateTime(appointment.startsAt)}</strong>
-              <span>{serviceNames[appointment.serviceId] ?? "Servicio"}</span>
-              <span className="client-ref">Cliente {appointment.clientId.slice(0, 8)}</span>
-              <span className={`status ${appointment.status.toLowerCase()}`}>
-                {appointment.status}
-              </span>
-              {appointment.status === "CONFIRMED" && (
-                <div className="close-actions">
-                  <button
-                    type="button"
-                    disabled={busyId !== null || !canCloseAt(appointment, "NO_SHOW", now)}
-                    onClick={() => void close(appointment.id, "NO_SHOW")}
-                  >
-                    No show
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId !== null || !canCloseAt(appointment, "COMPLETED", now)}
-                    onClick={() => void close(appointment.id, "COMPLETED")}
-                  >
-                    Completada
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
+        <ul className="m-0 grid list-none gap-3 p-0">
+          {visible.map((appointment) => {
+            const isPending = pendingIds.has(appointment.id);
+            const allowComplete = canCloseAt(appointment, "COMPLETED", now);
+            const allowNoShow = canCloseAt(appointment, "NO_SHOW", now);
+            const isBusy = busyId === appointment.id;
+            const clientLabel =
+              appointment.clientName?.trim() || `Cliente ${appointment.clientId.slice(0, 8)}`;
+            const serviceLabel =
+              appointment.serviceName?.trim() || serviceNames[appointment.serviceId] || "Servicio";
+
+            return (
+              <li key={appointment.id}>
+                <Card
+                  variant={isPending ? "accent" : "default"}
+                  padding="md"
+                  className={isPending ? "border-l-brand-red" : ""}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-base font-black text-brand-ink">
+                          <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+                          {`${formatTime(appointment.startsAt)} – ${formatTime(appointment.endsAt)}`}
+                        </span>
+                        <Badge variant={STATUS_BADGE[appointment.status]}>
+                          {STATUS_LABELS[appointment.status]}
+                        </Badge>
+                        {isPending && <Badge variant="red">Pendiente de cierre</Badge>}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                          {clientLabel}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-brand-ink/80">
+                          <Scissors className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                          {`${serviceLabel} · ${appointment.durationMin} min`}
+                        </span>
+                        <span className="font-bold text-brand-ink">
+                          {formatMoney(appointment.priceCents)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {appointment.status === "CONFIRMED" && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={!allowComplete || busyId !== null}
+                          onClick={() => void handleClose(appointment.id, "COMPLETED")}
+                        >
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          Completada
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={!allowNoShow || busyId !== null}
+                          onClick={() => void handleClose(appointment.id, "NO_SHOW")}
+                        >
+                          <UserX className="h-4 w-4" aria-hidden="true" />
+                          No show
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
-      <NoticeLine notice={notice} />
     </section>
   );
 }

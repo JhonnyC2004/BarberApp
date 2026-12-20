@@ -153,13 +153,16 @@ function detail(agent: Agent, id: string) {
 
 const APPOINTMENT_DTO_KEYS = [
   "barberId",
+  "barberName",
   "blockedUntil",
   "clientId",
+  "clientName",
   "durationMin",
   "endsAt",
   "id",
   "priceCents",
   "serviceId",
+  "serviceName",
   "startsAt",
   "status",
 ];
@@ -596,5 +599,17 @@ describe("auditoria INC-11: contrato, bordes y seguridad", () => {
       expect(response.status, id).toBe(400);
       expect(response.body.error.code, id).toBe("VALIDATION_ERROR");
     }
+  });
+
+  it("incluye clientName, barberName y serviceName reales sin filtrar email ni telefono (Q2)", async () => {
+    const response = await detail(barberOne, fixtures.ownFuture.id);
+    expect(response.status).toBe(200);
+    const dto = response.body.appointment as Record<string, unknown>;
+    expect(dto.clientName).toBe("Usuario IT c1");
+    expect(dto.barberName).toBe("Usuario IT b1");
+    expect(typeof dto.serviceName).toBe("string");
+    expect(String(dto.serviceName).length).toBeGreaterThan(0);
+    expect(dto).not.toHaveProperty("email");
+    expect(dto).not.toHaveProperty("phone");
   });
 });

@@ -107,6 +107,9 @@ export interface AppointmentDto {
   clientId: string;
   barberId: string;
   serviceId: string;
+  clientName?: string;
+  barberName?: string;
+  serviceName?: string;
   startsAt: string;
   endsAt: string;
   blockedUntil: string;

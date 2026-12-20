@@ -1,203 +1,419 @@
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  RefreshCw,
+  RotateCcw,
+  Scissors,
+  User,
+  UserX,
+  XCircle,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { AppointmentDto, BarberDto, ServiceDto } from "../../../../shared/contracts";
-import { api } from "../../api";
-import { NoticeLine } from "../../components/Notice";
+import {
+  APPOINTMENT_STATUSES,
+  type AdminUserDto,
+  type AppointmentDto,
+  type AppointmentStatusDto,
+} from "../../../../shared/contracts";
+import { canCloseAt } from "../../agenda";
+import { ApiClientError, api } from "../../api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Spinner,
+  type BadgeVariant,
+} from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 import { formatDateTime, formatMoney, toBusinessDate } from "../../format";
 
-export function AppointmentsPanel() {
-  const [date, setDate] = useState(() => toBusinessDate(new Date()));
-  const [pendingOnly, setPendingOnly] = useState(false);
-  const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
-  const [barbers, setBarbers] = useState<BarberDto[]>([]);
-  const [services, setServices] = useState<ServiceDto[]>([]);
-  const [targets, setTargets] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
+  CONFIRMED: "Confirmada",
+  CANCELLED: "Cancelada",
+  COMPLETED: "Completada",
+  NO_SHOW: "No show",
+};
 
-  const reload = useCallback(async () => {
-    const [list, barberList, serviceList] = await Promise.all([
-      api.adminAppointments({
+const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
+  CONFIRMED: "blue",
+  COMPLETED: "dark",
+  NO_SHOW: "red",
+  CANCELLED: "neutral",
+};
+
+const INPUT_CLASS =
+  "rounded-lg border border-brand-border bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+
+type PendingConfirm =
+  | { kind: "cancel"; appointment: AppointmentDto }
+  | { kind: "reopen"; appointment: AppointmentDto }
+  | { kind: "reassign"; appointment: AppointmentDto; targetBarber: AdminUserDto };
+
+export function AppointmentsPanel() {
+  const [date, setDate] = useState<string>(() => toBusinessDate(new Date()));
+  const [status, setStatus] = useState<AppointmentStatusDto | "">("");
+  const [pendingClose, setPendingClose] = useState(false);
+  const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
+  const [barbers, setBarbers] = useState<AdminUserDto[]>([]);
+  const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
+  const [reassignTo, setReassignTo] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [confirmAction, setConfirmAction] = useState<PendingConfirm | null>(null);
+
+  const loadList = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.adminAppointments({
         date: date || undefined,
-        pendingClose: pendingOnly || undefined,
-        limit: 100,
-      }),
-      api.barbers(),
-      api.adminServices(),
-    ]);
-    setAppointments(list.appointments);
-    setBarbers(barberList.barbers);
-    setServices(serviceList.services);
-  }, [date, pendingOnly]);
+        status: pendingClose ? undefined : status || undefined,
+        pendingClose: pendingClose || undefined,
+      });
+      setAppointments(response.appointments);
+      setNow(new Date());
+    } catch (error) {
+      setNotice(noticeFromError(error, "No se pudo cargar la agenda"));
+    } finally {
+      setLoading(false);
+    }
+  }, [date, pendingClose, status]);
 
   useEffect(() => {
-    reload().catch((error: unknown) => {
-      setNotice(noticeFromError(error, "No se pudo cargar la agenda global"));
-    });
-  }, [reload]);
+    Promise.all([api.adminUsers(), api.adminServices()])
+      .then(([usersResponse, servicesResponse]) => {
+        setBarbers(usersResponse.users.filter((user) => user.role === "BARBER"));
+        setServiceNames(
+          Object.fromEntries(
+            servicesResponse.services.map((service) => [service.id, service.name]),
+          ),
+        );
+      })
+      .catch(() => {
+        // Fallback: `AppointmentDto` ya trae nombres reales desde INC-20.
+      });
+  }, []);
 
-  async function act(id: string, fallback: string, action: () => Promise<unknown>, okText: string) {
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  async function runAction(
+    id: string,
+    fn: () => Promise<unknown>,
+    successText: string,
+    operation: "cancel" | "close" | "generic" = "generic",
+  ) {
     setBusyId(id);
     setNotice(null);
     try {
-      await action();
-      await reload();
-      setNotice({ kind: "success", text: okText });
+      await fn();
+      setConfirmAction(null);
+      setNotice({ kind: "success", text: successText });
+      await loadList();
     } catch (error) {
-      // D6: conflictos 409 muestran sus detalles (p. ej. destino ocupado).
-      setNotice(noticeFromError(error, fallback));
+      setConfirmAction(null);
+      setNotice(noticeFromError(error, "No se pudo completar la acción", operation));
+      if (error instanceof ApiClientError && error.status === 409) {
+        await loadList();
+      }
     } finally {
       setBusyId(null);
     }
   }
 
-  return (
-    <div className="admin-section">
-      <h3>Agenda global</h3>
-      <div className="agenda-day">
-        <label>
-          Fecha
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={pendingOnly}
-            onChange={(event) => setPendingOnly(event.target.checked)}
-          />
-          Solo pendientes de cierre
-        </label>
-      </div>
+  function executeConfirm() {
+    if (!confirmAction) {
+      return;
+    }
+    const { appointment } = confirmAction;
+    if (confirmAction.kind === "cancel") {
+      void runAction(
+        appointment.id,
+        () => api.cancelAppointment(appointment.id),
+        "Cita cancelada.",
+        "cancel",
+      );
+      return;
+    }
+    if (confirmAction.kind === "reopen") {
+      void runAction(
+        appointment.id,
+        () => api.reopenAppointment(appointment.id),
+        "Cita reabierta a confirmada.",
+      );
+      return;
+    }
+    void runAction(
+      appointment.id,
+      () => api.reassignAppointment(appointment.id, confirmAction.targetBarber.id),
+      `Cita reasignada a ${confirmAction.targetBarber.name}.`,
+    );
+  }
 
-      {appointments.length === 0 ? (
-        <p>No hay citas para este filtro.</p>
+  const barberNames = Object.fromEntries(barbers.map((barber) => [barber.id, barber.name]));
+  const activeBarbers = barbers.filter((barber) => barber.status === "ACTIVE");
+
+  return (
+    <div className="space-y-4">
+      <Card padding="md" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-5 w-5 text-brand-blue" aria-hidden="true" />
+            <h3 className="m-0 text-base font-bold text-brand-ink">Agenda del negocio</h3>
+          </div>
+          <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadList()}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Actualizar
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+            <span>Fecha</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              className={INPUT_CLASS}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+            <span>Estado</span>
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value as AppointmentStatusDto | "")}
+              disabled={pendingClose}
+              className={INPUT_CLASS}
+            >
+              <option value="">Todos</option>
+              {APPOINTMENT_STATUSES.map((item) => (
+                <option key={item} value={item}>
+                  {STATUS_LABELS[item]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 pb-1.5 text-sm font-medium text-brand-ink">
+            <input
+              type="checkbox"
+              checked={pendingClose}
+              onChange={(event) => setPendingClose(event.target.checked)}
+              className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+            />
+            <span>Solo pendientes de cierre</span>
+          </label>
+        </div>
+      </Card>
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && appointments.length === 0 ? (
+        <Card padding="lg" className="flex items-center justify-center">
+          <Spinner label="Cargando agenda..." />
+        </Card>
+      ) : appointments.length === 0 ? (
+        <Card padding="lg" className="text-center">
+          <p className="m-0 text-sm text-brand-ink/70">No hay citas para este filtro.</p>
+        </Card>
       ) : (
-        <ul className="appointments">
+        <ul className="m-0 grid list-none gap-3 p-0">
           {appointments.map((appointment) => {
-            const activeBarbers = barbers.filter((barber) => barber.id !== appointment.barberId);
+            const isBusy = busyId === appointment.id;
+            const isFuture = new Date(appointment.startsAt).getTime() > now.getTime();
+            const targets = activeBarbers.filter((barber) => barber.id !== appointment.barberId);
+            const selectedTargetId = reassignTo[appointment.id] ?? targets[0]?.id ?? "";
+            const selectedTarget = targets.find((barber) => barber.id === selectedTargetId) ?? null;
+
+            const clientLabel =
+              appointment.clientName?.trim() || `Cliente ${appointment.clientId.slice(0, 8)}`;
+            const barberLabel =
+              appointment.barberName?.trim() ||
+              barberNames[appointment.barberId] ||
+              appointment.barberId.slice(0, 8);
+            const serviceLabel =
+              appointment.serviceName?.trim() || serviceNames[appointment.serviceId] || "Servicio";
+
             return (
               <li key={appointment.id}>
-                <strong>{formatDateTime(appointment.startsAt)}</strong>
-                <span>
-                  {services.find((service) => service.id === appointment.serviceId)?.name ??
-                    "Servicio"}
-                </span>
-                <span>{formatMoney(appointment.priceCents)}</span>
-                {/* D3: referencia corta, sin tocar AppointmentDto ni queries. */}
-                <span className="client-ref">Cliente {appointment.clientId.slice(0, 8)}</span>
-                <span>
-                  {barbers.find((barber) => barber.id === appointment.barberId)?.name ??
-                    `Barbero ${appointment.barberId.slice(0, 8)}`}
-                </span>
-                <span className={`status ${appointment.status.toLowerCase()}`}>
-                  {appointment.status}
-                </span>
-
-                {appointment.status === "CONFIRMED" && (
-                  <div className="close-actions">
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() =>
-                        void act(
-                          appointment.id,
-                          "No se pudo cancelar",
-                          () => api.cancelAppointment(appointment.id),
-                          "Cita cancelada (override)",
-                        )
-                      }
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() =>
-                        void act(
-                          appointment.id,
-                          "No se pudo cerrar",
-                          () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
-                          "Cita completada",
-                        )
-                      }
-                    >
-                      Completada
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId !== null}
-                      onClick={() =>
-                        void act(
-                          appointment.id,
-                          "No se pudo cerrar",
-                          () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
-                          "Cita marcada como no show",
-                        )
-                      }
-                    >
-                      No show
-                    </button>
-                    <select
-                      value={targets[appointment.id] ?? ""}
-                      onChange={(event) =>
-                        setTargets((current) => ({
-                          ...current,
-                          [appointment.id]: event.target.value,
-                        }))
-                      }
-                      disabled={busyId !== null}
-                      aria-label="Nuevo barbero"
-                    >
-                      <option value="">Reasignar a...</option>
-                      {activeBarbers.map((barber) => (
-                        <option key={barber.id} value={barber.id}>
-                          {barber.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={busyId !== null || !targets[appointment.id]}
-                      onClick={() =>
-                        void act(
-                          appointment.id,
-                          "No se pudo reasignar",
-                          () =>
-                            api.reassignAppointment(
-                              appointment.id,
-                              targets[appointment.id] as string,
-                            ),
-                          "Cita reasignada",
-                        )
-                      }
-                    >
-                      Reasignar
-                    </button>
+                <Card padding="md" className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-black text-brand-ink">
+                          <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+                          {formatDateTime(appointment.startsAt)}
+                        </span>
+                        <Badge variant={STATUS_BADGE[appointment.status]}>
+                          {STATUS_LABELS[appointment.status]}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                          {`Cliente: ${clientLabel}`}
+                        </span>
+                        <span className="text-brand-ink/80">{`Barbero: ${barberLabel}`}</span>
+                        <span className="inline-flex items-center gap-1.5 text-brand-ink/80">
+                          <Scissors className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                          {`${serviceLabel} · ${appointment.durationMin} min`}
+                        </span>
+                        <span className="font-bold text-brand-ink">
+                          {formatMoney(appointment.priceCents)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                )}
 
-                {(appointment.status === "COMPLETED" || appointment.status === "NO_SHOW") && (
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() =>
-                      void act(
-                        appointment.id,
-                        "No se pudo reabrir",
-                        () => api.reopenAppointment(appointment.id),
-                        "Cita reabierta",
-                      )
-                    }
-                  >
-                    Reabrir
-                  </button>
-                )}
+                  {appointment.status === "CONFIRMED" && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={isBusy}
+                        disabled={!canCloseAt(appointment, "COMPLETED", now) || busyId !== null}
+                        onClick={() =>
+                          void runAction(
+                            appointment.id,
+                            () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
+                            "Cita marcada como completada.",
+                            "close",
+                          )
+                        }
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Completada
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={isBusy}
+                        disabled={!canCloseAt(appointment, "NO_SHOW", now) || busyId !== null}
+                        onClick={() =>
+                          void runAction(
+                            appointment.id,
+                            () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
+                            "Cita marcada como no show.",
+                            "close",
+                          )
+                        }
+                      >
+                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                        No show
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={busyId !== null}
+                        onClick={() => setConfirmAction({ kind: "cancel", appointment })}
+                      >
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        Cancelar
+                      </Button>
+
+                      {isFuture && targets.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                          <select
+                            aria-label="Barbero destino"
+                            value={selectedTargetId}
+                            onChange={(event) =>
+                              setReassignTo((current) => ({
+                                ...current,
+                                [appointment.id]: event.target.value,
+                              }))
+                            }
+                            disabled={busyId !== null}
+                            className={INPUT_CLASS}
+                          >
+                            {targets.map((barber) => (
+                              <option key={barber.id} value={barber.id}>
+                                {barber.name}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!selectedTarget || busyId !== null}
+                            onClick={() => {
+                              if (selectedTarget) {
+                                setConfirmAction({
+                                  kind: "reassign",
+                                  appointment,
+                                  targetBarber: selectedTarget,
+                                });
+                              }
+                            }}
+                          >
+                            <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                            Reasignar
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {(appointment.status === "COMPLETED" || appointment.status === "NO_SHOW") && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busyId !== null}
+                        onClick={() => setConfirmAction({ kind: "reopen", appointment })}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        Reabrir
+                      </Button>
+                    </div>
+                  )}
+                </Card>
               </li>
             );
           })}
         </ul>
       )}
-      <NoticeLine notice={notice} />
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={
+          confirmAction?.kind === "cancel"
+            ? "¿Cancelar esta cita (override admin)?"
+            : confirmAction?.kind === "reopen"
+              ? "¿Reabrir esta cita a Confirmada?"
+              : confirmAction?.kind === "reassign"
+                ? `¿Reasignar cita a ${confirmAction.targetBarber.name}?`
+                : ""
+        }
+        description={
+          confirmAction?.kind === "cancel"
+            ? "La cita pasará a estado Cancelada y el cupo quedará libre inmediatamente."
+            : confirmAction?.kind === "reopen"
+              ? "La cita volverá a estado Confirmada."
+              : confirmAction?.kind === "reassign"
+                ? "El servidor validará que el barbero destino esté activo y libre en ese horario."
+                : undefined
+        }
+        confirmLabel={
+          confirmAction?.kind === "cancel"
+            ? "Sí, cancelar cita"
+            : confirmAction?.kind === "reopen"
+              ? "Sí, reabrir"
+              : "Sí, reasignar"
+        }
+        tone={confirmAction?.kind === "cancel" ? "danger" : "primary"}
+        busy={confirmAction !== null && busyId === confirmAction.appointment.id}
+        onConfirm={executeConfirm}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

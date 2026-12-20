@@ -1,23 +1,34 @@
+import { CalendarDays, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { CalendarExceptionDto } from "../../../../shared/contracts";
 import { api } from "../../api";
-import { NoticeLine } from "../../components/Notice";
+import { Alert, Badge, Button, Card, ConfirmDialog, Spinner } from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 import { toBusinessDate } from "../../format";
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+
 export function CalendarPanel() {
   const [exceptions, setExceptions] = useState<CalendarExceptionDto[]>([]);
+  const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [date, setDate] = useState(() => toBusinessDate(new Date()));
+  const [date, setDate] = useState<string>(() => toBusinessDate(new Date()));
   const [closed, setClosed] = useState(true);
-  const [openTime, setOpenTime] = useState("08:00");
-  const [closeTime, setCloseTime] = useState("17:00");
+  const [openTime, setOpenTime] = useState("09:00");
+  const [closeTime, setCloseTime] = useState("15:00");
   const [note, setNote] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<CalendarExceptionDto | null>(null);
 
   const reload = useCallback(async () => {
-    setExceptions((await api.calendarExceptions()).exceptions);
+    setLoading(true);
+    try {
+      setExceptions((await api.calendarExceptions()).exceptions);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -30,6 +41,8 @@ export function CalendarPanel() {
     setEditingId(null);
     setDate(toBusinessDate(new Date()));
     setClosed(true);
+    setOpenTime("09:00");
+    setCloseTime("15:00");
     setNote("");
   }
 
@@ -37,128 +50,209 @@ export function CalendarPanel() {
     setEditingId(item.id);
     setDate(item.date);
     setClosed(item.closed);
-    setOpenTime(item.openTime ?? "08:00");
-    setCloseTime(item.closeTime ?? "17:00");
+    setOpenTime(item.openTime ?? "09:00");
+    setCloseTime(item.closeTime ?? "15:00");
     setNote(item.note ?? "");
   }
 
-  const hours = closed ? { openTime: null, closeTime: null } : { openTime, closeTime };
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusyId(editingId ?? "new");
+    const payload = {
+      closed,
+      openTime: closed ? null : openTime,
+      closeTime: closed ? null : closeTime,
+      note: note.trim() || null,
+    };
+    setBusy(true);
     setNotice(null);
     try {
       if (editingId) {
-        await api.updateCalendarException(editingId, {
-          closed,
-          ...hours,
-          note: note || null,
-        });
+        await api.updateCalendarException(editingId, payload);
       } else {
-        await api.createCalendarException({ date, closed, ...hours, note: note || null });
+        await api.createCalendarException({ date, ...payload });
       }
       resetForm();
       await reload();
-      setNotice({ kind: "success", text: "Calendario actualizado" });
+      setNotice({ kind: "success", text: "Excepción de calendario guardada." });
     } catch (error) {
-      // D6: un 409 trae `details` con las citas que impiden el cambio.
       setNotice(noticeFromError(error, "No se pudo guardar la excepción"));
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
-  async function remove(item: CalendarExceptionDto) {
-    setBusyId(item.id);
+  async function executeRemove(item: CalendarExceptionDto) {
+    setBusy(true);
     setNotice(null);
     try {
       await api.deleteCalendarException(item.id);
+      setConfirmDelete(null);
+      if (editingId === item.id) {
+        resetForm();
+      }
       await reload();
-      setNotice({ kind: "success", text: `Excepción del ${item.date} eliminada` });
+      setNotice({ kind: "success", text: "Excepción eliminada." });
     } catch (error) {
+      setConfirmDelete(null);
       setNotice(noticeFromError(error, "No se pudo eliminar la excepción"));
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="admin-section">
-      <h3>Feriados y horarios especiales</h3>
-      <form className="form admin-form" onSubmit={(event) => void submit(event)}>
-        <label>
-          Fecha
-          <input
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            disabled={editingId !== null}
-            required
-          />
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={closed}
-            onChange={(event) => setClosed(event.target.checked)}
-          />
-          Cerrado
-        </label>
-        {!closed && (
-          <>
-            <label>
-              Apertura
-              <input
-                type="time"
-                value={openTime}
-                onChange={(event) => setOpenTime(event.target.value)}
-                required
-              />
-            </label>
-            <label>
-              Cierre
-              <input
-                type="time"
-                value={closeTime}
-                onChange={(event) => setCloseTime(event.target.value)}
-                required
-              />
-            </label>
-          </>
-        )}
-        <label>
-          Nota (opcional)
-          <input value={note} onChange={(event) => setNote(event.target.value)} />
-        </label>
-        <div className="form-actions">
-          <button type="submit" disabled={busyId !== null}>
-            {editingId ? "Guardar cambios" : "Crear excepción"}
-          </button>
-          {editingId && (
-            <button type="button" onClick={resetForm} disabled={busyId !== null}>
-              Cancelar edición
-            </button>
-          )}
+    <div className="space-y-4">
+      <Card padding="md" className="space-y-4">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="h-5 w-5 text-brand-blue" aria-hidden="true" />
+          <h3 className="m-0 text-base font-bold text-brand-ink">Feriados y horarios especiales</h3>
         </div>
-      </form>
 
-      <ul className="appointments">
-        {exceptions.map((item) => (
-          <li key={item.id}>
-            <strong>{item.date}</strong>
-            <span>{item.closed ? "Cerrado" : `${item.openTime}–${item.closeTime}`}</span>
-            {item.note && <span>{item.note}</span>}
-            <button type="button" onClick={() => pick(item)} disabled={busyId !== null}>
-              Editar
-            </button>
-            <button type="button" onClick={() => void remove(item)} disabled={busyId !== null}>
-              Eliminar
-            </button>
-          </li>
-        ))}
-      </ul>
-      <NoticeLine notice={notice} />
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
+          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+            <span>Fecha</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setDate(event.target.value);
+                }
+              }}
+              disabled={editingId !== null}
+              required
+              className={INPUT_CLASS}
+            />
+          </label>
+          <div className="flex items-center pt-2 sm:pt-6">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
+              <input
+                type="checkbox"
+                checked={closed}
+                onChange={(event) => setClosed(event.target.checked)}
+                className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+              />
+              <span>Cerrado todo el día</span>
+            </label>
+          </div>
+          {!closed && (
+            <>
+              <label className="grid gap-1 text-sm font-medium text-brand-ink">
+                <span>Apertura</span>
+                <input
+                  type="time"
+                  value={openTime}
+                  onChange={(event) => setOpenTime(event.target.value)}
+                  required
+                  className={INPUT_CLASS}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-medium text-brand-ink">
+                <span>Cierre</span>
+                <input
+                  type="time"
+                  value={closeTime}
+                  onChange={(event) => setCloseTime(event.target.value)}
+                  required
+                  className={INPUT_CLASS}
+                />
+              </label>
+            </>
+          )}
+          <label className="grid gap-1 text-sm font-medium text-brand-ink sm:col-span-2">
+            <span>Nota (opcional)</span>
+            <input
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="ej. Feriado nacional"
+              className={INPUT_CLASS}
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+              {editingId ? "Guardar excepción" : "Añadir excepción"}
+            </Button>
+            {editingId && (
+              <Button type="button" variant="secondary" onClick={resetForm} disabled={busy}>
+                Cancelar edición
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && exceptions.length === 0 ? (
+        <Card padding="lg" className="flex items-center justify-center">
+          <Spinner label="Cargando excepciones..." />
+        </Card>
+      ) : exceptions.length === 0 ? (
+        <Card padding="lg" className="text-center">
+          <p className="m-0 text-sm text-brand-ink/70">No hay excepciones configuradas.</p>
+        </Card>
+      ) : (
+        <ul className="m-0 grid list-none gap-3 p-0">
+          {exceptions.map((item) => (
+            <li key={item.date}>
+              <Card padding="sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm font-bold text-brand-ink">{item.date}</strong>
+                      <Badge variant={item.closed ? "red" : "blue"}>
+                        {item.closed
+                          ? "Cerrado"
+                          : `${item.openTime ?? ""} – ${item.closeTime ?? ""}`}
+                      </Badge>
+                    </div>
+                    {item.note && <p className="m-0 text-xs text-brand-ink/75">{item.note}</p>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => pick(item)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Editar
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setConfirmDelete(item)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Eliminar
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title={`¿Eliminar la excepción del ${confirmDelete?.date ?? ""}?`}
+        description="El día volverá al horario base del negocio. Si hay citas confirmadas que queden fuera del horario resultante, la operación se rechazará."
+        confirmLabel="Sí, eliminar"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          if (confirmDelete) {
+            void executeRemove(confirmDelete);
+          }
+        }}
+        onCancel={() => setConfirmDelete(null)}
+      />
     </div>
   );
 }

@@ -251,13 +251,16 @@ describe("POST /api/appointments", () => {
     expect(response.status).toBe(201);
     expect(Object.keys(response.body.appointment).sort()).toEqual([
       "barberId",
+      "barberName",
       "blockedUntil",
       "clientId",
+      "clientName",
       "durationMin",
       "endsAt",
       "id",
       "priceCents",
       "serviceId",
+      "serviceName",
       "startsAt",
       "status",
     ]);

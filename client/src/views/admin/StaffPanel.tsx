@@ -1,73 +1,174 @@
+import { ShieldCheck, UserCheck, Users, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import type { AdminUserDto, UserStatusDto } from "../../../../shared/contracts";
+import type { AdminUserDto } from "../../../../shared/contracts";
 import { api } from "../../api";
-import { NoticeLine } from "../../components/Notice";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Spinner,
+  type BadgeVariant,
+} from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 
-/** D1: alta/baja de cuentas por `User.status`, sin plugin `ban` de auth. */
+const ROLE_BADGE: Record<AdminUserDto["role"], BadgeVariant> = {
+  ADMIN: "dark",
+  BARBER: "blue",
+  CLIENT: "neutral",
+};
+
 export function StaffPanel({ adminId }: { adminId: string }) {
   const [users, setUsers] = useState<AdminUserDto[]>([]);
+  const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmToggle, setConfirmToggle] = useState<AdminUserDto | null>(null);
 
   const reload = useCallback(async () => {
-    setUsers((await api.adminUsers()).users);
+    setLoading(true);
+    try {
+      setUsers((await api.adminUsers()).users);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     reload().catch((error: unknown) => {
-      setNotice(noticeFromError(error, "No se pudo cargar el staff"));
+      setNotice(noticeFromError(error, "No se pudo cargar el listado de usuarios"));
     });
   }, [reload]);
 
-  async function changeStatus(user: AdminUserDto, status: UserStatusDto) {
+  async function executeToggleStatus(user: AdminUserDto) {
+    const next = user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
     setBusyId(user.id);
     setNotice(null);
     try {
-      await api.updateUserStatus(user.id, status);
+      await api.updateUserStatus(user.id, next);
+      setConfirmToggle(null);
       await reload();
-      setNotice({ kind: "success", text: `${user.name} ahora está ${status}` });
+      setNotice({
+        kind: "success",
+        text:
+          next === "INACTIVE"
+            ? "Usuario desactivado y sesiones revocadas."
+            : "Usuario activado correctamente.",
+      });
     } catch (error) {
-      setNotice(noticeFromError(error, "No se pudo cambiar el estado de la cuenta"));
-      await reload().catch(() => undefined);
+      setConfirmToggle(null);
+      setNotice(noticeFromError(error, "No se pudo actualizar el estado"));
     } finally {
       setBusyId(null);
     }
   }
 
   return (
-    <div className="admin-section">
-      <h3>Usuarios y staff</h3>
-      {users.length === 0 ? (
-        <p>No hay usuarios para mostrar.</p>
+    <div className="space-y-4">
+      <Card padding="md" className="space-y-2">
+        <div className="flex items-center gap-2">
+          <Users className="h-5 w-5 text-brand-blue" aria-hidden="true" />
+          <h3 className="m-0 text-base font-bold text-brand-ink">Usuarios y staff</h3>
+        </div>
+        <p className="m-0 text-sm text-brand-ink/75">
+          Activa o desactiva cuentas de barberos, clientes y administradores. Desactivar una cuenta
+          revoca sus sesiones activas sin borrar citas existentes.
+        </p>
+      </Card>
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && users.length === 0 ? (
+        <Card padding="lg" className="flex items-center justify-center">
+          <Spinner label="Cargando usuarios..." />
+        </Card>
       ) : (
-        <ul className="appointments">
+        <ul className="m-0 grid list-none gap-3 p-0">
           {users.map((user) => {
             const isSelf = user.id === adminId;
+            const isBusy = busyId === user.id;
+
             return (
               <li key={user.id}>
-                <strong>{user.name}</strong>
-                <span>{user.username ?? user.id.slice(0, 8)}</span>
-                <span>{user.role}</span>
-                <span className={`status ${user.status.toLowerCase()}`}>{user.status}</span>
-                {!isSelf && (
-                  <button
-                    type="button"
-                    disabled={busyId !== null}
-                    onClick={() =>
-                      void changeStatus(user, user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE")
-                    }
-                  >
-                    {user.status === "ACTIVE" ? "Desactivar" : "Activar"}
-                  </button>
-                )}
-                {isSelf && <span className="client-ref">Tu cuenta</span>}
+                <Card padding="sm">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm font-bold text-brand-ink">{user.name}</strong>
+                        <Badge variant={ROLE_BADGE[user.role]}>{user.role}</Badge>
+                        <Badge variant={user.status === "ACTIVE" ? "blue" : "red"}>
+                          {user.status}
+                        </Badge>
+                        {isSelf && (
+                          <Badge variant="dark">
+                            <ShieldCheck className="mr-1 h-3 w-3" aria-hidden="true" />
+                            Tu cuenta
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="m-0 text-xs text-brand-ink/70">
+                        {user.username ? `@${user.username}` : "Sin usuario"}
+                      </p>
+                    </div>
+
+                    {!isSelf && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant={user.status === "ACTIVE" ? "danger" : "primary"}
+                          size="sm"
+                          loading={isBusy}
+                          disabled={busyId !== null}
+                          onClick={() => setConfirmToggle(user)}
+                        >
+                          {user.status === "ACTIVE" ? (
+                            <>
+                              <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                              Desactivar
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              Activar
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
               </li>
             );
           })}
         </ul>
       )}
-      <NoticeLine notice={notice} />
+
+      <ConfirmDialog
+        open={confirmToggle !== null}
+        title={
+          confirmToggle?.status === "ACTIVE"
+            ? `¿Desactivar a ${confirmToggle.name}?`
+            : `¿Activar a ${confirmToggle?.name ?? ""}?`
+        }
+        description={
+          confirmToggle?.status === "ACTIVE"
+            ? "Se revocarán todas sus sesiones activas y no podrá iniciar sesión ni recibir nuevas reservas. Sus citas existentes se conservan."
+            : "El usuario volverá a poder iniciar sesión y operar con normalidad."
+        }
+        confirmLabel={confirmToggle?.status === "ACTIVE" ? "Sí, desactivar" : "Sí, activar"}
+        tone={confirmToggle?.status === "ACTIVE" ? "danger" : "primary"}
+        busy={confirmToggle !== null && busyId === confirmToggle.id}
+        onConfirm={() => {
+          if (confirmToggle) {
+            void executeToggleStatus(confirmToggle);
+          }
+        }}
+        onCancel={() => setConfirmToggle(null)}
+      />
     </div>
   );
 }
