@@ -59,7 +59,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Hecho |
 | INC-17 | (Post-MVP) Métricas básicas | Post-MVP | M | 14 | Pendiente |
 | INC-18 | Sistema de diseño UI (Tailwind v4 + Lucide + paleta clásica) | M8 | S | 16 | Hecho |
-| INC-19 | Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso | M8 | M | 18 | Pendiente |
+| INC-19 | Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso | M8 | M | 18 | Hecho |
 | INC-20 | Rediseño UI barbero y panel admin (USD + modales + nombres reales) | M8 | L | 18 | Pendiente |
 | INC-21 | Módulo de mensajería, esquema de notificaciones y proveedor WhatsApp | M9 | M | 16 | Pendiente |
 | INC-22 | Webhook de WhatsApp y bot de bienvenida con Magic Link | M9 | M | 21 | Pendiente |
@@ -949,7 +949,7 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
   externas; `style-src 'self'` y `font-src 'self'` intactos).
 
 ### INC-19 — Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso
-- **Estado:** Pendiente · **Hito:** M8 · **Tamaño:** M
+- **Estado:** Hecho · **Hito:** M8 · **Tamaño:** M
 - **Objetivo:** flujo móvil de reserva en 4 pasos (inspirado en las capturas de
   referencia, con estética clásica blanco, negro, azul y rojo) y gestión clara
   de citas.
@@ -983,6 +983,20 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
     guarda `CLIENT`, `Idempotency-Key` por intento y manejo de `401`.
 - **Pruebas:** `U` smoke SSR actualizados (`App.test.tsx`) + verificación manual
   en móvil/escritorio contra la API real.
+- **Cierre (2026-12-19):** auditoría **aprobada** sin hallazgos `C-*` (cero
+  cambios en `server/`, `shared/`, `prisma/`, `BarberAgenda.tsx` y
+  `AdminPanel.tsx`; sanitización `https://` y dígitos E.164 en `wa.me`; CSP y
+  360 px OK). Aplicados los parches **`M-01`** (refresco secundario de
+  `api.availability` aislado en su propio `try/catch` tras `201`) y **`M-02`**
+  (ante `409 SLOT_UNAVAILABLE`, refresca disponibilidad, limpia `selected` y
+  regresa al Paso 3) en `client/src/views/Booking.tsx`. Diferidos/notas:
+  **`M-03`** (`errorMessage` en `.catch` de catálogo/disponibilidad),
+  **`M-04`** (colisión `px-3`/`px-2` en botones de semana), **`N-01`**
+  (`Notice.tsx` conservado hasta migrar `BarberAgenda`/`AdminPanel`),
+  **`N-02`** (`today` memorizado al montar) y **`N-03`** (limpieza de estilos
+  legados `:root` en `styles.css` diferida a **INC-20**). Verificado:
+  `typecheck`, `lint`, `format:check`, `npm test` (29 archivos, **225/225**) y
+  `npm run build` en verde.
 
 ### INC-20 — Rediseño UI barbero y panel admin (USD + modales + nombres reales)
 - **Estado:** Pendiente · **Hito:** M8 · **Tamaño:** L

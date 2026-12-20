@@ -81,12 +81,29 @@ describe("App (smoke de componente)", () => {
     }
   });
 
-  it("mantiene las tabs de reserva solo para el cliente", () => {
-    const html = renderAppContent({ kind: "client", user: client });
+  it("mantiene las tabs de reserva solo para el cliente y renderiza el wizard 1/4 sin estilos inline", () => {
+    const reserveHtml = renderAppContent({ kind: "client", user: client });
 
-    expect(html).toContain(">Reservar<");
-    expect(html).toContain(">Mis citas<");
-    expect(html).not.toContain("Mi agenda");
+    expect(reserveHtml).toContain(">Reservar<");
+    expect(reserveHtml).toContain(">Mis citas<");
+    expect(reserveHtml).toContain("Paso 1/4");
+    expect(reserveHtml).not.toContain("Mi agenda");
+    expect(reserveHtml).not.toContain("style=");
+
+    const mineHtml = renderToString(
+      <AppContent
+        auth={{ kind: "client", user: client }}
+        view="mine"
+        refreshKey={0}
+        onViewChange={() => {}}
+        onLogout={() => {}}
+        onAuthenticated={() => {}}
+        onBooked={() => {}}
+      />,
+    );
+    expect(mineHtml).toContain("Mis citas");
+    expect(mineHtml).toContain("Cancelación hasta 4 h antes");
+    expect(mineHtml).not.toContain("style=");
   });
 
   it("muestra el panel admin para ADMIN, sin tabs de cliente ni agenda del barbero", () => {

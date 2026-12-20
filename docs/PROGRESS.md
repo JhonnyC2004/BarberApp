@@ -1066,3 +1066,21 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (28 archivos, **221/221**) y `npm run build` en verde. Sin `<style>` inline ni fuentes externas (`style-src 'self'`, `font-src 'self'`).
 - **Pendiente / siguiente:** **INC-19** (rediseño UI cliente: wizard móvil de 4 pasos y acceso).
 - **Decisiones nuevas:** ninguna adicional (Q1–Q5 ya registradas; `ADR-0003` actualizado y `ADR-0006` creado).
+
+### 2026-12-19 — [INC-19: rediseño UI cliente mobile-first y acceso (inicio)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto (versión Lite): rediseño de `App.tsx`, `AuthForm.tsx`, `Booking.tsx` (wizard móvil de 4 pasos + confirmación con enlace `wa.me` parametrizable) y `MyAppointments.tsx` (tarjetas con badges y `ConfirmDialog` mostrando regla de 4 h) usando `client/src/components/ui/` y la paleta clásica blanco/negro/azul/rojo.
+- **Pruebas:** pendientes al finalizar la implementación.
+- **Pendiente / siguiente:** implementar helpers del wizard y las 4 vistas cliente, actualizar `App.test.tsx` y añadir pruebas unitarias/SSR, ejecutar suite completa y build.
+- **Decisiones nuevas:** enlace `wa.me` en confirmación (versión Lite sin costo de API) parametrizable por `VITE_WHATSAPP_PHONE` / `VITE_WHATSAPP_HELP_URL` / `VITE_SHOP_NAME` / `VITE_SHOP_ADDRESS`.
+
+### 2026-12-19 — [INC-19: rediseño UI cliente mobile-first y acceso (cierre)]
+- **Estado:** Hecho (aprobado en auditoría de solo lectura el 2026-12-19)
+- **Hecho:**
+  - Helpers puros en `client/src/booking.ts` (iniciales, primer nombre, agrupación MAÑANA/TARDE en `America/Guayaquil`, franja de 7 días dentro de horizonte de 30 días, y enlaces `wa.me` sanitizados por `https://` y dígitos E.164) y tipado `VITE_*` en `client/src/vite-env.d.ts`.
+  - Rediseño mobile-first (360 px, paleta clásica blanco/negro/azul/rojo, sin naranja ni `style=` inline) de `App.tsx`, `AuthForm.tsx`, `Booking.tsx` (wizard de 4 pasos + pantalla de confirmación con enlace `wa.me`) y `MyAppointments.tsx` (tarjetas con `Badge` y `ConfirmDialog` mostrando regla de 4 h).
+  - Parches aplicados en `client/src/views/Booking.tsx`: **`M-01`** (refresco secundario de `api.availability` aislado en `try/catch` tras `201`) y **`M-02`** (recuperación ante `409 SLOT_UNAVAILABLE`: refresca slots, limpia `selected` y regresa al Paso 3).
+  - Diferidos/notas registrados: **`M-03`** (`errorMessage` en `.catch` de catálogo/disponibilidad), **`M-04`** (colisión `px-3`/`px-2` en botones de semana), **`N-01`** (`Notice.tsx` hasta **INC-20**), **`N-02`** (`today` memorizado al montar) y **`N-03`** (estilos legados `:root` en `styles.css` → **INC-20**).
+- **Pruebas:** `client/src/booking.test.ts` (4 tests) y `client/src/App.test.tsx` ampliado; `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (29 archivos, **225/225**) y `npm run build` en verde.
+- **Pendiente / siguiente:** **INC-20** (rediseño UI barbero y panel admin con `MoneyInput` USD, modales y nombres reales Q2).
+- **Decisiones nuevas:** ninguna adicional.
