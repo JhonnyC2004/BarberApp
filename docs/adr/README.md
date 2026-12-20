@@ -15,6 +15,7 @@ reescriben: si una decisión cambia, se crea un nuevo ADR que **reemplaza**
 | [0003](0003-autenticacion.md) | Autenticación sin email | Aceptado |
 | [0004](0004-hosting.md) | Hosting y operación | Aceptado |
 | [0005](0005-serializacion-bloqueos-calendario.md) | Serialización app-level para bloqueos y calendario | Aceptado |
+| [0006](0006-mensajeria-whatsapp-recordatorios.md) | Mensajería WhatsApp, enlace directo y recordatorios | Aceptado |
 
 ## Cómo crear un ADR
 

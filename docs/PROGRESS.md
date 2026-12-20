@@ -1046,3 +1046,23 @@ anteriores; este archivo es la memoria del proyecto.
   `docs/RUNBOOK.md` (HTTPS/TLS). Siguiente incremento post-MVP: **INC-17**
   (métricas básicas, tras resolver A6).
 - **Decisiones nuevas:** P1–P5 cerradas; `ADR-0001` y `ADR-0004` actualizados.
+
+### 2026-12-19 — [INC-18: sistema de diseño UI (inicio)]
+- **Estado:** En curso
+- **Hecho:** incremento abierto tras aprobación de Q1–Q5 y de la paleta clásica de barbería (blanco, negro, azul y rojo, sin naranja).
+- **Pruebas:** pendientes al finalizar la implementación.
+- **Pendiente / siguiente:** instalar `tailwindcss` (`>=4.2.2`), `@tailwindcss/vite` (`>=4.2.2`) y `lucide-react`, configurar tokens estáticos en CSS, crear componentes base en `client/src/components/ui/` y añadir pruebas unitarias/SSR.
+- **Decisiones nuevas:** Q1–Q5 registradas en `docs/BACKLOG.md`; `ADR-0003` actualizado y `ADR-0006` creado.
+
+### 2026-12-19 — [INC-18: sistema de diseño UI (cierre)]
+- **Estado:** Hecho (aprobado en auditoría de solo lectura el 2026-12-19)
+- **Hecho:**
+  - Dependencias instaladas: `tailwindcss@^4.3.5`, `@tailwindcss/vite@^4.3.5` (`devDependencies`) y `lucide-react@^1.94.0`.
+  - Tokens de paleta clásica de barbería (blanco, negro carbón, azul y rojo; sin naranja) en `client/src/styles.css`, `vite.config.mts` con plugin Tailwind v4 y estilos legados encapsulados en `@layer base`/`@layer components`.
+  - Componentes base creados en `client/src/components/ui/`: `Button`, `Card`, `Badge`, `Alert`, `ConfirmDialog` (`<dialog>` nativo), `Spinner`, `MoneyInput` y helpers exactos `money.ts` (`parseUsdToCents`, `formatCentsToUsdInput`).
+  - Parches mínimos aplicados: **`M-01`** (`px-1.5 py-1.5` en botón de cierre de `ConfirmDialog.tsx`) y **`M-02`** (`decorative?: boolean` en `Spinner.tsx` usado desde `Button.tsx` para evitar `role="status"` anidado).
+  - Diferidos registrados: **`M-03`** (`onBlur` opcional en `MoneyInput`) → **INC-20**; **`N-02`** (limpieza de estilos legados en `:root` de `styles.css`) → **INC-19/INC-20**.
+  - Pendiente de entorno: `docker compose build api` queda pendiente de encender Docker Desktop.
+- **Pruebas:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` (28 archivos, **221/221**) y `npm run build` en verde. Sin `<style>` inline ni fuentes externas (`style-src 'self'`, `font-src 'self'`).
+- **Pendiente / siguiente:** **INC-19** (rediseño UI cliente: wizard móvil de 4 pasos y acceso).
+- **Decisiones nuevas:** ninguna adicional (Q1–Q5 ya registradas; `ADR-0003` actualizado y `ADR-0006` creado).

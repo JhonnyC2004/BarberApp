@@ -33,7 +33,9 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | M5 | 12 | UI cliente → **usable por el cliente**. |
 | M6 | 13–14 | UIs de barbero y admin → **MVP completo funcional**. |
 | M7 | 15–16 | Seguridad y despliegue → **en producción**. |
-| Post-MVP | 17 | Métricas básicas. |
+| M8 | 18–20 | Rediseño UI/UX clásico de barbería (blanco, negro, azul, rojo) + wizard móvil de 4 pasos y panel admin mejorado. |
+| M9 | 21–24 | Chatbot WhatsApp oficial, enlace directo Magic Link (`#t=...`) y recordatorios automáticos (confirmación + 4 h antes). |
+| Post-MVP | 17 | Métricas básicas (ejecutado tras M9, según Q5). |
 
 ## Resumen de incrementos
 
@@ -55,12 +57,18 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-14 | UI admin | M6 | L | 05,06,10,11 | Hecho |
 | INC-15 | Endurecimiento de seguridad | M7 | M | todos | Hecho |
 | INC-16 | Despliegue, backups y documentación | M7 | M | 15 | Hecho |
-| INC-17 | (Post-MVP) Métricas básicas | — | M | 14 | Pendiente |
+| INC-17 | (Post-MVP) Métricas básicas | Post-MVP | M | 14 | Pendiente |
+| INC-18 | Sistema de diseño UI (Tailwind v4 + Lucide + paleta clásica) | M8 | S | 16 | Hecho |
+| INC-19 | Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso | M8 | M | 18 | Pendiente |
+| INC-20 | Rediseño UI barbero y panel admin (USD + modales + nombres reales) | M8 | L | 18 | Pendiente |
+| INC-21 | Módulo de mensajería, esquema de notificaciones y proveedor WhatsApp | M9 | M | 16 | Pendiente |
+| INC-22 | Webhook de WhatsApp y bot de bienvenida con Magic Link | M9 | M | 21 | Pendiente |
+| INC-23 | Flujo de entrada desde Magic Link móvil (`#t=...`) y opt-in | M9 | M | 19,22 | Pendiente |
+| INC-24 | Confirmación inmediata y worker de recordatorios (4 h antes) | M9 | M | 21,22 | Pendiente |
 
 **Grafo de dependencias:**
-`01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12/13/14 → 15 → 16`,
-con `17` después de `14`. Tras `11`, `12`, `13` y `14` pueden paralelizarse; `14`
-reutiliza `05/06`.
+MVP: `01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12/13/14 → 15 → 16`.
+Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 → 22/24`, con `23` tras `19,22`) → **`17` (Métricas)**.
 
 ---
 
@@ -871,6 +879,229 @@ reutiliza `05/06`.
 
 ---
 
+## Fase 2 (Post-MVP) — Rediseño UI/UX clásico y WhatsApp
+
+### Decisiones de Fase 2 (Q1–Q5, aprobadas 2026-12-19)
+
+- **Q1 (stack UI):** aprobadas las nuevas dependencias `tailwindcss` (`>=4.2.2`),
+  `@tailwindcss/vite` (`>=4.2.2`) como `devDependencies` (compatibles
+  oficialmente con `vite@8.4.2`) y `lucide-react` (compatible con `react@19.3.1`
+  y Vitest SSR en `node`). Cero dependencias npm nuevas en backend para M9.
+- **Q2 (nombres reales en agendas):** se aprueba ampliar `AppointmentDto` en
+  `shared/contracts.ts` y las queries de `server/appointments/` para devolver
+  `clientName`, `barberName` y `serviceName` reales en las vistas de barbero y
+  admin (reemplazando `slice(0, 8)`), manteniendo intactos los filtros
+  anti-IDOR.
+- **Q3 (identidad desde el enlace del bot):** **Opción A** — Magic Link de un
+  solo uso entregado en el fragmento `#t=<token>`, canjeado por una sesión
+  estándar de Better Auth (`HttpOnly`). Actualiza [`ADR-0003`](adr/0003-autenticacion.md)
+  y preserva `A8` (`clientId` siempre de sesión).
+- **Q4 (momento de recordatorios):** confirmación inmediata al reservar + **1
+  recordatorio 4 h antes** (`REMINDER_LEAD_HOURS=4`, configurable), solo si el
+  cliente tiene `phone` y `whatsappOptIn = true`. Documentado en
+  [`ADR-0006`](adr/0006-mensajeria-whatsapp-recordatorios.md).
+- **Q5 (orden de ejecución):** **M8** (`INC-18 → INC-19 → INC-20`) → **M9**
+  (`INC-21 → INC-24`) → **`INC-17`** (Métricas básicas, ya sobre la UI nueva).
+- **Identidad visual clásica de barbería (sin naranja):**
+  - **Blanco:** `#FFFFFF` (fondos principales/tarjetas) y superficie `#F8FAFC`.
+  - **Negro carbón:** `#0B0D12` (tipografía display, tarjetas hero oscuras y
+    barras de contraste).
+  - **Azul barbería:** `#1D4ED8` / `#1E3A8A` (CTA principal, paso activo, slot
+    seleccionado).
+  - **Rojo barbería:** `#DC2626` / `#B91C1C` (acento de marca, detalles tipo
+    *barber-pole*, estados destructivos, cancelados y alertas).
+  - **Bordes:** `#E2E8F0`.
+  - **Restricciones técnicas intactas:** sin naranja, sin estilos inline
+    (`style-src 'self'`), sin fuentes externas (`font-src 'self'`), sin tocar
+    `btree_gist`, locks canónicos (`ADR-0005`) ni `A8`.
+
+### INC-18 — Sistema de diseño UI (Tailwind v4 + Lucide + paleta clásica)
+- **Estado:** Hecho · **Hito:** M8 · **Tamaño:** S
+- **Objetivo:** base visual moderna, accesible y consistente en blanco, negro,
+  azul y rojo sin romper Vitest SSR, CSP ni el build Docker.
+- **Depende de:** INC-16.
+- **Alcance:** instalar `tailwindcss` (`>=4.2.2`), `@tailwindcss/vite`
+  (`>=4.2.2`) como `devDependencies` y `lucide-react`; configurar
+  `vite.config.mts` y tokens de la paleta clásica (`#FFFFFF`, `#F8FAFC`,
+  `#0B0D12`, `#1D4ED8`/`#1E3A8A`, `#DC2626`/`#B91C1C`, `#E2E8F0`) en CSS
+  estático con tipografía del sistema (compatible con `font-src 'self'`); crear
+  componentes reutilizables en `client/src/components/ui/`: `Button`, `Card`,
+  `Badge`, `Alert`, `ConfirmDialog` (sobre `<dialog>` nativo), `Spinner` y
+  `MoneyInput` (conversión exacta por string USD ↔ `priceCents` entero).
+- **Criterios de aceptación:**
+  - `npm run build` genera CSS estático sin estilos inline; la CSP actual
+    (`style-src 'self'`, `font-src 'self'`) pasa sin cambios.
+  - `typecheck`, `lint`, `format:check`, `npm test` y build Docker en verde.
+  - `MoneyInput` convierte `"8"`, `"8.5"`, `"8.50"` → `800`/`850` y rechaza
+    negativos o más de 2 decimales.
+- **Pruebas:** `U` de `MoneyInput` (bordes de centavos/decimales) y smoke SSR de
+  componentes UI.
+- **Cierre (2026-12-19):** auditoría **aprobada** sin hallazgos `C-*`.
+  Aplicados los parches mínimos **`M-01`** (`ConfirmDialog.tsx`: botón de
+  cierre cuadrado con `px-1.5 py-1.5`) y **`M-02`** (`Spinner.tsx` con
+  `decorative?: boolean` y uso de `decorative` en `Button.tsx` para evitar
+  `role="status"` anidado). Diferidos: **`M-03`** (`onBlur` opcional en
+  `MoneyInput`) a **INC-20**, y **`N-02`** (retirar estilos legados de `:root`
+  en `styles.css`) a **INC-19/INC-20**. Pendiente de entorno:
+  `docker compose build api` queda pendiente de encender Docker Desktop.
+  Verificado: `typecheck`, `lint`, `format:check`, `npm test` (28 archivos,
+  **221/221**) y `npm run build` en verde (sin `<style>` inline ni fuentes
+  externas; `style-src 'self'` y `font-src 'self'` intactos).
+
+### INC-19 — Rediseño UI cliente (wizard 4 pasos mobile-first) y acceso
+- **Estado:** Pendiente · **Hito:** M8 · **Tamaño:** M
+- **Objetivo:** flujo móvil de reserva en 4 pasos (inspirado en las capturas de
+  referencia, con estética clásica blanco, negro, azul y rojo) y gestión clara
+  de citas.
+- **Depende de:** INC-18.
+- **Alcance:** rediseñar `App` (topbar limpia y navegación móvil), `AuthForm`
+  (acceso claro con formato de teléfono guiado), `MyAppointments` (tarjetas con
+  badges de estado y `ConfirmDialog` al cancelar mostrando la regla de las 4 h)
+  y `Booking` como **wizard de 4 pasos**:
+  1. **Paso 1/4 — Elige tu barbero:** showcase con avatar tipográfico/monograma
+     (sin subida de fotos en M8), selector numérico `1..N`, CTA `Agendar cita →`
+     y botón opcional `Ayuda por WhatsApp` vía `VITE_WHATSAPP_HELP_URL`.
+  2. **Paso 2/4 — Elige tu servicio:** barra `PASO 2/4`, resumen del barbero con
+     `Cambiar`, tarjetas con nombre, duración (15–30 min) y precio en USD `es-EC`,
+     CTA `Continuar →`.
+  3. **Paso 3/4 — ¿Cuándo vienes?:** barra `PASO 3/4`, resumen servicio +
+     barbero, selector horizontal de días dentro del horizonte de 30 días, slots
+     de `GET /api/availability` agrupados en `MAÑANA` (`< 12:00`) y `TARDE`
+     (`>= 12:00`) en `America/Guayaquil`, CTA `Continuar →`.
+  4. **Paso 4/4 — Revisa tu cita:** barra `PASO 4/4`, tarjeta hero negra con
+     acento azul/rojo mostrando barbero y hora, resumen Día / Servicio / Precio
+     USD / `A nombre de` (siempre `user.name` de sesión, `A8`), aviso de
+     cancelación 4 h, CTA `Confirmar cita →` con `Idempotency-Key` único por
+     intento.
+  - **Confirmación:** `¡LISTO, <NOMBRE>!` (check destacado en paleta clásica,
+    tarjeta resumen con barra lateral de acento, dirección opcional vía
+    `VITE_SHOP_ADDRESS`, botones `Ver mis citas` y `Volver a WhatsApp` opcional).
+- **Criterios de aceptación:**
+  - Usable en pantalla de 360 px sin desbordamiento horizontal; estados de
+    carga, vacío y conflictos `409` visibles y claros.
+  - Sin naranja ni estilos inline; mantiene intactos `clientId` en sesión (`A8`),
+    guarda `CLIENT`, `Idempotency-Key` por intento y manejo de `401`.
+- **Pruebas:** `U` smoke SSR actualizados (`App.test.tsx`) + verificación manual
+  en móvil/escritorio contra la API real.
+
+### INC-20 — Rediseño UI barbero y panel admin (USD + modales + nombres reales)
+- **Estado:** Pendiente · **Hito:** M8 · **Tamaño:** L
+- **Objetivo:** operación diaria rápida y sin errores para barberos y
+  administrador sobre la paleta clásica blanco, negro, azul y rojo.
+- **Depende de:** INC-18.
+- **Alcance:** rediseñar `BarberAgenda` (cabecera diaria con accesos rápidos,
+  bloque destacado de citas pendientes de cierre y botones claros
+  `COMPLETED`/`NO_SHOW` sin swipe) y las 5 pestañas de `AdminPanel` (`Staff`,
+  `Servicios`, `Calendario`, `Bloqueos`, `Agenda`) con layout responsive
+  (tarjetas en móvil, tablas claras en escritorio), `MoneyInput` en USD en
+  `ServicesPanel` (persistiendo `price_cents`), `ConfirmDialog` en acciones
+  sensibles (desactivar usuario/servicio, cancelar con override, reabrir,
+  reasignar) y feedback visual de conflictos `409` con `error.details`.
+  **Q2:** ampliar `AppointmentDto` en `shared/contracts.ts` y las queries de
+  `server/appointments/` para devolver `clientName`, `barberName` y
+  `serviceName` reales en las vistas de barbero y admin (reemplazando
+  `slice(0, 8)`), manteniendo filtros anti-IDOR intactos.
+- **Criterios de aceptación:**
+  - El admin crea y edita precios en dólares (ej. `$8.50`) y el backend persiste
+    exactamente `850` centavos.
+  - Las agendas de barbero y admin muestran nombres reales de cliente, barbero y
+    servicio sin romper el aislamiento por propietario (`404` en cita ajena).
+  - Toda acción sensible pide confirmación explícita; matriz RBAC intacta.
+- **Pruebas:** `U` smoke SSR (`BarberAgenda.test.tsx`, `AdminPanel.test.tsx`) y
+  conversión USD; `I/S` enriquecimiento de `AppointmentDto` sin fugas IDOR;
+  verificación manual completa.
+
+### INC-21 — Módulo de mensajería, esquema de notificaciones y proveedor WhatsApp
+- **Estado:** Pendiente · **Hito:** M9 · **Tamaño:** M
+- **Objetivo:** base de datos y capa desacoplada de mensajería con garantía
+  contra duplicados (ver [`ADR-0006`](adr/0006-mensajeria-whatsapp-recordatorios.md)).
+- **Depende de:** INC-16.
+- **Alcance:** migración Prisma (`whatsapp_opt_in`/`whatsapp_opt_in_at` en
+  `User`, tabla `AppointmentNotification` con `@@unique([appointmentId, type])`
+  e índice `(status, scheduled_for)`, tabla `WebhookEvent` con
+  `provider_message_id @id` y tabla `MagicLoginToken` con `token_hash @unique`);
+  módulo `server/messaging/` con interfaz `MessagingProvider`
+  (`MockMessagingProvider` + `WhatsAppCloudProvider` usando `fetch` nativo de
+  Node 22, cero dependencias npm nuevas) y validación de entorno en
+  `server/shared/config.ts` (`WHATSAPP_PROVIDER=mock|cloud`, credenciales
+  obligatorias solo si `cloud`).
+- **Criterios de aceptación:**
+  - `migrate deploy` aplica desde cero sin errores.
+  - Insertar dos notificaciones del mismo `(appointmentId, type)` falla por
+    restricción única.
+  - `MockMessagingProvider` funciona en local/tests sin red ni credenciales de
+    Meta.
+- **Pruebas:** `U` validación de config y payloads/plantillas; `I` migración y
+  restricción de unicidad en PostgreSQL real.
+
+### INC-22 — Webhook de WhatsApp y bot de bienvenida con Magic Link
+- **Estado:** Pendiente · **Hito:** M9 · **Tamaño:** M
+- **Objetivo:** responder automáticamente a clientes que escriben por WhatsApp
+  con bienvenida y enlace firmado `#t=<token>` hacia el wizard de reserva.
+- **Depende de:** INC-21.
+- **Alcance:** `GET /api/webhooks/whatsapp` (verificación `hub.verify_token`) y
+  `POST /api/webhooks/whatsapp` montado antes de `express.json()` con
+  `express.raw`, validación obligatoria HMAC-SHA256 `X-Hub-Signature-256`
+  (`crypto.timingSafeEqual`), deduplicación por `wamid` en `WebhookEvent`, rate
+  limit por remitente, generación de `MagicLoginToken` (TTL 15–30 min, hash
+  SHA-256 en BD) y respuesta automática con enlace
+  `https://<dominio>/reservar#t=<token>`. Cero PII (teléfonos o mensajes) en
+  logs.
+- **Criterios de aceptación:**
+  - Firma inválida o ausente → `401`/`403` antes de procesar.
+  - Reenvío del mismo `wamid` → `200` sin segunda respuesta (idempotente).
+  - Exceso de mensajes del mismo remitente → limitado sin amplificar envíos.
+- **Pruebas:** `U` verificador HMAC y parser de payload Meta; `I/S` firma
+  válida/inválida, replay de `wamid`, rate limit y ausencia de PII en logs.
+
+### INC-23 — Flujo de entrada desde Magic Link móvil (`#t=...`) y opt-in
+- **Estado:** Pendiente · **Hito:** M9 · **Tamaño:** M
+- **Objetivo:** aterrizaje sin fricción desde el enlace del bot hasta el Paso 1
+  del wizard móvil de 4 pasos (Q3 / Opción A, [`ADR-0003`](adr/0003-autenticacion.md)).
+- **Depende de:** INC-19, INC-22.
+- **Alcance:** endpoint `POST /api/auth/magic-link` (Zod `.strict()`, rate limit
+  por IP, consumo atómico de un solo uso, valida `User.status = ACTIVE`, emite
+  sesión Better Auth `HttpOnly` o pide `fullName` en 1 paso para cliente nuevo
+  creando `role = CLIENT` con el `phone` verificado por WhatsApp); endpoint
+  `PATCH /api/me/preferences` (`phone`/`whatsappOptIn`); detección de `#t=...`
+  en `client/` (limpiando el hash de la URL inmediatamente) y aterrizaje directo
+  en el wizard `Booking` con consentimiento visible de recordatorios. Preserva
+  `A8`.
+- **Criterios de aceptación:**
+  - Cliente existente entra con sesión real y reserva usando
+    `GET /api/availability` y `POST /api/appointments` (`btree_gist` intacto).
+  - Token expirado, reutilizado o de usuario `INACTIVE` → `401`.
+  - Rol fijado siempre en servidor (`CLIENT`); mass-assignment rechazado.
+- **Pruebas:** `U/I/S` canje atómico (único uso, expiración, `INACTIVE`,
+  mass-assignment) y preferencias de opt-in.
+
+### INC-24 — Confirmación inmediata y worker de recordatorios (4 h antes)
+- **Estado:** Pendiente · **Hito:** M9 · **Tamaño:** M
+- **Objetivo:** enviar confirmación al reservar y recordatorio automático **4 h
+  antes** de la cita (Q4), sin duplicados ni envíos a citas canceladas.
+- **Depende de:** INC-21, INC-22.
+- **Alcance:** al crear cita (`INC-09`, dentro de la misma transacción bajo los
+  locks canónicos `barber:` → `date:` de `ADR-0005`), encolar
+  `BOOKING_CONFIRMATION` (inmediato) y `REMINDER_BEFORE_APPOINTMENT`
+  (`starts_at - REMINDER_LEAD_HOURS`, default `4`) si el cliente tiene `phone` y
+  `whatsappOptIn = true`; al cancelar (`INC-10`), marcar notificaciones
+  `PENDING` como `SKIPPED`; worker periódico en `server/index.ts`
+  (`REMINDERS_ENABLED`, `FOR UPDATE SKIP LOCKED`, `MAX_ATTEMPTS = 3`,
+  revalidación de `CONFIRMED` + `ACTIVE` + `whatsappOptIn`, apagado limpio en
+  `SIGTERM`). Mensajes informativos (citas nacen `CONFIRMED`, sin sub-estado de
+  re-confirmación).
+- **Criterios de aceptación:**
+  - Reserva confirmada con opt-in programa confirmación + recordatorio 4 h
+    antes; cita cancelada o de usuario `INACTIVE` nunca envía recordatorio.
+  - Dos ticks concurrentes del worker nunca envían la misma notificación dos
+    veces (`SKIP LOCKED` + restricción única).
+  - Un fallo del proveedor de mensajería nunca impide crear ni cancelar citas.
+- **Pruebas:** `U` cálculo de `scheduledFor` y política de reintentos; `I`
+  concurrencia del worker, cancelación → `SKIPPED`, `INACTIVE` → `SKIPPED` y
+  reintentos ante fallo simulado.
+
+---
+
 ## Decisiones de proceso registradas
 
 - Pruebas unificadas en **Vitest**.
@@ -882,11 +1113,16 @@ reutiliza `05/06`.
   Constructor corrige `C-*`/`M-*` → cierre con limpieza del handoff. Agentes y
   comandos en `.opencode/agents/` y `.opencode/commands/`.
 
-## Fuera de alcance del MVP (no implementar sin aprobación)
+## Alcance diferido a Fase 2 aprobada (M9)
 
-Email/verificación, recordatorios (WhatsApp/SMS/email), pagos/depósitos, citas
-recurrentes, walk-ins/lista de espera y reservas por teléfono como flujos
-dedicados, QR como medio de cierre (nunca requisito; a lo sumo atajo futuro),
-bloqueos recurrentes de barbero, gestos (swipe) de cierre, automatismos de fin
-de día (cron/notificaciones/sugerencias), múltiples sedes, recursos compartidos
-(sillones).
+- Recordatorios por **WhatsApp Cloud API oficial** y **worker de notificaciones
+  en proceso** (confirmación inmediata + recordatorio 4 h antes, con opt-in).
+- Enlace directo con **Magic Link de un solo uso** en `#t=...` desde WhatsApp.
+
+## Fuera de alcance (no implementar sin aprobación)
+
+Email/verificación, SMS, pagos/depósitos, citas recurrentes, walk-ins/lista de
+espera y reservas por teléfono como flujos dedicados, QR como medio de cierre
+(nunca requisito; a lo sumo atajo futuro), bloqueos recurrentes de barbero,
+gestos (swipe) de cierre, subida de fotos de perfil, sub-estado `PENDING` de
+re-confirmación, múltiples sedes, recursos compartidos (sillones).

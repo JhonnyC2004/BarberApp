@@ -54,6 +54,21 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 > contraseña por el propio usuario **no** se expone en el MVP (no tiene UI); si
 > se necesita, se añadirá como endpoint propio con Zod y contraseña actual.
 
+> **Actualización Fase 2 (2026-12-19): Magic Link de un solo uso por WhatsApp (Q3 / Opción A).**
+> Para evitar fricción en móvil al entrar desde el bot de WhatsApp sin romper la
+> política sin email ni `A8`, se aprueba un flujo de **Magic Link de un solo
+> uso** entregado en el fragmento de URL `#t=<token>` (nunca en query string,
+> evitando que quede en logs del proxy o cabeceras `Referer`). El token opaco se
+> almacena únicamente como hash SHA-256 en `MagicLoginToken` con TTL corto
+> (15–30 min). Se canjea mediante `POST /api/auth/magic-link` (Zod `.strict()`,
+> rate limit por IP, consumo atómico): verifica `User.status = ACTIVE` y emite
+> una sesión estándar de Better Auth (`HttpOnly`/`SameSite=Lax`); si el `phone`
+> verificado por WhatsApp corresponde a un cliente nuevo, solicita únicamente
+> `fullName` (1 paso) y crea la cuenta con `role = CLIENT` fijado en servidor.
+> Este mecanismo mantiene intactos la política sin email, `A8` (`clientId`
+> siempre de sesión), `User.status` como fuente de verdad y la lista blanca de
+> `/api/auth/*`. Ver [`ADR-0006`](0006-mensajeria-whatsapp-recordatorios.md).
+
 ## Alternativas consideradas
 
 - **Clerk / Supabase Auth / Auth0:** buena experiencia, pero giran en torno a
@@ -93,4 +108,5 @@ Usar **Better Auth** (open source, gratuito) self-hosted, con adaptador de
 - [x] Integrar Better Auth y validar login sin email (INC-03).
 - [x] Implementar endpoint de reset asistido por admin (INC-03/INC-14).
 - [x] Restringir la superficie HTTP de Better Auth a una lista blanca (INC-15).
+- [ ] Implementar canje de Magic Link por WhatsApp en `#t=...` (INC-21/INC-23).
 - [ ] Si se activa el fallback, crear ADR de reemplazo.

@@ -1,222 +1,244 @@
-:root {
-  color-scheme: light dark;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
-  background: #f5f3ef;
-  color: #22201d;
+@import "tailwindcss";
+
+@theme {
+  --color-brand-white: #ffffff;
+  --color-brand-surface: #f8fafc;
+  --color-brand-ink: #0b0d12;
+  --color-brand-blue: #1d4ed8;
+  --color-brand-blue-dark: #1e3a8a;
+  --color-brand-red: #dc2626;
+  --color-brand-red-dark: #b91c1c;
+  --color-brand-border: #e2e8f0;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-body {
-  margin: 0;
-  min-height: 100vh;
-}
-
-.app {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1rem;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-.topbar h1 {
-  margin: 0;
-  font-size: 1.5rem;
-}
-
-.card {
-  background: #fffdf9;
-  border: 1px solid #ddd6cc;
-  border-radius: 0.75rem;
-  padding: 1rem;
-  margin-top: 1rem;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
-}
-
-.tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-
-button {
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid #b9ad9c;
-  border-radius: 0.5rem;
-  background: #fffdf9;
-  color: inherit;
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-button.active {
-  background: #22201d;
-  color: #fffdf9;
-}
-
-.form {
-  display: grid;
-  gap: 0.75rem;
-}
-
-label {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.9rem;
-}
-
-input,
-select {
-  font: inherit;
-  padding: 0.5rem;
-  border: 1px solid #b9ad9c;
-  border-radius: 0.5rem;
-  background: #fff;
-  color: #22201d;
-}
-
-.slots {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-  gap: 0.5rem;
-  margin: 1rem 0;
-}
-
-button.selected {
-  background: #2f6f4f;
-  color: #fff;
-  border-color: #2f6f4f;
-}
-
-.appointments {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 0.75rem;
-}
-
-.appointments li {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  border-bottom: 1px solid #e7e0d6;
-  padding-bottom: 0.75rem;
-}
-
-.status {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.status.confirmed {
-  color: #2f6f4f;
-}
-
-.status.cancelled {
-  color: #9c3b3b;
-}
-
-.notice {
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.5rem;
-}
-
-.notice.error {
-  background: #fdeaea;
-  color: #8a2424;
-}
-
-.notice.success {
-  background: #e6f4ea;
-  color: #1f5c39;
-}
-
-/* INC-14: panel admin y agenda del barbero (M-01 de INC-13 queda diferido). */
-.admin-tabs {
-  margin-bottom: 0.25rem;
-}
-
-.admin-section {
-  display: grid;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
-}
-
-.admin-section h3 {
-  margin: 0;
-}
-
-.admin-form {
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  align-items: end;
-}
-
-.form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.agenda-day {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.checkbox {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.close-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.client-ref {
-  font-size: 0.8rem;
-  color: #6b6259;
-}
-
-.notice-details {
-  margin: 0.4rem 0 0;
-  padding-left: 1.2rem;
-  font-size: 0.85rem;
-}
-
-@media (max-width: 30rem) {
-  .app {
-    padding: 0.75rem;
+@layer base {
+  :root {
+    color-scheme: light dark;
+    font-family:
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      sans-serif;
+    background: #f5f3ef;
+    color: #22201d;
   }
 
-  .card {
-    padding: 0.75rem;
+  body {
+    margin: 0;
+    min-height: 100vh;
+  }
+
+  button {
+    font: inherit;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #b9ad9c;
+    border-radius: 0.5rem;
+    background: #fffdf9;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  input,
+  select {
+    font: inherit;
+    padding: 0.5rem;
+    border: 1px solid #b9ad9c;
+    border-radius: 0.5rem;
+    background: #fff;
+    color: #22201d;
+  }
+}
+
+@layer components {
+  dialog::backdrop {
+    background: rgb(11 13 18 / 55%);
+  }
+
+  .app {
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 1rem;
   }
 
   .topbar {
-    justify-content: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .topbar h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+
+  .card {
+    background: #fffdf9;
+    border: 1px solid #ddd6cc;
+    border-radius: 0.75rem;
+    padding: 1rem;
+    margin-top: 1rem;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+
+  button.active {
+    background: #22201d;
+    color: #fffdf9;
+  }
+
+  .form {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+
+  button.selected {
+    background: #2f6f4f;
+    color: #fff;
+    border-color: #2f6f4f;
+  }
+
+  .appointments {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .appointments li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid #e7e0d6;
+    padding-bottom: 0.75rem;
+  }
+
+  .status {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .status.confirmed {
+    color: #2f6f4f;
+  }
+
+  .status.cancelled {
+    color: #9c3b3b;
+  }
+
+  .notice {
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.5rem;
+  }
+
+  .notice.error {
+    background: #fdeaea;
+    color: #8a2424;
+  }
+
+  .notice.success {
+    background: #e6f4ea;
+    color: #1f5c39;
+  }
+
+  /* INC-14: panel admin y agenda del barbero (M-01 de INC-13 queda diferido). */
+  .admin-tabs {
+    margin-bottom: 0.25rem;
+  }
+
+  .admin-section {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .admin-section h3 {
+    margin: 0;
+  }
+
+  .admin-form {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    align-items: end;
+  }
+
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .agenda-day {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .close-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .client-ref {
+    font-size: 0.8rem;
+    color: #6b6259;
+  }
+
+  .notice-details {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 30rem) {
+    .app {
+      padding: 0.75rem;
+    }
+
+    .card {
+      padding: 0.75rem;
+    }
+
+    .topbar {
+      justify-content: flex-start;
+    }
   }
 }
