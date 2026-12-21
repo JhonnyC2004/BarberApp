@@ -32,7 +32,7 @@ import {
   getShopConfig,
   groupSlotsByPeriod,
 } from "../booking";
-import { Alert, Badge, Button, Card, Spinner } from "../components/ui";
+import { Alert, Badge, Button, Card, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatMoney, formatTime, shiftBusinessDate, toBusinessDate } from "../format";
 
@@ -52,27 +52,42 @@ export interface BookingProps {
   onGoToAppointments?: () => void;
 }
 
+const PROGRESS_STEPS: ReadonlyArray<{ index: 1 | 2 | 3 | 4; label: string }> = [
+  { index: 1, label: "Barbero" },
+  { index: 2, label: "Servicio" },
+  { index: 3, label: "Fecha/hora" },
+  { index: 4, label: "Resumen" },
+];
+
 function StepProgress({ step }: { step: 1 | 2 | 3 | 4 }) {
   return (
-    <div className="space-y-2" aria-label={`Paso ${step} de 4`}>
-      <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-brand-ink">
-        <span>{`Paso ${step}/4`}</span>
-        <span className="text-brand-ink/60">
-          {step === 1 && "Barbero"}
-          {step === 2 && "Servicio"}
-          {step === 3 && "Fecha y hora"}
-          {step === 4 && "Confirmación"}
-        </span>
-      </div>
+    <div className="space-y-1" aria-label={`Paso ${step} de 4`}>
+      <span className="sr-only">{`Paso ${step}/4`}</span>
       <div className="grid grid-cols-4 gap-1.5">
-        {([1, 2, 3, 4] as const).map((index) => (
-          <span
-            key={index}
-            className={`h-1.5 rounded-full transition-colors ${
-              index <= step ? "bg-brand-blue" : "bg-brand-border"
-            }`}
-          />
-        ))}
+        {PROGRESS_STEPS.map(({ index, label }) => {
+          const isActive = index === step;
+          const isCompleted = index < step;
+          return (
+            <div key={index} className="space-y-1.5">
+              <span
+                className={`block h-[3px] w-full transition-colors duration-200 ${
+                  isActive ? "bg-brand-blue" : isCompleted ? "bg-brand-ink" : "bg-brand-border"
+                }`}
+              />
+              <span
+                className={`block truncate text-[10px] leading-tight ${
+                  isActive
+                    ? "font-bold text-brand-blue"
+                    : isCompleted
+                      ? "font-semibold text-brand-ink"
+                      : "font-normal text-brand-ink/60"
+                }`}
+              >
+                {label}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -271,39 +286,50 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     });
 
     return (
-      <section className="space-y-5">
-        <Card padding="lg" className="space-y-5 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue text-brand-white shadow-sm">
+      <section className="motion-step space-y-5">
+        <Card padding="lg" className="relative overflow-hidden space-y-5 text-center">
+          <div aria-hidden="true" className="barber-stripe -mx-6 -mt-6 mb-2 h-1.5" />
+          <div className="motion-pop mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue text-brand-white shadow-md ring-4 ring-brand-blue/15">
             <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
           </div>
 
           <div className="space-y-1">
-            <h2 className="m-0 text-2xl font-black uppercase tracking-tight text-brand-ink">
+            <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+              CITA CONFIRMADA
+            </p>
+            <h2 className="m-0 text-3xl font-black tracking-tight text-brand-ink">
               ¡Listo, {firstNameOf(clientName)}!
             </h2>
             <p className="m-0 text-sm text-brand-ink/70">Tu cita quedó agendada.</p>
           </div>
 
           <Card variant="accent" padding="md" className="text-left">
-            <div className="flex items-center gap-3">
-              <div
-                aria-hidden="true"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-sm font-black text-brand-white"
-              >
-                {barberInitials(confirmed.barberName)}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-ink text-sm font-black text-brand-white shadow-xs"
+                >
+                  {barberInitials(confirmed.barberName)}
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="m-0 text-xl font-black tabular-nums text-brand-ink">
+                    {formatTime(confirmed.appointment.startsAt)}
+                  </p>
+                  <p className="m-0 text-xs font-medium capitalize text-brand-ink/70">
+                    {formatLongBusinessDate(confirmed.appointment.startsAt)}
+                  </p>
+                  <p className="m-0 line-clamp-2 text-sm leading-snug text-brand-ink">
+                    <strong>{confirmed.serviceName}</strong> con {confirmed.barberName} ·{" "}
+                    <span className="tabular-nums text-brand-ink/75">
+                      {`${confirmed.durationMin} min`}
+                    </span>
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="m-0 text-lg font-black text-brand-ink">
-                  {formatTime(confirmed.appointment.startsAt)}
-                </p>
-                <p className="m-0 text-xs capitalize text-brand-ink/70">
-                  {formatLongBusinessDate(confirmed.appointment.startsAt)}
-                </p>
-                <p className="m-0 text-sm text-brand-ink">
-                  <strong>{confirmed.serviceName}</strong> con {confirmed.barberName} ·{" "}
-                  {formatMoney(confirmed.priceCents)}
-                </p>
-              </div>
+              <span className="shrink-0 rounded-lg border border-brand-border bg-brand-surface px-2.5 py-1.5 text-base font-black tabular-nums text-brand-blue-dark">
+                {formatMoney(confirmed.priceCents)}
+              </span>
             </div>
           </Card>
 
@@ -320,15 +346,22 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 href={whatsappSummaryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-brand-ink bg-brand-ink px-4 py-3 text-sm font-semibold text-brand-white no-underline transition-colors hover:bg-brand-blue-dark"
+                className="tactile-press inline-flex h-[50px] w-full items-center justify-between gap-2 rounded-[10px] border border-brand-blue bg-brand-blue px-4 text-sm font-bold text-brand-white no-underline shadow-sm ring-2 ring-brand-blue/20 hover:border-brand-blue-dark hover:bg-brand-blue-dark"
               >
-                <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Enviar resumen por WhatsApp</span>
+                <span className="inline-flex items-center gap-2">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Enviar resumen por WhatsApp</span>
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {onGoToAppointments && (
-                <Button variant="primary" fullWidth onClick={onGoToAppointments}>
+                <Button
+                  variant={whatsappSummaryUrl ? "secondary" : "primary"}
+                  fullWidth
+                  onClick={onGoToAppointments}
+                >
                   Ver mis citas
                 </Button>
               )}
@@ -343,74 +376,125 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   }
 
   const progressStep: 1 | 2 | 3 | 4 = step === "confirmed" ? 4 : step;
+  const shopCredit = shop.shopAddress
+    ? `${shop.shopName.toUpperCase()} / ${shop.shopAddress.toUpperCase()}`
+    : `${shop.shopName.toUpperCase()} / QUITO, EC`;
 
   return (
     <section className="space-y-4">
-      <StepProgress step={progressStep} />
+      <Card padding="md" className="space-y-4">
+        <StepProgress step={progressStep} />
 
-      {notice && (
-        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
-          {notice.text}
-        </Alert>
-      )}
+        {notice && (
+          <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+            {notice.text}
+          </Alert>
+        )}
 
-      {catalogLoading ? (
-        <Card padding="lg" className="flex justify-center py-10">
-          <Spinner size="md" label="Cargando barberos y servicios..." />
-        </Card>
-      ) : (
-        <>
-          {step === 1 && (
-            <div className="space-y-4">
-              <Card variant="dark" padding="lg" className="relative overflow-hidden">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border-2 border-brand-blue bg-brand-white/10 text-2xl font-black tracking-tight text-brand-white">
-                    {selectedBarber ? barberInitials(selectedBarber.name) : "BP"}
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <Badge variant="red">Barbero profesional</Badge>
-                    <h2 className="m-0 truncate text-2xl font-black uppercase tracking-tight text-brand-white">
-                      {selectedBarber ? selectedBarber.name : "Sin barberos"}
-                    </h2>
-                    <p className="m-0 text-xs text-brand-white/70">
-                      Elige con quién deseas atenderte hoy o en los próximos 30 días.
-                    </p>
-                  </div>
+        {catalogLoading ? (
+          <div className="space-y-4" role="status" aria-live="polite">
+            <span className="sr-only">Cargando barberos y servicios...</span>
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-28 rounded-full" />
+              <Skeleton className="h-10 w-52" />
+              <Skeleton className="h-4 w-44" />
+            </div>
+            <Skeleton className="h-[210px] w-full rounded-xl" />
+            <div className="grid grid-cols-2 gap-2">
+              <Skeleton className="h-14 rounded-[9px]" />
+              <Skeleton className="h-14 rounded-[9px]" />
+            </div>
+            <Skeleton className="h-[50px] w-full rounded-[10px]" />
+          </div>
+        ) : (
+          <div key={step} className="motion-step space-y-4">
+            {step === 1 && (
+              <>
+                <div className="space-y-1.5">
+                  <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+                    01 / 04 · EQUIPO
+                  </p>
+                  <h2 className="m-0 text-4xl font-black leading-[1.03] tracking-[-0.04em] text-brand-ink">
+                    Elige tu
+                    <br />
+                    barbero.
+                  </h2>
+                  <p className="m-0 text-sm text-brand-ink/70">Buen corte, en buenas manos.</p>
                 </div>
-                <div className="mt-4 flex h-1 w-full overflow-hidden rounded-full">
-                  <span className="w-1/2 bg-brand-blue" />
-                  <span className="w-1/2 bg-brand-red" />
-                </div>
-              </Card>
 
-              <div className="space-y-2">
-                <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-ink">
-                  Elige tu barbero
-                </p>
+                <Card
+                  variant="dark"
+                  padding="md"
+                  className="relative flex min-h-[210px] flex-col justify-between overflow-hidden rounded-xl"
+                >
+                  <div className="relative z-10 flex items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-white/80">
+                        OFICIO
+                      </p>
+                      <p className="m-0 text-4xl font-black leading-none tracking-[-0.06em] text-brand-white">
+                        {`${barberInitials(shop.shopName)}.`}
+                      </p>
+                      <span aria-hidden="true" className="block h-[3px] w-6 bg-brand-red" />
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border border-brand-white/15 bg-brand-white/5 text-3xl font-black tracking-tight text-brand-white/85 shadow-inner"
+                    >
+                      {selectedBarber ? barberInitials(selectedBarber.name) : "BP"}
+                    </div>
+                  </div>
+
+                  <div className="relative z-10 mt-6 flex items-end justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-white/75">
+                        BARBERO
+                      </p>
+                      <p className="m-0 truncate text-2xl font-black leading-tight tracking-tight text-brand-white">
+                        {selectedBarber ? selectedBarber.name : "Sin barberos"}
+                      </p>
+                    </div>
+                    <Badge
+                      variant="dark"
+                      className="shrink-0 border-brand-white/20 bg-brand-white/10 text-[10px] text-brand-white"
+                    >
+                      30 días
+                    </Badge>
+                  </div>
+                </Card>
+
                 {barbers.length === 0 ? (
-                  <Card padding="md">
+                  <Card padding="md" className="bg-brand-surface">
                     <p className="m-0 text-sm text-brand-ink/70">
                       No hay barberos disponibles en este momento.
                     </p>
                   </Card>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  <div
+                    role="group"
+                    aria-label="Barberos disponibles"
+                    className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                  >
                     {barbers.map((barber, index) => {
                       const active = barber.id === barberId;
+                      const orderLabel = String(index + 1).padStart(2, "0");
                       return (
                         <button
                           key={barber.id}
                           type="button"
                           aria-pressed={active}
                           onClick={() => setBarberId(barber.id)}
-                          className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-3 text-center transition-colors ${
+                          className={`selectable-tile flex cursor-pointer flex-col items-start gap-1 rounded-[9px] p-3 text-left ${
                             active
-                              ? "border-brand-blue bg-brand-blue/10 text-brand-blue-dark ring-1 ring-brand-blue"
-                              : "border-brand-border bg-brand-white text-brand-ink hover:bg-brand-surface"
+                              ? "border-2 border-brand-blue bg-brand-blue/8 text-brand-ink shadow-xs"
+                              : "border border-brand-border bg-brand-surface text-brand-ink hover:border-brand-blue/40 hover:bg-brand-white"
                           }`}
                         >
-                          <span className="text-lg font-black leading-none">{index + 1}</span>
-                          <span className="w-full truncate text-xs font-semibold">
+                          <span className="text-[10px] font-bold tabular-nums tracking-[0.12em] text-brand-blue">
+                            {orderLabel}
+                          </span>
+                          <span className="line-clamp-2 w-full text-[13px] font-bold leading-snug text-brand-ink">
                             {barber.name}
                           </span>
                         </button>
@@ -418,71 +502,75 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                     })}
                   </div>
                 )}
-              </div>
 
-              <div className="grid gap-2.5 pt-1">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  disabled={!selectedBarber}
-                  onClick={() => {
-                    setNotice(null);
-                    setStep(2);
-                  }}
-                >
-                  <span>Agendar cita</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-                {helpUrl && (
-                  <a
-                    href={helpUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-brand-border bg-brand-white px-4 py-2.5 text-sm font-semibold text-brand-ink no-underline transition-colors hover:bg-brand-surface"
+                <div className="space-y-2.5 pt-1">
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    disabled={!selectedBarber}
+                    onClick={() => {
+                      setNotice(null);
+                      setStep(2);
+                    }}
+                    className="h-[50px] justify-between rounded-[10px] px-4 text-sm font-bold"
                   >
-                    <MessageCircle className="h-4 w-4 text-brand-blue" aria-hidden="true" />
-                    <span>Ayuda por WhatsApp</span>
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-4">
-              {selectedBarber && (
-                <Card
-                  variant="accent"
-                  padding="sm"
-                  className="flex items-center justify-between gap-3"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-xs font-black text-brand-white"
+                    <span>Elegir servicio</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                  {helpUrl && (
+                    <a
+                      href={helpUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tactile-press inline-flex w-full items-center justify-center gap-2 rounded-[10px] border border-brand-border bg-brand-surface px-4 py-2.5 text-xs font-bold text-brand-ink no-underline hover:bg-brand-white"
                     >
-                      {barberInitials(selectedBarber.name)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="m-0 text-xs text-brand-ink/60">Tu barbero</p>
-                      <p className="m-0 truncate text-sm font-bold text-brand-ink">
-                        {selectedBarber.name}
+                      <MessageCircle className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+                      <span>Ayuda por WhatsApp</span>
+                    </a>
+                  )}
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                {selectedBarber && (
+                  <div className="flex items-center justify-between gap-2 rounded-[9px] border border-brand-border border-l-4 border-l-brand-blue bg-brand-surface px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-[11px] font-black text-brand-white"
+                      >
+                        {barberInitials(selectedBarber.name)}
+                      </div>
+                      <p className="m-0 truncate text-xs text-brand-ink/75">
+                        <span>Barbero: </span>
+                        <strong className="font-bold text-brand-ink">{selectedBarber.name}</strong>
                       </p>
                     </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setStep(1)}
+                      className="shrink-0 px-2 py-1 text-xs"
+                    >
+                      Cambiar
+                    </Button>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => setStep(1)}>
-                    Cambiar
-                  </Button>
-                </Card>
-              )}
+                )}
 
-              <div className="space-y-2.5">
-                <h2 className="m-0 text-xl font-black uppercase tracking-tight text-brand-ink">
-                  Elige tu servicio
-                </h2>
+                <div className="space-y-1.5">
+                  <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+                    02 / 04 · SERVICIO
+                  </p>
+                  <h2 className="m-0 text-3xl font-black leading-[1.06] tracking-[-0.03em] text-brand-ink">
+                    Elige tu servicio.
+                  </h2>
+                </div>
+
                 {services.length === 0 ? (
-                  <Card padding="md">
+                  <Card padding="md" className="bg-brand-surface">
                     <p className="m-0 text-sm text-brand-ink/70">
                       No hay servicios activos disponibles.
                     </p>
@@ -497,16 +585,16 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                           type="button"
                           aria-pressed={active}
                           onClick={() => setServiceId(service.id)}
-                          className={`flex w-full items-center justify-between gap-3 rounded-xl border p-4 text-left transition-colors ${
+                          className={`selectable-tile flex w-full cursor-pointer items-center justify-between gap-3 rounded-[10px] p-3.5 text-left ${
                             active
-                              ? "border-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue"
-                              : "border-brand-border bg-brand-white hover:bg-brand-surface"
+                              ? "border-2 border-brand-blue bg-brand-blue/6 shadow-xs"
+                              : "border border-brand-border bg-brand-surface hover:border-brand-blue/40 hover:bg-brand-white"
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-3">
                             <span
                               aria-hidden="true"
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                                 active
                                   ? "border-brand-blue bg-brand-blue text-brand-white"
                                   : "border-brand-border bg-brand-white"
@@ -514,17 +602,23 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                             >
                               {active && <Check className="h-3.5 w-3.5" />}
                             </span>
-                            <div className="min-w-0">
-                              <p className="m-0 truncate text-sm font-extrabold uppercase text-brand-ink">
+                            <div className="min-w-0 space-y-1">
+                              <p className="m-0 line-clamp-2 text-sm font-black leading-snug tracking-tight text-brand-ink">
                                 {service.name}
                               </p>
-                              <p className="m-0 flex items-center gap-1 text-xs text-brand-ink/65">
-                                <Scissors className="h-3 w-3" aria-hidden="true" />
-                                <span>{service.durationMin} min</span>
-                              </p>
+                              <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-white px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/75">
+                                <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
+                                <span>{`${service.durationMin} min`}</span>
+                              </span>
                             </div>
                           </div>
-                          <span className="shrink-0 text-base font-black text-brand-ink">
+                          <span
+                            className={`shrink-0 rounded-lg px-2.5 py-1 text-base font-black tabular-nums ${
+                              active
+                                ? "bg-brand-blue text-brand-white shadow-2xs"
+                                : "border border-brand-border bg-brand-white text-brand-ink"
+                            }`}
+                          >
                             {formatMoney(service.priceCents)}
                           </span>
                         </button>
@@ -532,312 +626,391 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                     })}
                   </div>
                 )}
-              </div>
 
-              <div className="flex gap-2 pt-1">
-                <Button variant="secondary" size="lg" onClick={() => setStep(1)}>
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  <span>Atrás</span>
-                </Button>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  disabled={!selectedService}
-                  onClick={() => {
-                    setNotice(null);
-                    setStep(3);
-                  }}
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          )}
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => setStep(1)}
+                    className="h-[50px] rounded-[10px]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Atrás</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    disabled={!selectedService}
+                    onClick={() => {
+                      setNotice(null);
+                      setStep(3);
+                    }}
+                    className="h-[50px] justify-between rounded-[10px] px-4 text-sm font-bold"
+                  >
+                    <span>Elegir horario</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </>
+            )}
 
-          {step === 3 && (
-            <div className="space-y-4">
-              {selectedBarber && selectedService && (
-                <Card
-                  variant="accent"
-                  padding="sm"
-                  className="flex items-center justify-between gap-3"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
+            {step === 3 && (
+              <>
+                {selectedBarber && selectedService && (
+                  <div className="flex items-center justify-between gap-2 rounded-[9px] border border-brand-border border-l-4 border-l-brand-blue bg-brand-surface px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div
+                        aria-hidden="true"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-[11px] font-black text-brand-white"
+                      >
+                        {barberInitials(selectedBarber.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="m-0 truncate text-xs font-black text-brand-ink">
+                          {selectedBarber.name}
+                        </p>
+                        <p className="m-0 line-clamp-2 text-xs leading-snug text-brand-ink/75">
+                          {`${selectedService.name} · ${selectedService.durationMin} min · ${formatMoney(selectedService.priceCents)}`}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setStep(2)}
+                      className="shrink-0 px-2 py-1 text-xs"
+                    >
+                      Cambiar
+                    </Button>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+                      03 / 04 · HORARIO
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="m-0 text-3xl font-black leading-[1.06] tracking-[-0.03em] text-brand-ink">
+                        ¿Cuándo vienes?
+                      </h2>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          aria-label="Semana anterior"
+                          disabled={!canPrevWeek}
+                          onClick={() => shiftWeek(-7)}
+                          className="px-2 py-1.5"
+                        >
+                          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          aria-label="Semana siguiente"
+                          disabled={!canNextWeek}
+                          onClick={() => shiftWeek(7)}
+                          className="px-2 py-1.5"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    </div>
+                    <p className="m-0 text-xs text-brand-ink/70">
+                      Elige una hora disponible y pulsa Continuar para revisar tu resumen antes de
+                      confirmar.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-extrabold uppercase tracking-wider text-brand-blue">
+                      {visibleDays[0]?.monthLabel ?? ""}
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-brand-ink/70">
+                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">Elegir fecha exacta</span>
+                      <input
+                        type="date"
+                        value={date}
+                        min={today}
+                        max={maxDate}
+                        onChange={(event) => handleDateInput(event.target.value)}
+                        className="rounded-md border border-brand-border bg-brand-surface px-2 py-1 text-xs text-brand-ink"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1">
+                    {visibleDays.map((day) => {
+                      const active = day.date === date;
+                      return (
+                        <button
+                          key={day.date}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDate(day.date)}
+                          className={`selectable-tile flex cursor-pointer flex-col items-center rounded-lg border px-1 py-2 text-center ${
+                            active
+                              ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
+                              : "border-brand-border bg-brand-surface text-brand-ink hover:border-brand-blue/40 hover:bg-brand-white"
+                          }`}
+                        >
+                          <span className="text-[10px] font-bold uppercase opacity-80">
+                            {day.weekdayShort}
+                          </span>
+                          <span className="text-sm font-black tabular-nums">{day.dayNumber}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {slotsLoading ? (
+                  <div
+                    className="space-y-3 rounded-xl border border-brand-border bg-brand-surface p-4"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className="sr-only">Buscando horarios disponibles...</span>
+                    <Skeleton className="h-3.5 w-24 rounded-full" />
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {Array.from({ length: 8 }).map((_, index) => (
+                        <Skeleton key={index} className="h-10 rounded-lg" />
+                      ))}
+                    </div>
+                  </div>
+                ) : slots.length === 0 ? (
+                  <div className="rounded-xl border border-brand-border bg-brand-surface p-4 text-center">
+                    <p className="m-0 text-sm text-brand-ink/70">
+                      No hay horarios disponibles para esa fecha. Prueba otro día.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {groupedSlots.morning.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="m-0 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-ink/75">
+                          <Sun className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />
+                          <span>Mañana</span>
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {groupedSlots.morning.map((slot) => {
+                            const active = selected === slot.startsAt;
+                            return (
+                              <button
+                                key={slot.startsAt}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setSelected(slot.startsAt)}
+                                className={`selectable-tile cursor-pointer rounded-lg border px-2 py-2.5 text-sm font-bold tabular-nums ${
+                                  active
+                                    ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs ring-2 ring-brand-blue/25"
+                                    : "border-brand-border bg-brand-surface text-brand-ink hover:border-brand-blue/50 hover:bg-brand-white"
+                                }`}
+                              >
+                                {formatTime(slot.startsAt)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {groupedSlots.afternoon.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="m-0 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-brand-ink/75">
+                          <Sunset className="h-3.5 w-3.5 text-brand-red" aria-hidden="true" />
+                          <span>Tarde</span>
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {groupedSlots.afternoon.map((slot) => {
+                            const active = selected === slot.startsAt;
+                            return (
+                              <button
+                                key={slot.startsAt}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setSelected(slot.startsAt)}
+                                className={`selectable-tile cursor-pointer rounded-lg border px-2 py-2.5 text-sm font-bold tabular-nums ${
+                                  active
+                                    ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs ring-2 ring-brand-blue/25"
+                                    : "border-brand-border bg-brand-surface text-brand-ink hover:border-brand-blue/50 hover:bg-brand-white"
+                                }`}
+                              >
+                                {formatTime(slot.startsAt)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {selected && (
+                  <p className="m-0 rounded-lg border border-brand-blue/25 bg-brand-blue/5 px-3 py-2 text-center text-xs font-medium text-brand-blue-dark">
+                    <span className="font-bold capitalize">
+                      {`${formatLongBusinessDate(selected)} · ${formatTime(selected)}`}
+                    </span>
+                    {" — en el siguiente paso revisarás y confirmarás tu cita."}
+                  </p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => setStep(2)}
+                    className="h-[50px] rounded-[10px]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Atrás</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    disabled={!selected}
+                    onClick={() => {
+                      setNotice(null);
+                      setStep(4);
+                    }}
+                    className="h-[50px] justify-between rounded-[10px] px-4 text-sm font-bold"
+                  >
+                    <span>Continuar</span>
+                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {step === 4 && selectedBarber && selectedService && selected && (
+              <>
+                <div className="flex items-center justify-between gap-2 rounded-[9px] border border-brand-border border-l-4 border-l-brand-blue bg-brand-surface px-3 py-2">
+                  <p className="m-0 line-clamp-2 text-xs leading-snug text-brand-ink/80">
+                    <strong className="font-bold text-brand-ink">{selectedBarber.name}</strong>
+                    {` · ${selectedService.name} · ${formatTime(selected)}`}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setStep(3)}
+                    className="shrink-0 px-2 py-1 text-xs"
+                  >
+                    Cambiar
+                  </Button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+                    04 / 04 · RESUMEN
+                  </p>
+                  <h2 className="m-0 text-3xl font-black leading-[1.06] tracking-[-0.03em] text-brand-ink">
+                    Revisa tu cita.
+                  </h2>
+                </div>
+
+                <Card variant="dark" padding="md" className="relative overflow-hidden space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-white/75">
+                        BARBERO
+                      </p>
+                      <p className="m-0 truncate text-xl font-black text-brand-white">
+                        {selectedBarber.name}
+                      </p>
+                      <span aria-hidden="true" className="block h-[3px] w-6 bg-brand-red" />
+                    </div>
                     <div
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-xs font-black text-brand-white"
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-brand-white/15 bg-brand-white/5 text-lg font-black text-brand-white"
                     >
                       {barberInitials(selectedBarber.name)}
                     </div>
-                    <div className="min-w-0">
-                      <p className="m-0 truncate text-xs text-brand-ink/65">
-                        {selectedService.name} · {selectedService.durationMin} min
-                      </p>
-                      <p className="m-0 truncate text-sm font-bold text-brand-ink">
-                        {selectedBarber.name}
-                      </p>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 border-t border-brand-white/15 pt-3">
+                    <div className="flex items-center gap-2">
+                      <Clock className="h-5 w-5 text-brand-blue" aria-hidden="true" />
+                      <span className="text-3xl font-black tabular-nums tracking-tight text-brand-white">
+                        {formatTime(selected)}
+                      </span>
                     </div>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => setStep(2)}>
-                    Cambiar
-                  </Button>
-                </Card>
-              )}
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="m-0 text-xl font-black uppercase tracking-tight text-brand-ink">
-                    ¿Cuándo vienes?
-                  </h2>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label="Semana anterior"
-                      disabled={!canPrevWeek}
-                      onClick={() => shiftWeek(-7)}
-                      className="px-2 py-1.5"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      aria-label="Semana siguiente"
-                      disabled={!canNextWeek}
-                      onClick={() => shiftWeek(7)}
-                      className="px-2 py-1.5"
-                    >
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-extrabold uppercase tracking-wider text-brand-blue">
-                    {visibleDays[0]?.monthLabel ?? ""}
-                  </span>
-                  <label className="inline-flex items-center gap-1.5 text-brand-ink/70">
-                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="sr-only">Elegir fecha exacta</span>
-                    <input
-                      type="date"
-                      value={date}
-                      min={today}
-                      max={maxDate}
-                      onChange={(event) => handleDateInput(event.target.value)}
-                      className="rounded-md border border-brand-border bg-brand-white px-2 py-1 text-xs text-brand-ink"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-7 gap-1">
-                  {visibleDays.map((day) => {
-                    const active = day.date === date;
-                    return (
-                      <button
-                        key={day.date}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setDate(day.date)}
-                        className={`flex flex-col items-center rounded-lg border px-1 py-2 text-center transition-colors ${
-                          active
-                            ? "border-brand-blue bg-brand-blue text-brand-white"
-                            : "border-brand-border bg-brand-white text-brand-ink hover:bg-brand-surface"
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase opacity-80">
-                          {day.weekdayShort}
-                        </span>
-                        <span className="text-sm font-black">{day.dayNumber}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {slotsLoading ? (
-                <Card padding="md" className="flex justify-center py-6">
-                  <Spinner size="sm" label="Buscando horarios disponibles..." />
-                </Card>
-              ) : slots.length === 0 ? (
-                <Card padding="md">
-                  <p className="m-0 text-sm text-brand-ink/70">
-                    No hay horarios disponibles para esa fecha. Prueba otro día.
-                  </p>
-                </Card>
-              ) : (
-                <div className="space-y-4">
-                  {groupedSlots.morning.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="m-0 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-ink/75">
-                        <Sun className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />
-                        <span>Mañana</span>
-                      </p>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {groupedSlots.morning.map((slot) => {
-                          const active = selected === slot.startsAt;
-                          return (
-                            <button
-                              key={slot.startsAt}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setSelected(slot.startsAt)}
-                              className={`rounded-lg border px-2 py-2.5 text-sm font-bold transition-colors ${
-                                active
-                                  ? "border-brand-blue bg-brand-blue text-brand-white"
-                                  : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-blue/50 hover:bg-brand-surface"
-                              }`}
-                            >
-                              {formatTime(slot.startsAt)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {groupedSlots.afternoon.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="m-0 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-ink/75">
-                        <Sunset className="h-3.5 w-3.5 text-brand-red" aria-hidden="true" />
-                        <span>Tarde</span>
-                      </p>
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {groupedSlots.afternoon.map((slot) => {
-                          const active = selected === slot.startsAt;
-                          return (
-                            <button
-                              key={slot.startsAt}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setSelected(slot.startsAt)}
-                              className={`rounded-lg border px-2 py-2.5 text-sm font-bold transition-colors ${
-                                active
-                                  ? "border-brand-blue bg-brand-blue text-brand-white"
-                                  : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-blue/50 hover:bg-brand-surface"
-                              }`}
-                            >
-                              {formatTime(slot.startsAt)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {selected && (
-                <p className="m-0 text-center text-xs font-medium capitalize text-brand-ink/75">
-                  {formatLongBusinessDate(selected)} · {formatTime(selected)}
-                </p>
-              )}
-
-              <div className="flex gap-2 pt-1">
-                <Button variant="secondary" size="lg" onClick={() => setStep(2)}>
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  <span>Atrás</span>
-                </Button>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  disabled={!selected}
-                  onClick={() => {
-                    setNotice(null);
-                    setStep(4);
-                  }}
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {step === 4 && selectedBarber && selectedService && selected && (
-            <div className="space-y-4">
-              <h2 className="m-0 text-xl font-black uppercase tracking-tight text-brand-ink">
-                Revisa tu cita
-              </h2>
-
-              <Card variant="dark" padding="lg" className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="m-0 text-xs text-brand-white/70">Tu barbero</p>
-                    <p className="m-0 truncate text-xl font-black uppercase text-brand-white">
-                      {selectedBarber.name}
-                    </p>
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border-2 border-brand-red bg-brand-white/10 text-lg font-black text-brand-white"
-                  >
-                    {barberInitials(selectedBarber.name)}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 border-t border-brand-white/15 pt-3">
-                  <Clock className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-                  <span className="text-3xl font-black tracking-tight text-brand-white">
-                    {formatTime(selected)}
-                  </span>
-                </div>
-              </Card>
-
-              <Card padding="md">
-                <dl className="m-0 divide-y divide-brand-border text-sm">
-                  <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-                    <dt className="text-brand-ink/65">Día</dt>
-                    <dd className="m-0 text-right font-semibold capitalize text-brand-ink">
-                      {formatLongBusinessDate(selected)}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-brand-ink/65">Servicio</dt>
-                    <dd className="m-0 text-right font-semibold text-brand-ink">
-                      {selectedService.name} · {selectedService.durationMin} min
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 py-2.5">
-                    <dt className="text-brand-ink/65">Precio</dt>
-                    <dd className="m-0 text-right font-black text-brand-ink">
+                    <span className="rounded-lg bg-brand-white/10 px-2.5 py-1 text-base font-black tabular-nums text-brand-white">
                       {formatMoney(selectedService.priceCents)}
-                    </dd>
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-                    <dt className="text-brand-ink/65">A nombre de</dt>
-                    <dd className="m-0 text-right font-semibold text-brand-ink">{clientName}</dd>
-                  </div>
-                </dl>
-              </Card>
+                </Card>
 
-              <p className="m-0 text-center text-xs text-brand-ink/65">
-                Podrás cancelar sin costo hasta 4 horas antes desde Mis citas.
-              </p>
+                <div className="rounded-xl border border-brand-border bg-brand-surface px-4 py-1">
+                  <dl className="m-0 divide-y divide-brand-border text-sm">
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-brand-ink/65">Día</dt>
+                      <dd className="m-0 text-right font-semibold capitalize text-brand-ink">
+                        {formatLongBusinessDate(selected)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-brand-ink/65">Servicio</dt>
+                      <dd className="m-0 text-right font-semibold text-brand-ink">
+                        {selectedService.name} ·{" "}
+                        <span className="tabular-nums text-brand-ink/75">
+                          {`${selectedService.durationMin} min`}
+                        </span>
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-brand-ink/65">Precio</dt>
+                      <dd className="m-0 text-right text-base font-black tabular-nums text-brand-blue-dark">
+                        {formatMoney(selectedService.priceCents)}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-brand-ink/65">A nombre de</dt>
+                      <dd className="m-0 text-right font-semibold text-brand-ink">{clientName}</dd>
+                    </div>
+                  </dl>
+                </div>
 
-              <div className="flex gap-2 pt-1">
-                <Button variant="secondary" size="lg" disabled={busy} onClick={() => setStep(3)}>
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  <span>Atrás</span>
-                </Button>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  loading={busy}
-                  onClick={() => void reserve()}
-                >
-                  <span>{busy ? "Reservando..." : "Confirmar cita"}</span>
-                  {!busy && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
-                </Button>
-              </div>
-            </div>
-          )}
-        </>
-      )}
+                <p className="m-0 text-center text-xs text-brand-ink/65">
+                  Podrás cancelar sin costo hasta 4 horas antes desde Mis citas.
+                </p>
+
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    disabled={busy}
+                    onClick={() => setStep(3)}
+                    className="h-[50px] rounded-[10px]"
+                  >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Atrás</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    fullWidth
+                    loading={busy}
+                    onClick={() => void reserve()}
+                    className="h-[50px] justify-between rounded-[10px] px-4 text-sm font-bold"
+                  >
+                    <span>{busy ? "Reservando..." : "Confirmar cita"}</span>
+                    {!busy && <ArrowRight className="h-5 w-5" aria-hidden="true" />}
+                  </Button>
+                </div>
+              </>
+            )}
+
+            <footer className="flex items-center justify-between gap-2 border-t border-brand-border pt-3 text-[9px] font-bold uppercase tracking-[0.1em] text-brand-ink/55">
+              <span className="truncate">{shopCredit}</span>
+              <span className="shrink-0">VERSIÓN LITE</span>
+            </footer>
+          </div>
+        )}
+      </Card>
     </section>
   );
 }

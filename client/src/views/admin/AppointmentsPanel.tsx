@@ -257,17 +257,17 @@ export function AppointmentsPanel() {
                           {STATUS_LABELS[appointment.status]}
                         </Badge>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-brand-ink">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 font-bold">
                           <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
                           {`Cliente: ${clientLabel}`}
                         </span>
                         <span className="text-brand-ink/80">{`Barbero: ${barberLabel}`}</span>
-                        <span className="inline-flex items-center gap-1.5 text-brand-ink/80">
-                          <Scissors className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
+                          <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
                           {`${serviceLabel} · ${appointment.durationMin} min`}
                         </span>
-                        <span className="font-bold text-brand-ink">
+                        <span className="rounded-md bg-brand-ink px-2 py-0.5 text-xs font-black tabular-nums text-brand-white">
                           {formatMoney(appointment.priceCents)}
                         </span>
                       </div>

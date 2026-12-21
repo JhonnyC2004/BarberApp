@@ -14,10 +14,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border border-brand-blue bg-brand-blue text-brand-white hover:bg-brand-blue-dark hover:border-brand-blue-dark",
-  secondary: "border border-brand-border bg-brand-white text-brand-ink hover:bg-brand-surface",
+    "border border-brand-blue bg-brand-blue text-brand-white shadow-xs hover:bg-brand-blue-dark hover:border-brand-blue-dark hover:shadow-sm",
+  secondary:
+    "border border-brand-border bg-brand-white text-brand-ink shadow-2xs hover:border-brand-ink/25 hover:bg-brand-surface",
   danger:
-    "border border-brand-red bg-brand-red text-brand-white hover:bg-brand-red-dark hover:border-brand-red-dark",
+    "border border-brand-red bg-brand-red text-brand-white shadow-xs hover:bg-brand-red-dark hover:border-brand-red-dark hover:shadow-sm",
   ghost: "border border-transparent bg-transparent text-brand-ink hover:bg-brand-surface",
 };
 
@@ -40,9 +41,9 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = disabled || loading;
   const classes = [
-    "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors cursor-pointer",
+    "tactile-press inline-flex items-center justify-center gap-2 rounded-lg font-semibold cursor-pointer select-none",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue",
-    "disabled:opacity-55 disabled:cursor-not-allowed",
+    "disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none",
     VARIANT_CLASSES[variant],
     SIZE_CLASSES[size],
     fullWidth ? "w-full" : "",

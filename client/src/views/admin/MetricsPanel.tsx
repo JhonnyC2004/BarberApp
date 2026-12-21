@@ -10,7 +10,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AdminMetricsDto, MetricsPeriod } from "../../../../shared/contracts";
 import { api } from "../../api";
-import { Alert, Badge, Button, Card, Spinner } from "../../components/ui";
+import { Alert, Badge, Button, Card, Skeleton } from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 import { formatMoney, toBusinessDate } from "../../format";
 
@@ -100,9 +100,9 @@ export function MetricsPanel() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setPeriod(option.value)}
-                    className={`rounded-md px-3 py-1.5 text-sm font-bold transition-colors ${
+                    className={`tactile-press cursor-pointer rounded-md px-3 py-1.5 text-sm font-bold ${
                       active
-                        ? "bg-brand-ink text-brand-white"
+                        ? "bg-brand-ink text-brand-white shadow-2xs"
                         : "bg-transparent text-brand-ink hover:bg-brand-white"
                     }`}
                   >
@@ -158,11 +158,28 @@ export function MetricsPanel() {
       )}
 
       {loading && !metrics ? (
-        <Card padding="lg" className="flex items-center justify-center">
-          <Spinner label="Cargando métricas..." />
-        </Card>
+        <div className="space-y-4" role="status" aria-live="polite">
+          <span className="sr-only">Cargando métricas...</span>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Card key={index} padding="md" className="space-y-2.5">
+                <Skeleton className="h-3.5 w-28" />
+                <Skeleton className="h-8 w-24" />
+                <Skeleton className="h-3 w-36" />
+              </Card>
+            ))}
+          </div>
+          <Card padding="md" className="space-y-3">
+            <Skeleton className="h-4 w-44" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Skeleton key={index} className="h-16 rounded-lg" />
+              ))}
+            </div>
+          </Card>
+        </div>
       ) : metrics ? (
-        <>
+        <div className={`space-y-4 transition-opacity duration-150 ${loading ? "opacity-75" : ""}`}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card variant="dark" padding="md" className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -171,7 +188,7 @@ export function MetricsPanel() {
                 </span>
                 <DollarSign className="h-4 w-4 text-brand-white/80" aria-hidden="true" />
               </div>
-              <p className="m-0 text-2xl font-black tracking-tight text-brand-white">
+              <p className="m-0 text-3xl font-black tabular-nums tracking-tight text-brand-white">
                 {formatMoney(metrics.estimatedRevenueCents)}
               </p>
               <p className="m-0 text-xs text-brand-white/70">Suma de citas completadas</p>
@@ -184,7 +201,7 @@ export function MetricsPanel() {
                 </span>
                 <CheckCircle2 className="h-4 w-4 text-brand-blue" aria-hidden="true" />
               </div>
-              <p className="m-0 text-2xl font-black tracking-tight text-brand-ink">
+              <p className="m-0 text-3xl font-black tabular-nums tracking-tight text-brand-ink">
                 {metrics.completedCount}
               </p>
               <p className="m-0 text-xs text-brand-ink/70">Citas en estado Completada</p>
@@ -197,7 +214,7 @@ export function MetricsPanel() {
                 </span>
                 <Users className="h-4 w-4 text-brand-blue" aria-hidden="true" />
               </div>
-              <p className="m-0 text-2xl font-black tracking-tight text-brand-ink">
+              <p className="m-0 text-3xl font-black tabular-nums tracking-tight text-brand-ink">
                 {metrics.distinctClients}
               </p>
               <p className="m-0 text-xs text-brand-ink/70">Excluye citas canceladas</p>
@@ -210,10 +227,21 @@ export function MetricsPanel() {
                 </span>
                 <Gauge className="h-4 w-4 text-brand-red" aria-hidden="true" />
               </div>
-              <p className="m-0 text-2xl font-black tracking-tight text-brand-ink">
+              <p className="m-0 text-3xl font-black tabular-nums tracking-tight text-brand-ink">
                 {`${metrics.occupancyPercent}%`}
               </p>
-              <p className="m-0 text-xs text-brand-ink/70">
+              <div aria-hidden="true" className="grid grid-cols-10 gap-1 pt-0.5">
+                {Array.from({ length: 10 }).map((_, index) => {
+                  const filled = index < Math.round(metrics.occupancyPercent / 10);
+                  return (
+                    <span
+                      key={index}
+                      className={`h-1.5 rounded-full ${filled ? "bg-brand-blue" : "bg-brand-border"}`}
+                    />
+                  );
+                })}
+              </div>
+              <p className="m-0 text-xs tabular-nums text-brand-ink/70">
                 {`${metrics.occupiedMinutes} / ${metrics.availableMinutes} min`}
               </p>
             </Card>
@@ -224,37 +252,37 @@ export function MetricsPanel() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               <div className="rounded-lg border border-brand-border bg-brand-surface p-3">
                 <p className="m-0 text-xs font-medium text-brand-ink/70">Total</p>
-                <p className="m-0 mt-1 text-lg font-black text-brand-ink">
+                <p className="m-0 mt-1 text-xl font-black tabular-nums text-brand-ink">
                   {metrics.totalAppointments}
                 </p>
               </div>
               <div className="rounded-lg border border-brand-border bg-brand-surface p-3">
                 <p className="m-0 text-xs font-medium text-brand-blue-dark">Confirmadas</p>
-                <p className="m-0 mt-1 text-lg font-black text-brand-blue">
+                <p className="m-0 mt-1 text-xl font-black tabular-nums text-brand-blue">
                   {metrics.confirmedCount}
                 </p>
               </div>
               <div className="rounded-lg border border-brand-border bg-brand-surface p-3">
                 <p className="m-0 text-xs font-medium text-brand-ink/70">Completadas</p>
-                <p className="m-0 mt-1 text-lg font-black text-brand-ink">
+                <p className="m-0 mt-1 text-xl font-black tabular-nums text-brand-ink">
                   {metrics.completedCount}
                 </p>
               </div>
               <div className="rounded-lg border border-brand-border bg-brand-surface p-3">
                 <p className="m-0 text-xs font-medium text-brand-red-dark">Canceladas</p>
-                <p className="m-0 mt-1 text-lg font-black text-brand-red">
+                <p className="m-0 mt-1 text-xl font-black tabular-nums text-brand-red">
                   {metrics.cancelledCount}
                 </p>
               </div>
               <div className="rounded-lg border border-brand-border bg-brand-surface p-3">
                 <p className="m-0 text-xs font-medium text-brand-red-dark">No show</p>
-                <p className="m-0 mt-1 text-lg font-black text-brand-red-dark">
+                <p className="m-0 mt-1 text-xl font-black tabular-nums text-brand-red-dark">
                   {metrics.noShowCount}
                 </p>
               </div>
             </div>
           </Card>
-        </>
+        </div>
       ) : (
         <Card padding="lg" className="text-center">
           <p className="m-0 text-sm text-brand-ink/70">Sin datos de métricas disponibles.</p>

@@ -34,6 +34,8 @@ desarrollador responsable del mantenimiento.
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
 - Reporte de revisión/handoff activo: [`docs/REVIEW_CURRENT.md`](docs/REVIEW_CURRENT.md)
   (lo escribe el Tester/Auditor; se limpia al cerrar cada incremento).
+- Guía de diseño visual, UX y microinteracciones del frontend:
+  [`docs/UI_DESIGN_MOTION_SKILL.md`](docs/UI_DESIGN_MOTION_SKILL.md).
 - Roles multiagente de OpenCode: `.opencode/agents/` (ver §10); comandos del flujo
   en `.opencode/commands/` (`/inc-construir`, `/inc-auditar`, `/inc-corregir`, `/inc-cerrar`).
 

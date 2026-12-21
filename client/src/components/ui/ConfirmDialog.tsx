@@ -67,8 +67,12 @@ export function ConfirmDialog({
           onCancel();
         }
       }}
-      className="m-auto w-full max-w-md rounded-xl border border-brand-border bg-brand-white p-0 text-brand-ink shadow-xl"
+      className="dialog-surface m-auto w-full max-w-md overflow-hidden rounded-xl border border-brand-border bg-brand-white p-0 text-brand-ink shadow-2xl"
     >
+      <div
+        aria-hidden="true"
+        className={`h-1.5 w-full ${tone === "danger" ? "bg-brand-red" : "bg-brand-blue"}`}
+      />
       <div className="space-y-4 p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 id={titleId} className="m-0 text-lg font-bold text-brand-ink">

@@ -12,12 +12,65 @@
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+@keyframes step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes confirm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes skeleton-wave {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: light;
     font-family: var(--font-sans);
     background-color: var(--color-brand-surface);
     color: var(--color-brand-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
@@ -27,7 +80,116 @@
 }
 
 @layer components {
+  /* Cinta clásica de barbería (azul / blanco / rojo) sin imágenes ni estilos inline */
+  .barber-stripe {
+    background-image: repeating-linear-gradient(
+      135deg,
+      var(--color-brand-blue) 0px,
+      var(--color-brand-blue) 14px,
+      var(--color-brand-white) 14px,
+      var(--color-brand-white) 22px,
+      var(--color-brand-red) 22px,
+      var(--color-brand-red) 36px,
+      var(--color-brand-white) 36px,
+      var(--color-brand-white) 44px
+    );
+  }
+
+  /* Transición corta de entrada entre pasos del wizard y pestañas */
+  .motion-step {
+    animation: step-enter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Énfasis compositado para el check de confirmación */
+  .motion-pop {
+    animation: confirm-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Feedback táctil al pulsar controles y tarjetas seleccionables */
+  .tactile-press {
+    transition:
+      transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .tactile-press:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  .selectable-tile {
+    transition:
+      transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 160ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .selectable-tile:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+
+  .selectable-tile:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  /* Skeleton loader estático compatible con CSP style-src 'self' */
+  .skeleton-shimmer {
+    background-color: var(--color-brand-border);
+    background-image: linear-gradient(
+      90deg,
+      #e2e8f0 0%,
+      #f1f5f9 45%,
+      #f8fafc 50%,
+      #f1f5f9 55%,
+      #e2e8f0 100%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-wave 1.5s ease-in-out infinite;
+  }
+
+  /* Modal <dialog> nativo con animación corta de apertura y backdrop */
+  dialog.dialog-surface[open] {
+    animation: dialog-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
   dialog::backdrop {
-    background: rgb(11 13 18 / 55%);
+    background: rgb(11 13 18 / 58%);
+    backdrop-filter: blur(2px);
+    animation: backdrop-enter 160ms ease-out both;
+  }
+}
+
+/* Soporte obligatorio de accesibilidad para usuarios con reducción de movimiento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .motion-step,
+  .motion-pop,
+  dialog.dialog-surface[open],
+  dialog::backdrop {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .tactile-press:not(:disabled):active,
+  .selectable-tile:not(:disabled):hover,
+  .selectable-tile:not(:disabled):active {
+    transform: none !important;
+  }
+
+  .skeleton-shimmer {
+    animation: none !important;
+    background-image: none !important;
   }
 }

@@ -1,6 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Alert, Badge, Button, Card, ConfirmDialog, MoneyInput, Spinner } from "./index";
+import { Alert, Badge, Button, Card, ConfirmDialog, MoneyInput, Skeleton, Spinner } from "./index";
 
 describe("componentes base UI (smoke SSR, INC-18)", () => {
   it("renderiza Button en todas sus variantes y deshabilita en estado loading", () => {
@@ -116,6 +116,7 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
       />,
     );
     expect(opened).toContain("<dialog");
+    expect(opened).toContain("dialog-surface");
     expect(opened).toContain("Desactivar servicio");
     expect(opened).toContain("Ya no aparecerá para nuevas reservas.");
     expect(opened).toContain("Desactivar");
@@ -155,5 +156,12 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(invalid).toContain('aria-invalid="true"');
     expect(invalid).toContain("Máximo 2 decimales");
     expect(invalid).toContain('role="alert"');
+  });
+
+  it("renderiza Skeleton decorativo por defecto y sin estilos inline", () => {
+    const html = renderToString(<Skeleton className="h-10 w-24" />);
+    expect(html).toContain("skeleton-shimmer");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain("style=");
   });
 });

@@ -5,4 +5,5 @@ export { Card, type CardPadding, type CardProps, type CardVariant } from "./Card
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmDialogTone } from "./ConfirmDialog";
 export { formatCentsToUsdInput, parseUsdToCents } from "./money";
 export { MoneyInput, type MoneyInputProps } from "./MoneyInput";
+export { Skeleton, type SkeletonProps } from "./Skeleton";
 export { Spinner, type SpinnerProps, type SpinnerSize } from "./Spinner";

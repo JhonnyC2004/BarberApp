@@ -14,7 +14,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { canCloseAt, isPendingClose } from "../agenda";
 import { ApiClientError, api } from "../api";
-import { Alert, Badge, Button, Card, Spinner, type BadgeVariant } from "../components/ui";
+import { Alert, Badge, Button, Card, Skeleton, type BadgeVariant } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import {
   BUSINESS_UTC_OFFSET,
@@ -146,20 +146,25 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
 
   const pending = appointments.filter((item) => isPendingClose(item, now));
   const pendingIds = new Set(pending.map((item) => item.id));
+  const completedCount = appointments.filter((item) => item.status === "COMPLETED").length;
   const visible = onlyPending ? pending : appointments;
+  const isToday = date === toBusinessDate(now);
 
   return (
     <section className="space-y-4">
-      <Card padding="md" className="space-y-4">
+      <Card padding="md" className="relative overflow-hidden space-y-4">
+        <div aria-hidden="true" className="barber-stripe -mx-4 -mt-4 mb-2 h-1 sm:-mx-5 sm:-mt-5" />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-blue">
+            <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
               Agenda diaria · America/Guayaquil
             </p>
-            <h2 className="m-0 mt-0.5 text-xl font-black tracking-tight text-brand-ink">
+            <h2 className="m-0 mt-0.5 text-2xl font-black tracking-tight text-brand-ink">
               Mi agenda
             </h2>
-            <p className="m-0 mt-1 text-sm text-brand-ink/70">{formatHeadingDate(date)}</p>
+            <p className="m-0 mt-1 text-sm font-medium capitalize text-brand-ink/75">
+              {formatHeadingDate(date)}
+            </p>
           </div>
           <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadAgenda()}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -219,9 +224,13 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
             />
             <span>Solo pendientes de cierre</span>
           </label>
-          <span className="text-xs font-medium text-brand-ink/70">
-            {`${appointments.length} ${appointments.length === 1 ? "cita" : "citas"} en el día`}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold tabular-nums">
+            <Badge variant="neutral">
+              {`${appointments.length} ${appointments.length === 1 ? "cita" : "citas"}`}
+            </Badge>
+            <Badge variant="dark">{`${completedCount} completadas`}</Badge>
+            {pending.length > 0 && <Badge variant="red">{`${pending.length} pendientes`}</Badge>}
+          </div>
         </div>
       </Card>
 
@@ -261,14 +270,69 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
       )}
 
       {loading && appointments.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center">
-          <Spinner label="Cargando agenda..." />
-        </Card>
+        <div className="grid gap-3" role="status" aria-live="polite">
+          <span className="sr-only">Cargando agenda...</span>
+          {Array.from({ length: 3 }).map((_, index) => (
+            <Card key={index} padding="md" className="space-y-2.5">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-5 w-32" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-16" />
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : visible.length === 0 ? (
-        <Card padding="lg" className="text-center">
-          <p className="m-0 text-sm text-brand-ink/70">
-            {onlyPending ? "No hay citas pendientes de cierre." : "No hay citas para este día."}
-          </p>
+        <Card padding="lg" className="space-y-3 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-brand-border bg-brand-surface text-brand-blue">
+            <Calendar className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <p className="m-0 text-sm font-bold text-brand-ink">
+              {onlyPending ? "No hay citas pendientes de cierre." : "No hay citas para este día."}
+            </p>
+            <p className="m-0 text-xs text-brand-ink/70">
+              {onlyPending
+                ? "Todas las citas vencidas de esta fecha ya están al día."
+                : "Usa el selector de fecha para revisar otros días o vuelve al día actual."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            {onlyPending ? (
+              <Button variant="secondary" size="sm" onClick={() => setOnlyPending(false)}>
+                Ver todas las citas
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setOnlyPending(false);
+                    if (isToday) {
+                      void loadAgenda();
+                    } else {
+                      setDate(toBusinessDate(new Date()));
+                    }
+                  }}
+                >
+                  {isToday ? "Actualizar hoy" : "Ir a Hoy"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setDate((current) => shiftBusinessDate(current, 1))}
+                >
+                  Ver día siguiente
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </>
+            )}
+          </div>
         </Card>
       ) : (
         <ul className="m-0 grid list-none gap-3 p-0">
@@ -292,7 +356,7 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-base font-black text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 text-lg font-black tabular-nums tracking-tight text-brand-ink">
                           <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
                           {`${formatTime(appointment.startsAt)} – ${formatTime(appointment.endsAt)}`}
                         </span>
@@ -302,16 +366,16 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
                         {isPending && <Badge variant="red">Pendiente de cierre</Badge>}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-brand-ink">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 font-bold">
                           <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
                           {clientLabel}
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-brand-ink/80">
-                          <Scissors className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                        <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
+                          <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
                           {`${serviceLabel} · ${appointment.durationMin} min`}
                         </span>
-                        <span className="font-bold text-brand-ink">
+                        <span className="rounded-md bg-brand-ink px-2 py-0.5 text-xs font-black tabular-nums text-brand-white">
                           {formatMoney(appointment.priceCents)}
                         </span>
                       </div>

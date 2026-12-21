@@ -11,7 +11,7 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
 
 const VARIANT_CLASSES: Record<CardVariant, string> = {
   default: "bg-brand-white border border-brand-border text-brand-ink shadow-xs",
-  dark: "bg-brand-ink border border-brand-ink text-brand-white shadow-sm",
+  dark: "bg-brand-ink border border-brand-ink text-brand-white shadow-md ring-1 ring-brand-white/10",
   accent:
     "bg-brand-white border border-brand-border border-l-4 border-l-brand-blue text-brand-ink shadow-xs",
 };

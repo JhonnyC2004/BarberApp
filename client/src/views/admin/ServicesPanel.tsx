@@ -219,16 +219,23 @@ export function ServicesPanel() {
             <li key={service.id}>
               <Card padding="sm">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-sm font-bold text-brand-ink">{service.name}</strong>
+                      <strong className="text-sm font-extrabold text-brand-ink">
+                        {service.name}
+                      </strong>
                       <Badge variant={service.active ? "blue" : "red"}>
                         {service.active ? "ACTIVO" : "INACTIVO"}
                       </Badge>
                     </div>
-                    <p className="m-0 text-sm text-brand-ink/80">
-                      {`${service.durationMin} min · ${formatMoney(service.priceCents)}`}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 font-semibold tabular-nums text-brand-ink/80">
+                        {`${service.durationMin} min`}
+                      </span>
+                      <span className="rounded-md bg-brand-ink px-2 py-0.5 font-black tabular-nums text-brand-white">
+                        {formatMoney(service.priceCents)}
+                      </span>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
