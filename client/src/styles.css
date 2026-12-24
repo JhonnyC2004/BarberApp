@@ -10,6 +10,8 @@
   --color-brand-red-dark: #b91c1c;
   --color-brand-border: #e2e8f0;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --shadow-card: 0 1px 2px rgb(11 13 18 / 5%), 0 10px 28px -16px rgb(11 13 18 / 18%);
+  --shadow-cta: 0 10px 24px -10px rgb(29 78 216 / 55%);
 }
 
 @keyframes step-enter {
@@ -80,6 +82,15 @@
 }
 
 @layer components {
+  /* Titulares display de estilo editorial clásico (Lovable) */
+  .titular {
+    font-weight: 900;
+    font-style: italic;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+
   /* Cinta clásica de barbería (azul / blanco / rojo) sin imágenes ni estilos inline */
   .barber-stripe {
     background-image: repeating-linear-gradient(
