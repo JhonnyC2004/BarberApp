@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, LogOut, Scissors } from "lucide-react";
+import { CalendarDays, LogOut, Scissors } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
@@ -50,52 +50,50 @@ export function authStateFromBootstrapError(error: unknown): AuthState {
 
 interface TopBarProps {
   shopName: string;
+  shopAddress?: string | null;
   userName?: string;
   roleLabel?: string;
   onLogout?: () => void;
 }
 
-function TopBar({ shopName, userName, roleLabel, onLogout }: TopBarProps) {
+function TopBar({ shopName, shopAddress, userName, roleLabel, onLogout }: TopBarProps) {
+  const subtitle = shopAddress ? `BARBERÍA · ${shopAddress}` : "BARBERÍA";
+
   return (
-    <header className="mb-5 border-b border-brand-border bg-brand-white shadow-2xs">
-      <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
-      <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <header className="mb-5 border-b border-brand-border bg-brand-white">
+      {/* Franja superior exacta del frame Figma 3:73 (azul flexible + remate rojo 40px) */}
+      <div aria-hidden="true" className="flex h-[3px] w-full">
+        <span className="flex-1 bg-brand-blue" />
+        <span className="w-[40px] shrink-0 bg-brand-red" />
+      </div>
+      <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-[10px] px-[22px]">
+        <div className="flex min-w-0 flex-1 items-center gap-[10px]">
           <span
             aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-ink text-xs font-black tracking-tight text-brand-white shadow-xs ring-2 ring-brand-blue/25"
+            className="flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-brand-ink text-[15px] font-bold leading-[19px] tracking-[-0.8px] text-brand-white"
           >
             {barberInitials(shopName)}
           </span>
-          <div className="min-w-0">
-            <h1 className="m-0 truncate text-base font-black tracking-tight text-brand-ink sm:text-lg">
+          <div className="min-w-0 flex-1 space-y-px">
+            <h1 className="m-0 truncate text-[17px] font-bold leading-[21px] tracking-[-0.4px] text-brand-ink">
               {shopName}
             </h1>
-            <p className="m-0 hidden text-[11px] font-semibold uppercase tracking-wider text-brand-ink/55 sm:block">
-              Barbería clásica
+            <p className="m-0 truncate text-[8px] font-bold uppercase leading-[10px] tracking-[1.15px] text-brand-ink/60">
+              {subtitle}
             </p>
           </div>
         </div>
         {userName && onLogout && (
           <>
-            {/* Menú compacto en móvil (360 px): iniciales + rol breve, sin saludo largo */}
+            {/* Botón @menu 44×44 exacto del frame Figma 3:82 en móvil */}
             <details className="relative sm:hidden">
               <summary
                 aria-label="Menú de sesión"
-                className="tactile-press inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface px-2.5 py-1.5 text-xs font-bold text-brand-ink [&::-webkit-details-marker]:hidden"
+                className="tactile-press flex size-[44px] cursor-pointer list-none flex-col items-start justify-center gap-[4px] rounded-[9px] border border-brand-border bg-brand-white p-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue [&::-webkit-details-marker]:hidden"
               >
-                <span
-                  aria-hidden="true"
-                  className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-ink text-[10px] font-black text-brand-white"
-                >
-                  {barberInitials(userName)}
-                </span>
-                {roleLabel && (
-                  <span className="max-w-[72px] truncate text-[11px] font-bold text-brand-ink/80">
-                    {roleLabel}
-                  </span>
-                )}
-                <ChevronDown className="h-3.5 w-3.5 text-brand-ink/70" aria-hidden="true" />
+                <span aria-hidden="true" className="block h-[1.5px] w-[18px] bg-brand-ink" />
+                <span aria-hidden="true" className="block h-[1.5px] w-[18px] bg-brand-ink" />
+                <span aria-hidden="true" className="block h-[1.5px] w-[12px] bg-brand-ink" />
               </summary>
               <div className="absolute right-0 z-20 mt-2 w-56 space-y-2.5 rounded-xl border border-brand-border bg-brand-white p-3 shadow-lg">
                 <div className="space-y-0.5">
@@ -155,12 +153,12 @@ export function AppContent({
   onAuthenticated,
   onBooked,
 }: AppContentProps) {
-  const { shopName } = getShopConfig();
+  const { shopName, shopAddress } = getShopConfig();
 
   if (auth.kind === "loading") {
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
+        <TopBar shopName={shopName} shopAddress={shopAddress} />
         <main className="mx-auto flex max-w-md justify-center px-4 py-12">
           <Spinner size="md" label="Cargando..." />
         </main>
@@ -171,7 +169,7 @@ export function AppContent({
   if (auth.kind === "error") {
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
+        <TopBar shopName={shopName} shopAddress={shopAddress} />
         <main className="mx-auto max-w-md px-4 pb-10">
           <Alert variant="error" title="Error de conexión">
             {auth.message}
@@ -184,7 +182,7 @@ export function AppContent({
   if (auth.kind === "anonymous") {
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
+        <TopBar shopName={shopName} shopAddress={shopAddress} />
         <main className="mx-auto max-w-md space-y-4 px-4 pb-10">
           <div className="space-y-1">
             <h2 className="m-0 text-2xl font-black uppercase tracking-tight text-brand-ink">
@@ -203,7 +201,12 @@ export function AppContent({
   if (auth.kind === "other") {
     return (
       <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} userName={auth.user.name} onLogout={onLogout} />
+        <TopBar
+          shopName={shopName}
+          shopAddress={shopAddress}
+          userName={auth.user.name}
+          onLogout={onLogout}
+        />
         <main className="mx-auto max-w-md px-4 pb-10">
           <Alert variant="info">
             Esta sección es solo para clientes. Sesión activa: {auth.user.name}.
@@ -220,6 +223,7 @@ export function AppContent({
       <div className="min-h-screen bg-brand-surface text-brand-ink">
         <TopBar
           shopName={shopName}
+          shopAddress={shopAddress}
           userName={auth.user.name}
           roleLabel="Admin"
           onLogout={onLogout}
@@ -238,6 +242,7 @@ export function AppContent({
       <div className="min-h-screen bg-brand-surface text-brand-ink">
         <TopBar
           shopName={shopName}
+          shopAddress={shopAddress}
           userName={auth.user.name}
           roleLabel="Barbero"
           onLogout={onLogout}
@@ -254,6 +259,7 @@ export function AppContent({
     <div className="min-h-screen bg-brand-surface text-brand-ink">
       <TopBar
         shopName={shopName}
+        shopAddress={shopAddress}
         userName={auth.user.name}
         roleLabel="Cliente"
         onLogout={onLogout}

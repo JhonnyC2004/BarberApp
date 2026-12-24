@@ -32,7 +32,7 @@ import {
   getShopConfig,
   groupSlotsByPeriod,
 } from "../booking";
-import { Alert, Badge, Button, Card, Skeleton } from "../components/ui";
+import { Alert, Button, Card, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatMoney, formatTime, shiftBusinessDate, toBusinessDate } from "../format";
 
@@ -61,21 +61,21 @@ const PROGRESS_STEPS: ReadonlyArray<{ index: 1 | 2 | 3 | 4; label: string }> = [
 
 function StepProgress({ step }: { step: 1 | 2 | 3 | 4 }) {
   return (
-    <div className="space-y-1" aria-label={`Paso ${step} de 4`}>
+    <div className="w-full" aria-label={`Paso ${step} de 4`}>
       <span className="sr-only">{`Paso ${step}/4`}</span>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-4 gap-[6px]">
         {PROGRESS_STEPS.map(({ index, label }) => {
           const isActive = index === step;
           const isCompleted = index < step;
           return (
-            <div key={index} className="space-y-1.5">
+            <div key={index} className="flex flex-col gap-[5px]">
               <span
                 className={`block h-[3px] w-full transition-colors duration-200 ${
                   isActive ? "bg-brand-blue" : isCompleted ? "bg-brand-ink" : "bg-brand-border"
                 }`}
               />
               <span
-                className={`block truncate text-[10px] leading-tight ${
+                className={`block truncate text-[10px] leading-[13px] ${
                   isActive
                     ? "font-bold text-brand-blue"
                     : isCompleted
@@ -378,11 +378,11 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   const progressStep: 1 | 2 | 3 | 4 = step === "confirmed" ? 4 : step;
   const shopCredit = shop.shopAddress
     ? `${shop.shopName.toUpperCase()} / ${shop.shopAddress.toUpperCase()}`
-    : `${shop.shopName.toUpperCase()} / QUITO, EC`;
+    : shop.shopName.toUpperCase();
 
   return (
     <section className="space-y-4">
-      <Card padding="md" className="space-y-4">
+      <Card padding="sm" className="flex flex-col gap-[15px] px-[22px] pb-[18px] pt-[21px]">
         <StepProgress step={progressStep} />
 
         {notice && (
@@ -392,75 +392,72 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
         )}
 
         {catalogLoading ? (
-          <div className="space-y-4" role="status" aria-live="polite">
+          <div className="space-y-[15px]" role="status" aria-live="polite">
             <span className="sr-only">Cargando barberos y servicios...</span>
-            <div className="space-y-2">
+            <div className="space-y-[7px]">
               <Skeleton className="h-3 w-28 rounded-full" />
-              <Skeleton className="h-10 w-52" />
-              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-[82px] w-52" />
+              <Skeleton className="h-[18px] w-44" />
             </div>
-            <Skeleton className="h-[210px] w-full rounded-xl" />
-            <div className="grid grid-cols-2 gap-2">
-              <Skeleton className="h-14 rounded-[9px]" />
-              <Skeleton className="h-14 rounded-[9px]" />
+            <Skeleton className="h-[230px] w-full rounded-[12px]" />
+            <div className="grid grid-cols-2 gap-[8px]">
+              <Skeleton className="h-[60px] rounded-[9px]" />
+              <Skeleton className="h-[60px] rounded-[9px]" />
             </div>
             <Skeleton className="h-[50px] w-full rounded-[10px]" />
           </div>
         ) : (
-          <div key={step} className="motion-step space-y-4">
+          <div key={step} className="motion-step flex flex-col gap-[15px]">
             {step === 1 && (
               <>
-                <div className="space-y-1.5">
-                  <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-blue">
+                <div className="flex flex-col gap-[7px]">
+                  <p className="m-0 text-[10px] font-bold uppercase leading-[13px] tracking-[1.2px] text-brand-blue">
                     01 / 04 · EQUIPO
                   </p>
-                  <h2 className="m-0 text-4xl font-black leading-[1.03] tracking-[-0.04em] text-brand-ink">
+                  <h2 className="m-0 text-[40px] font-bold leading-[41px] tracking-[-2.1px] text-brand-ink">
                     Elige tu
                     <br />
                     barbero.
                   </h2>
-                  <p className="m-0 text-sm text-brand-ink/70">Buen corte, en buenas manos.</p>
+                  <p className="m-0 text-[14px] font-normal leading-[18px] text-brand-ink/65">
+                    Buen corte, en buenas manos.
+                  </p>
                 </div>
 
+                {/* Retrato editorial 230px fiel a Figma 3:160 */}
                 <Card
                   variant="dark"
-                  padding="md"
-                  className="relative flex min-h-[210px] flex-col justify-between overflow-hidden rounded-xl"
+                  padding="sm"
+                  className="relative flex h-[230px] flex-col justify-between overflow-hidden rounded-[12px] p-0"
                 >
-                  <div className="relative z-10 flex items-start justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-white/80">
+                  <div className="relative z-10 flex items-start justify-between px-[16px] pt-[20px]">
+                    <div className="flex flex-col gap-[7px]">
+                      <p className="m-0 text-[10px] font-bold uppercase leading-[13px] tracking-[1.2px] text-brand-white">
                         OFICIO
                       </p>
-                      <p className="m-0 text-4xl font-black leading-none tracking-[-0.06em] text-brand-white">
+                      <p className="m-0 text-[42px] font-bold leading-[43px] tracking-[-3px] text-brand-white">
                         {`${barberInitials(shop.shopName)}.`}
                       </p>
-                      <span aria-hidden="true" className="block h-[3px] w-6 bg-brand-red" />
+                      <span aria-hidden="true" className="block h-[3px] w-[25px] bg-brand-red" />
                     </div>
 
                     <div
                       aria-hidden="true"
-                      className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl border border-brand-white/15 bg-brand-white/5 text-3xl font-black tracking-tight text-brand-white/85 shadow-inner"
+                      className="flex size-[104px] shrink-0 items-center justify-center rounded-2xl border border-brand-white/10 bg-brand-white/[0.04] text-4xl font-bold tracking-[-0.06em] text-brand-white/25"
                     >
                       {selectedBarber ? barberInitials(selectedBarber.name) : "BP"}
                     </div>
                   </div>
 
-                  <div className="relative z-10 mt-6 flex items-end justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="m-0 text-[10px] font-bold uppercase tracking-[0.12em] text-brand-white/75">
+                  <div className="relative z-10 px-[8px] pb-[8px]">
+                    <div className="inline-flex max-w-full flex-col gap-[4px] rounded-[7px] bg-brand-ink p-[8px]">
+                      <p className="m-0 text-[10px] font-bold uppercase leading-[13px] tracking-[1.2px] text-brand-white">
                         BARBERO
                       </p>
-                      <p className="m-0 truncate text-2xl font-black leading-tight tracking-tight text-brand-white">
+                      <p className="m-0 truncate text-[23px] font-bold leading-[29px] tracking-[-0.8px] text-brand-white">
                         {selectedBarber ? selectedBarber.name : "Sin barberos"}
                       </p>
                     </div>
-                    <Badge
-                      variant="dark"
-                      className="shrink-0 border-brand-white/20 bg-brand-white/10 text-[10px] text-brand-white"
-                    >
-                      30 días
-                    </Badge>
                   </div>
                 </Card>
 
@@ -474,7 +471,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                   <div
                     role="group"
                     aria-label="Barberos disponibles"
-                    className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                    className="grid grid-cols-2 gap-[8px]"
                   >
                     {barbers.map((barber, index) => {
                       const active = barber.id === barberId;
@@ -485,16 +482,16 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                           type="button"
                           aria-pressed={active}
                           onClick={() => setBarberId(barber.id)}
-                          className={`selectable-tile flex cursor-pointer flex-col items-start gap-1 rounded-[9px] p-3 text-left ${
+                          className={`selectable-tile flex cursor-pointer flex-col items-start gap-[4px] rounded-[9px] p-[12px] text-left ${
                             active
-                              ? "border-2 border-brand-blue bg-brand-blue/8 text-brand-ink shadow-xs"
+                              ? "border-2 border-brand-blue bg-brand-blue/[0.07] text-brand-ink"
                               : "border border-brand-border bg-brand-surface text-brand-ink hover:border-brand-blue/40 hover:bg-brand-white"
                           }`}
                         >
-                          <span className="text-[10px] font-bold tabular-nums tracking-[0.12em] text-brand-blue">
+                          <span className="text-[10px] font-bold tabular-nums leading-[13px] tracking-[1.2px] text-brand-blue">
                             {orderLabel}
                           </span>
-                          <span className="line-clamp-2 w-full text-[13px] font-bold leading-snug text-brand-ink">
+                          <span className="line-clamp-2 w-full text-[13px] font-bold leading-[16px] text-brand-ink">
                             {barber.name}
                           </span>
                         </button>
@@ -503,7 +500,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                   </div>
                 )}
 
-                <div className="space-y-2.5 pt-1">
+                <div className="flex flex-col gap-[7px] pt-2">
                   <Button
                     variant="primary"
                     size="lg"
@@ -513,7 +510,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                       setNotice(null);
                       setStep(2);
                     }}
-                    className="h-[50px] justify-between rounded-[10px] px-4 text-sm font-bold"
+                    className="h-[50px] justify-between rounded-[10px] px-[14px] text-[14px] font-bold leading-[18px]"
                   >
                     <span>Elegir servicio</span>
                     <ArrowRight className="h-5 w-5" aria-hidden="true" />
@@ -1004,9 +1001,9 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
               </>
             )}
 
-            <footer className="flex items-center justify-between gap-2 border-t border-brand-border pt-3 text-[9px] font-bold uppercase tracking-[0.1em] text-brand-ink/55">
+            <footer className="flex items-center justify-between gap-2 pt-1 text-[9px] font-bold uppercase leading-[11px] tracking-[0.9px] text-brand-ink/60">
               <span className="truncate">{shopCredit}</span>
-              <span className="shrink-0">VERSIÓN LITE</span>
+              <span className="shrink-0 tracking-[1px]">RESERVAS ONLINE</span>
             </footer>
           </div>
         )}
