@@ -14,7 +14,15 @@ import { useCallback, useEffect, useState } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { canCloseAt, isPendingClose } from "../agenda";
 import { ApiClientError, api } from "../api";
-import { Alert, Badge, Button, Card, Skeleton, type BadgeVariant } from "../components/ui";
+import {
+  Alert,
+  Badge,
+  BarberAvatar,
+  Button,
+  Card,
+  Skeleton,
+  type BadgeVariant,
+} from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import {
   BUSINESS_UTC_OFFSET,
@@ -28,6 +36,8 @@ import {
 interface BarberAgendaProps {
   /** Fecha inicial opcional `YYYY-MM-DD` (útil en pruebas; por defecto hoy). */
   initialDate?: string;
+  /** Nombre del barbero autenticado para mostrar su avatar de estudio en la cabecera. */
+  barberName?: string;
 }
 
 const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
@@ -35,6 +45,13 @@ const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CANCELLED: "Cancelada",
   COMPLETED: "Completada",
   NO_SHOW: "No show",
+};
+
+const STATUS_DOT: Record<AppointmentStatusDto, string> = {
+  CONFIRMED: "bg-brand-blue",
+  COMPLETED: "bg-brand-white",
+  NO_SHOW: "bg-brand-red",
+  CANCELLED: "bg-brand-ink/40",
 };
 
 const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
@@ -57,7 +74,7 @@ function formatHeadingDate(date: string): string {
  * Sin acciones de administración ni gestos swipe: el cierre de atención
  * siempre es con botones explícitos `Completada` / `No show`.
  */
-export function BarberAgenda({ initialDate }: BarberAgendaProps) {
+export function BarberAgenda({ initialDate, barberName }: BarberAgendaProps) {
   const [date, setDate] = useState<string>(() => initialDate ?? toBusinessDate(new Date()));
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
   const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
@@ -151,20 +168,29 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
   const isToday = date === toBusinessDate(now);
 
   return (
-    <section className="space-y-4">
-      <Card padding="md" className="relative overflow-hidden space-y-4">
-        <div aria-hidden="true" className="barber-stripe -mx-4 -mt-4 mb-2 h-1 sm:-mx-5 sm:-mt-5" />
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
-              Agenda diaria · America/Guayaquil
-            </p>
-            <h2 className="m-0 mt-0.5 text-2xl font-black tracking-tight text-brand-ink">
-              Mi agenda
-            </h2>
-            <p className="m-0 mt-1 text-sm font-medium capitalize text-brand-ink/75">
-              {formatHeadingDate(date)}
-            </p>
+    <section className="motion-step space-y-4">
+      <Card
+        padding="md"
+        className="relative overflow-hidden space-y-4 rounded-2xl border-t-4 border-t-brand-blue shadow-[var(--shadow-card)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {barberName && (
+              <BarberAvatar
+                name={barberName}
+                className="size-14 rounded-2xl border border-brand-border shadow-xs"
+                fallbackClassName="bg-brand-ink text-lg font-black italic text-brand-white"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
+                Agenda diaria · America/Guayaquil
+              </p>
+              <h2 className="titular m-0 mt-1 text-3xl text-brand-ink">Mi agenda</h2>
+              <p className="m-0 mt-1 truncate text-sm font-medium capitalize text-brand-ink/70">
+                {formatHeadingDate(date)}
+              </p>
+            </div>
           </div>
           <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadAgenda()}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -287,8 +313,8 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
           ))}
         </div>
       ) : visible.length === 0 ? (
-        <Card padding="lg" className="space-y-3 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-brand-border bg-brand-surface text-brand-blue">
+        <div className="space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-brand-border bg-brand-surface text-brand-blue">
             <Calendar className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
@@ -311,6 +337,7 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
                 <Button
                   variant="primary"
                   size="sm"
+                  className="cta-shine rounded-xl shadow-[var(--shadow-cta)]"
                   onClick={() => {
                     setOnlyPending(false);
                     if (isToday) {
@@ -325,6 +352,7 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
                 <Button
                   variant="secondary"
                   size="sm"
+                  className="rounded-xl"
                   onClick={() => setDate((current) => shiftBusinessDate(current, 1))}
                 >
                   Ver día siguiente
@@ -333,9 +361,12 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
               </>
             )}
           </div>
-        </Card>
+        </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
+        <ul
+          key={`${date}-${onlyPending ? "pending" : "all"}`}
+          className="stagger-list m-0 grid list-none gap-3 p-0"
+        >
           {visible.map((appointment) => {
             const isPending = pendingIds.has(appointment.id);
             const allowComplete = canCloseAt(appointment, "COMPLETED", now);
@@ -346,48 +377,75 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
             const serviceLabel =
               appointment.serviceName?.trim() || serviceNames[appointment.serviceId] || "Servicio";
 
+            const blockClass = isPending
+              ? "bg-brand-red text-brand-white"
+              : appointment.status === "CONFIRMED"
+                ? "bg-brand-ink text-brand-white"
+                : "border border-brand-border bg-brand-surface text-brand-ink/70";
+
             return (
               <li key={appointment.id}>
                 <Card
                   variant={isPending ? "accent" : "default"}
                   padding="md"
-                  className={isPending ? "border-l-brand-red" : ""}
+                  className={`rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5 ${
+                    isPending ? "border-brand-red/30 border-l-brand-red" : ""
+                  }`}
                 >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-lg font-black tabular-nums tracking-tight text-brand-ink">
-                          <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
-                          {`${formatTime(appointment.startsAt)} – ${formatTime(appointment.endsAt)}`}
+                  <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3.5">
+                      <div
+                        className={`grid w-20 shrink-0 place-content-center rounded-xl py-2.5 text-center ${blockClass}`}
+                      >
+                        <span className="inline-flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider opacity-80">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          Inicio
                         </span>
-                        <Badge variant={STATUS_BADGE[appointment.status]}>
-                          {STATUS_LABELS[appointment.status]}
-                        </Badge>
-                        {isPending && <Badge variant="red">Pendiente de cierre</Badge>}
+                        <span className="titular mt-0.5 text-xl tabular-nums">
+                          {formatTime(appointment.startsAt)}
+                        </span>
+                        <span className="mt-0.5 text-[10px] font-semibold tabular-nums opacity-75">
+                          {formatTime(appointment.endsAt)}
+                        </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
-                        <span className="inline-flex items-center gap-1.5 font-bold">
-                          <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
-                          {clientLabel}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
-                          <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
-                          {`${serviceLabel} · ${appointment.durationMin} min`}
-                        </span>
-                        <span className="rounded-md bg-brand-ink px-2 py-0.5 text-xs font-black tabular-nums text-brand-white">
-                          {formatMoney(appointment.priceCents)}
-                        </span>
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant={STATUS_BADGE[appointment.status]}>
+                            <span
+                              className={`mr-1.5 inline-block size-1.5 rounded-full ${STATUS_DOT[appointment.status]}`}
+                              aria-hidden="true"
+                            />
+                            {STATUS_LABELS[appointment.status]}
+                          </Badge>
+                          {isPending && <Badge variant="red">Pendiente de cierre</Badge>}
+                        </div>
+
+                        <p className="m-0 flex items-center gap-1.5 text-base font-extrabold text-brand-ink">
+                          <User className="h-4 w-4 shrink-0 text-brand-ink/55" aria-hidden="true" />
+                          <span className="truncate">{clientLabel}</span>
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 font-semibold tabular-nums text-brand-ink/80">
+                            <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
+                            {`${serviceLabel} · ${appointment.durationMin} min`}
+                          </span>
+                          <span className="text-sm font-black italic tabular-nums text-brand-blue">
+                            {formatMoney(appointment.priceCents)}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
                     {appointment.status === "CONFIRMED" && (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                         <Button
                           variant="primary"
                           size="sm"
                           loading={isBusy}
                           disabled={!allowComplete || busyId !== null}
+                          className="rounded-xl shadow-[var(--shadow-cta)] disabled:shadow-none"
                           onClick={() => void handleClose(appointment.id, "COMPLETED")}
                         >
                           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -398,6 +456,7 @@ export function BarberAgenda({ initialDate }: BarberAgendaProps) {
                           size="sm"
                           loading={isBusy}
                           disabled={!allowNoShow || busyId !== null}
+                          className="rounded-xl"
                           onClick={() => void handleClose(appointment.id, "NO_SHOW")}
                         >
                           <UserX className="h-4 w-4" aria-hidden="true" />

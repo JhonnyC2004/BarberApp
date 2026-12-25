@@ -2,7 +2,15 @@ import { Ban, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { AdminUserDto, BarberBlockDto } from "../../../../shared/contracts";
 import { api } from "../../api";
-import { Alert, Badge, Button, Card, ConfirmDialog, Spinner } from "../../components/ui";
+import {
+  Alert,
+  Badge,
+  BarberAvatar,
+  Button,
+  Card,
+  ConfirmDialog,
+  Spinner,
+} from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 import {
   blocksForBusinessDate,
@@ -126,11 +134,11 @@ export function BlocksPanel() {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-4">
+      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Ban className="h-5 w-5 text-brand-red" aria-hidden="true" />
-            <h3 className="m-0 text-base font-bold text-brand-ink">Bloqueos de barberos</h3>
+            <h3 className="titular m-0 text-xl text-brand-ink">Bloqueos de barberos</h3>
           </div>
           <label className="inline-flex items-center gap-2 text-sm font-medium text-brand-ink">
             <span>Día:</span>
@@ -214,57 +222,72 @@ export function BlocksPanel() {
       )}
 
       {loading && blocks.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center">
+        <Card padding="lg" className="flex items-center justify-center rounded-2xl">
           <Spinner label="Cargando bloqueos..." />
         </Card>
       ) : visible.length === 0 ? (
-        <Card padding="lg" className="text-center">
-          <p className="m-0 text-sm text-brand-ink/70">No hay bloqueos para este día.</p>
-        </Card>
+        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <p className="m-0 text-sm font-medium text-brand-ink/70">
+            No hay bloqueos para este día.
+          </p>
+        </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {visible.map((block) => (
-            <li key={block.id}>
-              <Card padding="sm">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-sm font-bold text-brand-ink">
-                        {barberNames[block.barberId] ?? block.barberId.slice(0, 8)}
-                      </strong>
-                      <Badge variant="red">Bloqueo</Badge>
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
+          {visible.map((block) => {
+            const name = barberNames[block.barberId] ?? block.barberId.slice(0, 8);
+            const barberIdx = barbers.findIndex((b) => b.id === block.barberId);
+            return (
+              <li key={block.id}>
+                <Card
+                  padding="sm"
+                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <BarberAvatar
+                        name={name}
+                        index={barberIdx >= 0 ? barberIdx : undefined}
+                        className="size-10 rounded-xl border border-brand-border"
+                        fallbackClassName="bg-brand-ink text-xs font-black italic text-brand-white"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-sm font-extrabold text-brand-ink">{name}</strong>
+                          <Badge variant="red">Bloqueo</Badge>
+                        </div>
+                        <p className="m-0 text-sm tabular-nums text-brand-ink/80">
+                          {`${formatDateTime(block.startsAt)} – ${formatDateTime(block.endsAt)}`}
+                        </p>
+                        {block.reason && (
+                          <p className="m-0 text-xs text-brand-ink/70">{block.reason}</p>
+                        )}
+                      </div>
                     </div>
-                    <p className="m-0 text-sm text-brand-ink/80">
-                      {`${formatDateTime(block.startsAt)} – ${formatDateTime(block.endsAt)}`}
-                    </p>
-                    {block.reason && (
-                      <p className="m-0 text-xs text-brand-ink/70">{block.reason}</p>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => pick(block)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        Editar
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setConfirmDelete(block)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Eliminar
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => pick(block)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      Editar
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => setConfirmDelete(block)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Eliminar
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            </li>
-          ))}
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
 

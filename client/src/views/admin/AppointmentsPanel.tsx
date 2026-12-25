@@ -218,15 +218,17 @@ export function AppointmentsPanel() {
       )}
 
       {loading && appointments.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center">
+        <Card padding="lg" className="flex items-center justify-center rounded-2xl">
           <Spinner label="Cargando agenda..." />
         </Card>
       ) : appointments.length === 0 ? (
-        <Card padding="lg" className="text-center">
-          <p className="m-0 text-sm text-brand-ink/70">No hay citas para este filtro.</p>
-        </Card>
+        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <p className="m-0 text-sm font-medium text-brand-ink/70">
+            No hay citas para este filtro.
+          </p>
+        </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
           {appointments.map((appointment) => {
             const isBusy = busyId === appointment.id;
             const isFuture = new Date(appointment.startsAt).getTime() > now.getTime();
@@ -245,11 +247,14 @@ export function AppointmentsPanel() {
 
             return (
               <li key={appointment.id}>
-                <Card padding="md" className="space-y-3">
+                <Card
+                  padding="md"
+                  className="space-y-3 rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-sm font-black text-brand-ink">
+                        <span className="inline-flex items-center gap-1.5 text-base font-black italic tabular-nums text-brand-ink">
                           <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
                           {formatDateTime(appointment.startsAt)}
                         </span>
@@ -262,12 +267,12 @@ export function AppointmentsPanel() {
                           <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
                           {`Cliente: ${clientLabel}`}
                         </span>
-                        <span className="text-brand-ink/80">{`Barbero: ${barberLabel}`}</span>
+                        <span className="text-brand-ink/75">{`Barbero: ${barberLabel}`}</span>
                         <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
                           <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
                           {`${serviceLabel} · ${appointment.durationMin} min`}
                         </span>
-                        <span className="rounded-md bg-brand-ink px-2 py-0.5 text-xs font-black tabular-nums text-brand-white">
+                        <span className="text-base font-black italic tabular-nums text-brand-blue">
                           {formatMoney(appointment.priceCents)}
                         </span>
                       </div>

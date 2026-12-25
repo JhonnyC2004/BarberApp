@@ -41,11 +41,14 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
   }
 
   const inputClasses =
-    "w-full rounded-lg border border-brand-border bg-brand-white py-2.5 pl-10 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/45 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+    "w-full rounded-xl border border-brand-border bg-brand-white py-2.5 pl-10 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/45 transition-colors hover:border-brand-ink/25 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
   return (
-    <Card padding="lg" className="w-full space-y-5">
-      <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-brand-surface p-1">
+    <Card
+      padding="lg"
+      className="relative overflow-hidden w-full space-y-5 rounded-3xl border-t-4 border-t-brand-blue shadow-[var(--shadow-card)]"
+    >
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1">
         <button
           type="button"
           aria-pressed={mode === "login"}
@@ -53,10 +56,10 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
             setMode("login");
             setNotice(null);
           }}
-          className={`rounded-md border px-3 py-2 text-sm font-semibold transition-colors ${
+          className={`tactile-press cursor-pointer rounded-lg border-0 px-3 py-2.5 text-sm font-bold ${
             mode === "login"
-              ? "border-brand-ink bg-brand-ink text-brand-white"
-              : "border-transparent bg-transparent text-brand-ink hover:bg-brand-white"
+              ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
+              : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
           }`}
         >
           Ingresar
@@ -68,10 +71,10 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
             setMode("register");
             setNotice(null);
           }}
-          className={`rounded-md border px-3 py-2 text-sm font-semibold transition-colors ${
+          className={`tactile-press cursor-pointer rounded-lg border-0 px-3 py-2.5 text-sm font-bold ${
             mode === "register"
-              ? "border-brand-ink bg-brand-ink text-brand-white"
-              : "border-transparent bg-transparent text-brand-ink hover:bg-brand-white"
+              ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
+              : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
           }`}
         >
           Registrarme
@@ -174,7 +177,14 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
           </div>
         </div>
 
-        <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={busy}
+          className="cta-shine h-12 rounded-xl text-base font-extrabold italic shadow-[var(--shadow-cta)]"
+        >
           {busy ? "Espere..." : mode === "register" ? "Crear cuenta" : "Ingresar"}
         </Button>
       </form>

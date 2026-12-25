@@ -1,0 +1,446 @@
+import { Copy, Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  type ExpenseDto,
+} from "../../../../shared/contracts";
+import { api } from "../../api";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  MoneyInput,
+  Skeleton,
+  formatCentsToUsdInput,
+  parseUsdToCents,
+  type BadgeVariant,
+} from "../../components/ui";
+import { noticeFromError, type Notice } from "../../errors";
+import { formatMoney, toBusinessDate } from "../../format";
+
+export const EXPENSE_CATEGORY_META: Record<
+  ExpenseCategory,
+  { label: string; variant: BadgeVariant }
+> = {
+  RENT: { label: "Alquiler", variant: "dark" },
+  UTILITIES: { label: "Energía/Agua", variant: "blue" },
+  INTERNET: { label: "Internet", variant: "blue" },
+  PAYROLL: { label: "Nómina/Comisiones", variant: "red" },
+  TOOLS: { label: "Herramientas", variant: "neutral" },
+  SUPPLIES: { label: "Insumos", variant: "neutral" },
+  MARKETING: { label: "Publicidad", variant: "blue" },
+  OTHER: { label: "Otros", variant: "neutral" },
+};
+
+const INPUT_CLASS =
+  "w-full rounded-xl border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+
+export function ExpensesPanel() {
+  const initialDate = toBusinessDate(new Date());
+  const [month, setMonth] = useState<string>(() => initialDate.slice(0, 7));
+  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "ALL">("ALL");
+  const [expenses, setExpenses] = useState<ExpenseDto[]>([]);
+  const [totalAmountCents, setTotalAmountCents] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [category, setCategory] = useState<ExpenseCategory>("SUPPLIES");
+  const [description, setDescription] = useState("");
+  const [amountRaw, setAmountRaw] = useState("25.00");
+  const [amountError, setAmountError] = useState<string | null>(null);
+  const [expenseDate, setExpenseDate] = useState(initialDate);
+  const [note, setNote] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<ExpenseDto | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.adminExpenses({
+        month,
+        category: categoryFilter === "ALL" ? undefined : categoryFilter,
+      });
+      setExpenses(response.expenses);
+      setTotalAmountCents(response.totalAmountCents);
+    } finally {
+      setLoading(false);
+    }
+  }, [month, categoryFilter]);
+
+  useEffect(() => {
+    reload().catch((error: unknown) => {
+      setNotice(noticeFromError(error, "No se pudieron cargar los gastos"));
+    });
+  }, [reload]);
+
+  function resetForm() {
+    setEditingId(null);
+    setCategory("SUPPLIES");
+    setDescription("");
+    setAmountRaw("25.00");
+    setAmountError(null);
+    setExpenseDate(toBusinessDate(new Date()));
+    setNote("");
+  }
+
+  function pick(item: ExpenseDto) {
+    setEditingId(item.id);
+    setCategory(item.category);
+    setDescription(item.description);
+    setAmountRaw(formatCentsToUsdInput(item.amountCents));
+    setAmountError(null);
+    setExpenseDate(item.expenseDate);
+    setNote(item.note ?? "");
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsedCents = parseUsdToCents(amountRaw);
+    if (parsedCents === null || parsedCents <= 0) {
+      setAmountError("Ingresa un monto válido mayor a $0.00 (máximo 2 decimales).");
+      return;
+    }
+
+    setBusy(true);
+    setNotice(null);
+    setAmountError(null);
+    try {
+      const payload = {
+        category,
+        description: description.trim(),
+        amountCents: parsedCents,
+        expenseDate,
+        note: note.trim() || null,
+      };
+      if (editingId) {
+        await api.updateExpense(editingId, payload);
+      } else {
+        await api.createExpense(payload);
+      }
+      resetForm();
+      await reload();
+      setNotice({ kind: "success", text: "Gasto guardado correctamente." });
+    } catch (error) {
+      setNotice(noticeFromError(error, "No se pudo guardar el gasto"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDuplicateMonth() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const response = await api.duplicatePreviousMonthExpenses(month);
+      await reload();
+      setNotice({
+        kind: "success",
+        text:
+          response.createdCount === 0
+            ? "No había gastos fijos nuevos por duplicar del mes anterior."
+            : `Se duplicaron ${response.createdCount} gastos fijos del mes anterior.`,
+      });
+    } catch (error) {
+      setNotice(noticeFromError(error, "No se pudieron duplicar los gastos"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeDelete(item: ExpenseDto) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api.deleteExpense(item.id);
+      setConfirmDelete(null);
+      if (editingId === item.id) {
+        resetForm();
+      }
+      await reload();
+      setNotice({ kind: "success", text: "Gasto eliminado." });
+    } catch (error) {
+      setConfirmDelete(null);
+      setNotice(noticeFromError(error, "No se pudo eliminar el gasto"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Total del mes + duplicar gastos fijos del mes anterior */}
+      <Card
+        variant="dark"
+        padding="md"
+        className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border-t-4 border-t-brand-red shadow-[var(--shadow-card)]"
+      >
+        <div>
+          <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-white/75">
+            {`Total gastos · ${month}`}
+          </p>
+          <p className="titular m-0 mt-1 text-4xl tabular-nums text-brand-white">
+            {formatMoney(totalAmountCents)}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <label className="sr-only" htmlFor="expense-month-filter">
+            Filtrar por mes
+          </label>
+          <input
+            id="expense-month-filter"
+            type="month"
+            value={month}
+            onChange={(event) => {
+              if (event.target.value) {
+                setMonth(event.target.value);
+              }
+            }}
+            className="rounded-xl border border-brand-white/25 bg-brand-white/10 px-3 py-2 text-xs font-bold text-brand-white focus:outline-none focus:ring-2 focus:ring-brand-white/40"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={busy}
+            onClick={() => void handleDuplicateMonth()}
+            className="rounded-xl"
+          >
+            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            Duplicar mes anterior
+          </Button>
+        </div>
+      </Card>
+
+      {/* Formulario de alta/edición */}
+      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
+        <div className="flex items-center gap-2">
+          <ReceiptText className="h-5 w-5 text-brand-red" aria-hidden="true" />
+          <h3 className="titular m-0 text-xl text-brand-ink">
+            {editingId ? "Editar gasto" : "Registrar gasto"}
+          </h3>
+        </div>
+
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => void submit(e)}>
+          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+            <span>Categoría</span>
+            <select
+              value={category}
+              onChange={(event) => setCategory(event.target.value as ExpenseCategory)}
+              className={INPUT_CLASS}
+            >
+              {EXPENSE_CATEGORIES.map((item) => (
+                <option key={item} value={item}>
+                  {EXPENSE_CATEGORY_META[item].label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="grid gap-1 text-sm font-medium text-brand-ink lg:col-span-2">
+            <span>Descripción</span>
+            <input
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="Ej. Alquiler, planilla energía o máquina Wahl"
+              required
+              minLength={2}
+              maxLength={120}
+              className={INPUT_CLASS}
+            />
+          </label>
+
+          <MoneyInput
+            id="expense-amount-usd"
+            label="Monto (USD)"
+            value={amountRaw}
+            error={amountError}
+            onChange={(value) => {
+              setAmountRaw(value);
+              if (amountError) {
+                setAmountError(null);
+              }
+            }}
+          />
+
+          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+            <span>Fecha</span>
+            <input
+              type="date"
+              value={expenseDate}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setExpenseDate(event.target.value);
+                }
+              }}
+              required
+              className={INPUT_CLASS}
+            />
+          </label>
+
+          <label className="grid gap-1 text-sm font-medium text-brand-ink lg:col-span-2">
+            <span>Nota (opcional)</span>
+            <input
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Ej. Comprobante o proveedor"
+              maxLength={240}
+              className={INPUT_CLASS}
+            />
+          </label>
+
+          <div className="flex flex-wrap items-end gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={busy}
+              className="cta-shine w-full rounded-xl shadow-[var(--shadow-cta)] sm:w-auto"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {editingId ? "Guardar cambios" : "Guardar gasto"}
+            </Button>
+            {editingId && (
+              <Button variant="secondary" size="md" onClick={resetForm} className="rounded-xl">
+                Cancelar
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+
+      {/* Filtros de categoría */}
+      <div
+        className="flex flex-wrap gap-1.5"
+        role="group"
+        aria-label="Filtrar gastos por categoría"
+      >
+        <button
+          type="button"
+          aria-pressed={categoryFilter === "ALL"}
+          onClick={() => setCategoryFilter("ALL")}
+          className={`tactile-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+            categoryFilter === "ALL"
+              ? "border-brand-ink bg-brand-ink text-brand-white"
+              : "border-brand-border bg-brand-white text-brand-ink/70 hover:text-brand-ink"
+          }`}
+        >
+          Todas
+        </button>
+        {EXPENSE_CATEGORIES.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={categoryFilter === item}
+            onClick={() => setCategoryFilter(item)}
+            className={`tactile-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+              categoryFilter === item
+                ? "border-brand-ink bg-brand-ink text-brand-white"
+                : "border-brand-border bg-brand-white text-brand-ink/70 hover:text-brand-ink"
+            }`}
+          >
+            {EXPENSE_CATEGORY_META[item].label}
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && expenses.length === 0 ? (
+        <div className="grid gap-3" role="status" aria-live="polite">
+          <span className="sr-only">Cargando gastos...</span>
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      ) : expenses.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <p className="m-0 text-sm font-medium text-brand-ink/70">
+            No hay gastos registrados para este filtro.
+          </p>
+        </div>
+      ) : (
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
+          {expenses.map((item) => {
+            const meta = EXPENSE_CATEGORY_META[item.category];
+            return (
+              <li key={item.id}>
+                <Card
+                  padding="sm"
+                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={meta.variant}>{meta.label}</Badge>
+                        <strong className="text-sm font-extrabold text-brand-ink">
+                          {item.description}
+                        </strong>
+                      </div>
+                      <p className="m-0 text-xs tabular-nums text-brand-ink/65">
+                        {item.expenseDate}
+                        {item.note ? ` · ${item.note}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 sm:justify-end">
+                      <span className="titular text-xl tabular-nums text-brand-red">
+                        {formatMoney(item.amountCents)}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => pick(item)}
+                          className="rounded-xl"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Editar
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setConfirmDelete(item)}
+                          className="rounded-xl"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Eliminar
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="¿Eliminar este gasto?"
+        description={
+          confirmDelete
+            ? `${confirmDelete.description} (${formatMoney(confirmDelete.amountCents)}). Se actualizarán los totales y la utilidad neta del dashboard.`
+            : undefined
+        }
+        confirmLabel="Sí, eliminar"
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          if (confirmDelete) {
+            void executeDelete(confirmDelete);
+          }
+        }}
+        onCancel={() => setConfirmDelete(null)}
+      />
+    </div>
+  );
+}

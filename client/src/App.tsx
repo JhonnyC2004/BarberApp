@@ -1,4 +1,6 @@
 import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
+import { GiComb, GiMustache, GiRazor, GiScissors } from "react-icons/gi";
+import { TbRazorElectric } from "react-icons/tb";
 import { useEffect, useState } from "react";
 import type { AuthUser } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
@@ -64,9 +66,27 @@ const NAV_LINK_ACTIVE = "bg-brand-blue/10 text-brand-blue";
 const NAV_LINK_IDLE =
   "bg-transparent text-brand-ink/65 hover:bg-brand-surface hover:text-brand-ink";
 
+function AmbientBackdrop() {
+  return (
+    <div aria-hidden="true" className="barber-bg-layer">
+      <div className="barber-bg-grid" />
+      <div className="barber-bg-glow-blue" />
+      <div className="barber-bg-glow-red" />
+      <TbRazorElectric className="barber-fall-item barber-fall-1 size-7 text-brand-ink" />
+      <GiScissors className="barber-fall-item barber-fall-2 size-6 text-brand-blue" />
+      <GiComb className="barber-fall-item barber-fall-3 size-7 text-brand-red" />
+      <TbRazorElectric className="barber-fall-item barber-fall-4 size-6 text-brand-blue" />
+      <GiRazor className="barber-fall-item barber-fall-5 size-6 text-brand-ink" />
+      <GiMustache className="barber-fall-item barber-fall-6 size-7 text-brand-red" />
+      <GiScissors className="barber-fall-item barber-fall-7 size-6 text-brand-ink" />
+      <GiComb className="barber-fall-item barber-fall-8 size-6 text-brand-blue" />
+    </div>
+  );
+}
+
 /**
  * TopBar inspirada en el diseño de referencia Lovable (`sticky top-0`,
- * `.barber-stripe`, monograma inclinado + divisor vertical + navegación
+ * `.barber-stripe` animada, monograma inclinado + divisor vertical + navegación
  * integrada solo para `CLIENT`). RBAC estricto: `BARBER` y `ADMIN` nunca
  * reciben enlaces de reserva.
  */
@@ -83,11 +103,11 @@ function TopBar({
 
   return (
     <header
-      className={`sticky top-0 z-40 border-b border-brand-border bg-brand-white/95 backdrop-blur-sm ${
+      className={`sticky top-0 z-40 border-b border-brand-border bg-brand-white/90 backdrop-blur-md ${
         compactBottom ? "" : "mb-5"
       }`}
     >
-      <div aria-hidden="true" className="barber-stripe h-1 w-full" />
+      <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
       <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <span
@@ -233,54 +253,66 @@ export function AppContent({
 
   if (auth.kind === "loading") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
-        <main className="mx-auto flex max-w-md justify-center px-4 py-12">
-          <Spinner size="md" label="Cargando..." />
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar shopName={shopName} />
+          <main className="mx-auto flex max-w-md justify-center px-4 py-12">
+            <Spinner size="md" label="Cargando..." />
+          </main>
+        </div>
       </div>
     );
   }
 
   if (auth.kind === "error") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
-        <main className="mx-auto max-w-md px-4 pb-10">
-          <Alert variant="error" title="Error de conexión">
-            {auth.message}
-          </Alert>
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar shopName={shopName} />
+          <main className="mx-auto max-w-md px-4 pb-10">
+            <Alert variant="error" title="Error de conexión">
+              {auth.message}
+            </Alert>
+          </main>
+        </div>
       </div>
     );
   }
 
   if (auth.kind === "anonymous") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} />
-        <main className="mx-auto max-w-md space-y-4 px-4 pb-10">
-          <div className="space-y-1">
-            <h2 className="titular m-0 text-3xl text-brand-ink">Reserva tu cita</h2>
-            <p className="m-0 text-sm text-brand-ink/70">
-              Ingresa o crea tu cuenta en segundos para elegir barbero y horario.
-            </p>
-          </div>
-          <AuthForm onAuthenticated={onAuthenticated} />
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar shopName={shopName} />
+          <main className="motion-step mx-auto max-w-md space-y-4 px-4 pb-10">
+            <div className="space-y-1">
+              <h2 className="titular m-0 text-3xl text-brand-ink">Reserva tu cita</h2>
+              <p className="m-0 text-sm text-brand-ink/70">
+                Ingresa o crea tu cuenta en segundos para elegir barbero y horario.
+              </p>
+            </div>
+            <AuthForm onAuthenticated={onAuthenticated} />
+          </main>
+        </div>
       </div>
     );
   }
 
   if (auth.kind === "other") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar shopName={shopName} userName={auth.user.name} onLogout={onLogout} />
-        <main className="mx-auto max-w-md px-4 pb-10">
-          <Alert variant="info">
-            Esta sección es solo para clientes. Sesión activa: {auth.user.name}.
-          </Alert>
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar shopName={shopName} userName={auth.user.name} onLogout={onLogout} />
+          <main className="mx-auto max-w-md px-4 pb-10">
+            <Alert variant="info">
+              Esta sección es solo para clientes. Sesión activa: {auth.user.name}.
+            </Alert>
+          </main>
+        </div>
       </div>
     );
   }
@@ -289,16 +321,19 @@ export function AppContent({
   // del barbero (INC-14).
   if (auth.kind === "admin") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar
-          shopName={shopName}
-          userName={auth.user.name}
-          roleLabel="Admin"
-          onLogout={onLogout}
-        />
-        <main className="mx-auto max-w-4xl px-4 pb-12">
-          <AdminPanel adminId={auth.user.id} />
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar
+            shopName={shopName}
+            userName={auth.user.name}
+            roleLabel="Admin"
+            onLogout={onLogout}
+          />
+          <main className="mx-auto max-w-4xl px-4 pb-12">
+            <AdminPanel adminId={auth.user.id} />
+          </main>
+        </div>
       </div>
     );
   }
@@ -307,41 +342,47 @@ export function AppContent({
   // de administración (INC-13).
   if (auth.kind === "barber") {
     return (
-      <div className="min-h-screen bg-brand-surface text-brand-ink">
-        <TopBar
-          shopName={shopName}
-          userName={auth.user.name}
-          roleLabel="Barbero"
-          onLogout={onLogout}
-        />
-        <main className="mx-auto max-w-3xl px-4 pb-12">
-          <BarberAgenda />
-        </main>
+      <div className="barber-bg min-h-screen text-brand-ink">
+        <AmbientBackdrop />
+        <div className="relative z-10">
+          <TopBar
+            shopName={shopName}
+            userName={auth.user.name}
+            roleLabel="Barbero"
+            onLogout={onLogout}
+          />
+          <main className="mx-auto max-w-3xl px-4 pb-12">
+            <BarberAgenda barberName={auth.user.name} />
+          </main>
+        </div>
       </div>
     );
   }
 
   // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva y Mis citas.
   return (
-    <div className="min-h-screen bg-brand-white text-brand-ink">
-      <TopBar
-        shopName={shopName}
-        userName={auth.user.name}
-        roleLabel="Cliente"
-        activeView={view}
-        onViewChange={onViewChange}
-        onLogout={onLogout}
-        compactBottom
-      />
-      {view === "reserve" ? (
-        <Booking
-          clientName={auth.user.name}
-          onBooked={onBooked}
-          onGoToAppointments={() => onViewChange("mine")}
+    <div className="barber-bg min-h-screen text-brand-ink">
+      <AmbientBackdrop />
+      <div className="relative z-10">
+        <TopBar
+          shopName={shopName}
+          userName={auth.user.name}
+          roleLabel="Cliente"
+          activeView={view}
+          onViewChange={onViewChange}
+          onLogout={onLogout}
+          compactBottom
         />
-      ) : (
-        <MyAppointments refreshKey={refreshKey} onNewBooking={() => onViewChange("reserve")} />
-      )}
+        {view === "reserve" ? (
+          <Booking
+            clientName={auth.user.name}
+            onBooked={onBooked}
+            onGoToAppointments={() => onViewChange("mine")}
+          />
+        ) : (
+          <MyAppointments refreshKey={refreshKey} onNewBooking={() => onViewChange("reserve")} />
+        )}
+      </div>
     </div>
   );
 }

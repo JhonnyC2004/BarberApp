@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight, Calendar, Check, MapPin, MessageCircle } from "lucide-react";
+import { GiBeard, GiEyelashes, GiRazor, GiScissors } from "react-icons/gi";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AppointmentDto,
@@ -8,7 +9,6 @@ import type {
 } from "../../../shared/contracts";
 import { api, ApiClientError } from "../api";
 import {
-  barberInitials,
   buildBookingDays,
   buildWhatsAppBookingUrl,
   buildWhatsAppHelpUrl,
@@ -18,7 +18,7 @@ import {
   getShopConfig,
   groupSlotsByPeriod,
 } from "../booking";
-import { Alert, Badge, Button, Skeleton } from "../components/ui";
+import { Alert, Badge, BarberAvatar, Button, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatMoney, formatTime, shiftBusinessDate, toBusinessDate } from "../format";
 
@@ -27,6 +27,7 @@ type WizardStep = 1 | 2 | 3 | 4 | "confirmed";
 interface ConfirmedBooking {
   appointment: AppointmentDto;
   barberName: string;
+  barberIndex: number;
   serviceName: string;
   durationMin: number;
   priceCents: number;
@@ -60,6 +61,34 @@ function SelectionCheck({ active }: { active: boolean }) {
   );
 }
 
+function ServiceIcon({ name, active }: { name: string; active: boolean }) {
+  const normalized = name.toLowerCase();
+  const boxClass = active
+    ? "border border-brand-ink bg-brand-ink text-brand-white"
+    : "border border-brand-border bg-brand-surface text-brand-ink";
+
+  const isEyebrow = normalized.includes("ceja");
+  const isBeard = normalized.includes("barba");
+  const isRazor = normalized.includes("fade") || normalized.includes("afeit");
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors duration-200 ${boxClass}`}
+    >
+      {isEyebrow ? (
+        <GiEyelashes className="size-6" />
+      ) : isBeard ? (
+        <GiBeard className="size-6" />
+      ) : isRazor ? (
+        <GiRazor className="size-6" />
+      ) : (
+        <GiScissors className="size-6" />
+      )}
+    </span>
+  );
+}
+
 /**
  * Flujo de reserva en 4 pasos + pase de confirmación tipo ticket inspirado en
  * el diseño de referencia Lovable (`don-lucho-chairside-bookings`).
@@ -79,7 +108,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   const [services, setServices] = useState<ServiceDto[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [barberId, setBarberId] = useState("");
-  const [serviceId, setServiceId] = useState("");
+  const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [windowStart, setWindowStart] = useState(today);
   const [date, setDate] = useState(today);
   const [slots, setSlots] = useState<AvailabilitySlotDto[]>([]);
@@ -100,13 +129,10 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
         setBarbers(barberList.barbers);
         setServices(serviceList.services);
         const firstBarber = barberList.barbers[0];
-        const firstService = serviceList.services[0];
         if (firstBarber) {
           setBarberId(firstBarber.id);
         }
-        if (firstService) {
-          setServiceId(firstService.id);
-        }
+        // Ningún servicio preseleccionado al iniciar: el cliente debe elegir al menos uno.
       })
       .catch(() => {
         if (active) {
@@ -123,17 +149,20 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     };
   }, []);
 
+  const serviceIdsKey = serviceIds.join(",");
+
   useEffect(() => {
     let active = true;
     setSelected("");
-    if (!barberId || !serviceId || !date) {
+    const primaryServiceId = serviceIds[0];
+    if (!barberId || !primaryServiceId || !date) {
       setSlots([]);
       return;
     }
     setSlotsLoading(true);
     setNotice(null);
     api
-      .availability(barberId, serviceId, date)
+      .availability(barberId, primaryServiceId, date, serviceIds)
       .then((result) => {
         if (active) {
           setSlots(result.slots);
@@ -152,10 +181,49 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     return () => {
       active = false;
     };
-  }, [barberId, serviceId, date]);
+  }, [barberId, serviceIdsKey, date]);
 
-  const selectedBarber = barbers.find((item) => item.id === barberId) ?? null;
-  const selectedService = services.find((item) => item.id === serviceId) ?? null;
+  const selectedBarberIndex = barbers.findIndex((item) => item.id === barberId);
+  const selectedBarber = selectedBarberIndex >= 0 ? (barbers[selectedBarberIndex] ?? null) : null;
+  const selectedServices = useMemo(
+    () =>
+      serviceIds
+        .map((id) => services.find((item) => item.id === id))
+        .filter((item): item is ServiceDto => item !== undefined),
+    [serviceIds, services],
+  );
+  const totalDurationMin = useMemo(
+    () => selectedServices.reduce((sum, item) => sum + item.durationMin, 0),
+    [selectedServices],
+  );
+  const totalPriceCents = useMemo(
+    () => selectedServices.reduce((sum, item) => sum + item.priceCents, 0),
+    [selectedServices],
+  );
+  const selectedService = useMemo<ServiceDto | null>(() => {
+    if (selectedServices.length === 0) {
+      return null;
+    }
+    return {
+      id: selectedServices[0]!.id,
+      name: selectedServices.map((item) => item.name).join(" + "),
+      durationMin: totalDurationMin,
+      priceCents: totalPriceCents,
+      active: true,
+    };
+  }, [selectedServices, totalDurationMin, totalPriceCents]);
+
+  function toggleService(id: string) {
+    setServiceIds((current) => {
+      if (current.includes(id)) {
+        return current.filter((item) => item !== id);
+      }
+      if (current.length >= 6) {
+        return current;
+      }
+      return [...current, id];
+    });
+  }
   const visibleDays = useMemo(
     () => buildBookingDays(windowStart, maxDate, 7),
     [windowStart, maxDate],
@@ -210,13 +278,19 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
 
     try {
       const response = await api.createAppointment(
-        { barberId, serviceId, startsAt: selected },
+        {
+          barberId,
+          serviceId: selectedService.id,
+          serviceIds: serviceIds.length > 1 ? serviceIds : undefined,
+          startsAt: selected,
+        },
         idempotencyKey,
       );
       setConfirmed({
         appointment: response.appointment,
         barberName: selectedBarber.name,
-        serviceName: selectedService.name,
+        barberIndex: selectedBarberIndex,
+        serviceName: response.appointment.serviceName || selectedService.name,
         durationMin: response.appointment.durationMin,
         priceCents: response.appointment.priceCents,
       });
@@ -225,7 +299,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       onBooked();
       // M-01: un fallo en el refresco secundario no debe marcar error tras un 201.
       try {
-        const refreshed = await api.availability(barberId, serviceId, date);
+        const refreshed = await api.availability(barberId, selectedService.id, date, serviceIds);
         setSlots(refreshed.slots);
       } catch {
         // La disponibilidad se recargará al volver al Paso 3.
@@ -237,7 +311,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
         setSelected("");
         setStep(3);
         try {
-          const refreshed = await api.availability(barberId, serviceId, date);
+          const refreshed = await api.availability(barberId, selectedService.id, date, serviceIds);
           setSlots(refreshed.slots);
         } catch {
           // Conserva el aviso de conflicto si también falla la recarga.
@@ -269,7 +343,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     });
 
     return (
-      <div className="min-h-[calc(100vh-3.5rem)] bg-brand-surface">
+      <div className="min-h-[calc(100vh-3.75rem)]">
         <main className="motion-step mx-auto w-full max-w-md px-4 pb-12 pt-8">
           <div className="text-center">
             <span className="motion-pop mx-auto grid size-14 -rotate-6 place-items-center rounded-2xl bg-brand-blue text-brand-white shadow-[var(--shadow-cta)]">
@@ -302,12 +376,12 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                   </Badge>
                 </div>
               </div>
-              <span
-                aria-hidden="true"
-                className="grid size-20 shrink-0 place-items-center rounded-2xl bg-brand-ink text-2xl font-black italic text-brand-white"
-              >
-                {barberInitials(confirmed.barberName)}
-              </span>
+              <BarberAvatar
+                name={confirmed.barberName}
+                index={confirmed.barberIndex}
+                className="size-20 rounded-2xl border border-brand-border"
+                fallbackClassName="bg-brand-ink text-2xl font-black italic text-brand-white"
+              />
             </div>
 
             {/* Perforación de ticket */}
@@ -353,7 +427,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 href={whatsappSummaryUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tactile-press flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand-blue px-5 text-base font-extrabold text-brand-white no-underline shadow-[var(--shadow-cta)] hover:bg-brand-blue-dark"
+                className="tactile-press cta-shine flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand-blue px-5 text-base font-extrabold text-brand-white no-underline shadow-[var(--shadow-cta)] hover:bg-brand-blue-dark"
               >
                 <MessageCircle className="size-5" aria-hidden="true" />
                 <span>Enviar por WhatsApp</span>
@@ -398,8 +472,10 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   const footerHint =
     activeStep === 1 && selectedBarber
       ? `Con ${selectedBarber.name}`
-      : activeStep === 2 && selectedService
-        ? `${selectedService.name} · ${formatMoney(selectedService.priceCents)}`
+      : activeStep === 2
+        ? selectedService
+          ? `${selectedService.name} · ${formatMoney(selectedService.priceCents)}`
+          : "Selecciona al menos un servicio para continuar"
         : activeStep === 3 && selected
           ? `${formatLongBusinessDate(selected)} · ${formatTime(selected)}`
           : activeStep === 4
@@ -455,12 +531,12 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
           {activeStep > 1 && activeStep < 4 && selectedBarber && (
             <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-l-4 border-brand-border border-l-brand-blue bg-brand-white p-2.5 shadow-[var(--shadow-card)]">
               <div className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-ink text-sm font-black italic text-brand-white"
-                >
-                  {barberInitials(selectedBarber.name)}
-                </span>
+                <BarberAvatar
+                  name={selectedBarber.name}
+                  index={selectedBarberIndex}
+                  className="size-11 rounded-lg border border-brand-border"
+                  fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
+                />
                 <div className="min-w-0">
                   <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
                     {activeStep === 3 && selectedService
@@ -519,7 +595,11 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                       No hay barberos disponibles en este momento.
                     </p>
                   ) : (
-                    <div className="mt-5 grid gap-3" role="radiogroup" aria-label="Barbero">
+                    <div
+                      className="stagger-list mt-5 grid gap-3"
+                      role="radiogroup"
+                      aria-label="Barbero"
+                    >
                       {barbers.map((barber, index) => {
                         const active = barber.id === barberId;
                         return (
@@ -532,19 +612,25 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                               setBarberId(barber.id);
                               setSelected("");
                             }}
-                            className={`${CARD_BASE} grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 p-3 ${
+                            className={`${CARD_BASE} group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 p-3 ${
                               active ? CARD_ACTIVE : ""
                             }`}
                           >
                             <span
-                              aria-hidden="true"
-                              className={`grid size-20 shrink-0 place-items-center rounded-xl text-2xl font-black italic ${
-                                active
-                                  ? "bg-brand-blue text-brand-white"
-                                  : "bg-brand-ink text-brand-white"
+                              className={`size-20 shrink-0 overflow-hidden rounded-xl border transition-colors ${
+                                active ? "border-brand-blue" : "border-brand-border"
                               }`}
                             >
-                              {barberInitials(barber.name)}
+                              <BarberAvatar
+                                name={barber.name}
+                                index={index}
+                                className="size-full rounded-none transition-transform duration-300 group-hover:scale-105"
+                                fallbackClassName={`text-2xl font-black italic ${
+                                  active
+                                    ? "bg-brand-blue text-brand-white"
+                                    : "bg-brand-ink text-brand-white"
+                                }`}
+                              />
                             </span>
                             <span className="min-w-0">
                               <span className="titular block truncate text-2xl text-brand-ink">
@@ -578,33 +664,48 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 </section>
               )}
 
-              {/* PASO 2: Servicio */}
+              {/* PASO 2: Servicios (multi-selección) */}
               {step === 2 && (
                 <section className="mt-6">
-                  <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">
-                    Elige tu servicio
-                  </h2>
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <div>
+                      <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">
+                        Elige tus servicios
+                      </h2>
+                      <p className="m-0 mt-1.5 text-sm text-brand-ink/65">
+                        Puedes seleccionar uno o varios arreglos para tu misma visita.
+                      </p>
+                    </div>
+                    {selectedServices.length > 0 && (
+                      <Badge variant="dark">{`${selectedServices.length} selec.`}</Badge>
+                    )}
+                  </div>
 
                   {services.length === 0 ? (
                     <p className="mt-5 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center text-sm text-brand-ink/70">
                       No hay servicios activos disponibles.
                     </p>
                   ) : (
-                    <div className="mt-5 grid gap-3" role="radiogroup" aria-label="Servicio">
+                    <div
+                      className="stagger-list mt-5 grid gap-3"
+                      role="group"
+                      aria-label="Servicios"
+                    >
                       {services.map((service) => {
-                        const active = service.id === serviceId;
+                        const active = serviceIds.includes(service.id);
                         return (
                           <button
                             key={service.id}
                             type="button"
-                            role="radio"
+                            role="checkbox"
                             aria-checked={active}
-                            onClick={() => setServiceId(service.id)}
-                            className={`${CARD_BASE} grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 ${
+                            onClick={() => toggleService(service.id)}
+                            className={`${CARD_BASE} grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-4 ${
                               active ? CARD_ACTIVE : ""
                             }`}
                           >
                             <SelectionCheck active={active} />
+                            <ServiceIcon name={service.name} active={active} />
                             <span className="min-w-0">
                               <span className="line-clamp-2 block text-base font-extrabold uppercase leading-snug tracking-tight text-brand-ink">
                                 {service.name}
@@ -628,6 +729,17 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                           </button>
                         );
                       })}
+                    </div>
+                  )}
+
+                  {selectedService && (
+                    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface px-4 py-3 text-xs tabular-nums">
+                      <span className="font-bold text-brand-ink/75">
+                        {`${selectedServices.length} ${selectedServices.length === 1 ? "servicio" : "servicios"} · ${totalDurationMin} min en total`}
+                      </span>
+                      <span className="text-base font-black italic text-brand-blue">
+                        {formatMoney(totalPriceCents)}
+                      </span>
                     </div>
                   )}
                 </section>
@@ -747,7 +859,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                               <span>{group.title}</span>
                             </h3>
                             <div
-                              className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-4"
+                              className="stagger-list mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-4"
                               role="radiogroup"
                               aria-label={`Horas de la ${group.title.toLowerCase()}`}
                             >
@@ -795,12 +907,12 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                           {formatTime(selected)}
                         </p>
                       </div>
-                      <span
-                        aria-hidden="true"
-                        className="grid size-24 shrink-0 place-items-center rounded-xl border border-brand-white/15 bg-brand-white/10 text-3xl font-black italic text-brand-white"
-                      >
-                        {barberInitials(selectedBarber.name)}
-                      </span>
+                      <BarberAvatar
+                        name={selectedBarber.name}
+                        index={selectedBarberIndex}
+                        className="size-24 rounded-xl border border-brand-white/15"
+                        fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
+                      />
                     </div>
 
                     <dl className="m-0 divide-y divide-brand-border px-4 text-sm">
@@ -911,7 +1023,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
             loading={busy}
             disabled={!canContinue || catalogLoading}
             onClick={handleContinue}
-            className="h-14 justify-between rounded-xl px-5 text-base font-extrabold italic shadow-[var(--shadow-cta)] disabled:shadow-none"
+            className="cta-shine h-14 justify-between rounded-xl px-5 text-base font-extrabold italic shadow-[var(--shadow-cta)] disabled:shadow-none"
           >
             <span>{step === 4 ? (busy ? "Reservando..." : "Confirmar cita") : "Continuar"}</span>
             {!busy && <ArrowRight className="size-5" aria-hidden="true" />}

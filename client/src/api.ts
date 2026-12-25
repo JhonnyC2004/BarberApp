@@ -1,5 +1,7 @@
 import type {
   AdminAppointmentQuery,
+  AdminClientDetailResponse,
+  AdminClientListResponse,
   AdminMetricsResponse,
   AdminUserListResponse,
   AdminUserResponse,
@@ -18,7 +20,12 @@ import type {
   CreateAppointmentRequest,
   CreateBarberBlockRequest,
   CreateCalendarExceptionRequest,
+  CreateExpenseRequest,
   CreateServiceRequest,
+  DuplicateExpensesResponse,
+  ExpenseCategory,
+  ExpenseListResponse,
+  ExpenseResponse,
   LoginRequest,
   MetricsPeriod,
   RegisterRequest,
@@ -26,6 +33,7 @@ import type {
   ServiceResponse,
   UpdateBarberBlockRequest,
   UpdateCalendarExceptionRequest,
+  UpdateExpenseRequest,
   UpdateServiceRequest,
   UpdateUserStatusRequest,
   UserStatusDto,
@@ -128,8 +136,13 @@ export const api = {
 
   services: () => request<ServiceListResponse>("/api/services"),
 
-  availability: (barberId: string, serviceId: string, date: string) =>
-    request<AvailabilityResponse>(`/api/availability${query({ barberId, serviceId, date })}`),
+  availability: (barberId: string, serviceId: string, date: string, serviceIds?: string[]) => {
+    const params: Record<string, string> = { barberId, serviceId, date };
+    if (serviceIds && serviceIds.length > 1) {
+      params.serviceIds = serviceIds.join(",");
+    }
+    return request<AvailabilityResponse>(`/api/availability${query(params)}`);
+  },
 
   appointments: () => request<AppointmentListResponse>("/api/appointments?limit=50"),
 
@@ -186,9 +199,55 @@ export const api = {
       jsonBody("POST", { barberId }),
     ),
 
-  // --- Panel admin: staff, servicios, calendario y bloqueos (INC-14) ---
+  // --- Panel admin: staff, clientes, gastos, servicios, calendario y bloqueos (INC-14/M10) ---
 
-  adminUsers: () => request<AdminUserListResponse>("/api/admin/users"),
+  adminUsers: (scope?: "all" | "staff" | "clients") =>
+    request<AdminUserListResponse>(`/api/admin/users${scope ? query({ scope }) : ""}`),
+
+  adminClients: (filters?: { q?: string; status?: UserStatusDto }) => {
+    const params: Record<string, string> = {};
+    if (filters?.q?.trim()) {
+      params.q = filters.q.trim();
+    }
+    if (filters?.status) {
+      params.status = filters.status;
+    }
+    const qs = Object.keys(params).length > 0 ? query(params) : "";
+    return request<AdminClientListResponse>(`/api/admin/clients${qs}`);
+  },
+
+  adminClientDetail: (id: string) =>
+    request<AdminClientDetailResponse>(`/api/admin/clients/${encodeURIComponent(id)}`),
+
+  adminExpenses: (filters?: { month?: string; category?: ExpenseCategory }) => {
+    const params: Record<string, string> = {};
+    if (filters?.month) {
+      params.month = filters.month;
+    }
+    if (filters?.category) {
+      params.category = filters.category;
+    }
+    const qs = Object.keys(params).length > 0 ? query(params) : "";
+    return request<ExpenseListResponse>(`/api/admin/expenses${qs}`);
+  },
+
+  createExpense: (body: CreateExpenseRequest) =>
+    request<ExpenseResponse>("/api/admin/expenses", jsonBody("POST", body)),
+
+  updateExpense: (id: string, body: UpdateExpenseRequest) =>
+    request<ExpenseResponse>(
+      `/api/admin/expenses/${encodeURIComponent(id)}`,
+      jsonBody("PATCH", body),
+    ),
+
+  deleteExpense: (id: string) =>
+    emptyRequest(`/api/admin/expenses/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  duplicatePreviousMonthExpenses: (targetMonth: string) =>
+    request<DuplicateExpensesResponse>(
+      "/api/admin/expenses/duplicate-month",
+      jsonBody("POST", { targetMonth }),
+    ),
 
   updateUserStatus: (id: string, status: UserStatusDto) =>
     request<AdminUserResponse>(

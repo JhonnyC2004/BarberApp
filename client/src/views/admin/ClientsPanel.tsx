@@ -1,0 +1,405 @@
+import { Phone, Search, UserCheck, UserRound, UserX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  AdminClientDetailDto,
+  AdminClientSummaryDto,
+  AppointmentStatusDto,
+  ClientSegmentTag,
+  UserStatusDto,
+} from "../../../../shared/contracts";
+import { api } from "../../api";
+import { barberInitials } from "../../booking";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Skeleton,
+  type BadgeVariant,
+} from "../../components/ui";
+import { noticeFromError, type Notice } from "../../errors";
+import { formatDate, formatDateTime, formatMoney } from "../../format";
+
+const TAG_META: Record<ClientSegmentTag, { label: string; variant: BadgeVariant }> = {
+  VIP: { label: "VIP", variant: "dark" },
+  FREQUENT: { label: "Frecuente", variant: "blue" },
+  NEW: { label: "Nuevo", variant: "blue" },
+  AT_RISK: { label: "En riesgo", variant: "red" },
+  INACTIVE: { label: "Inactivo", variant: "neutral" },
+  REGULAR: { label: "Regular", variant: "neutral" },
+};
+
+const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
+  CONFIRMED: "Confirmada",
+  COMPLETED: "Completada",
+  CANCELLED: "Cancelada",
+  NO_SHOW: "No show",
+};
+
+export function ClientsPanel() {
+  const [clients, setClients] = useState<AdminClientSummaryDto[]>([]);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<UserStatusDto | "ALL">("ALL");
+  const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<AdminClientDetailDto | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState<AdminClientSummaryDto | null>(null);
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.adminClients({
+        q: query || undefined,
+        status: statusFilter === "ALL" ? undefined : statusFilter,
+      });
+      setClients(response.clients);
+    } finally {
+      setLoading(false);
+    }
+  }, [query, statusFilter]);
+
+  useEffect(() => {
+    reload().catch((error: unknown) => {
+      setNotice(noticeFromError(error, "No se pudo cargar el listado de clientes"));
+    });
+  }, [reload]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (detail && !dialog.open && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    } else if (!detail && dialog.open && typeof dialog.close === "function") {
+      dialog.close();
+    }
+  }, [detail]);
+
+  async function openDetail(id: string) {
+    setDetailLoading(true);
+    setNotice(null);
+    try {
+      const response = await api.adminClientDetail(id);
+      setDetail(response.client);
+    } catch (error) {
+      setNotice(noticeFromError(error, "No se pudo cargar la ficha del cliente"));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function executeToggleStatus(client: AdminClientSummaryDto) {
+    const next: UserStatusDto = client.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    setBusyId(client.id);
+    setNotice(null);
+    try {
+      await api.updateUserStatus(client.id, next);
+      setConfirmToggle(null);
+      if (detail?.id === client.id) {
+        setDetail({ ...detail, status: next });
+      }
+      await reload();
+      setNotice({
+        kind: "success",
+        text:
+          next === "INACTIVE"
+            ? "Cliente desactivado y sesiones revocadas."
+            : "Cliente activado correctamente.",
+      });
+    } catch (error) {
+      setConfirmToggle(null);
+      setNotice(noticeFromError(error, "No se pudo actualizar el estado del cliente"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card padding="md" className="space-y-3 rounded-2xl shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <UserRound className="h-5 w-5 text-brand-blue" aria-hidden="true" />
+              <h3 className="titular m-0 text-xl text-brand-ink">Clientes</h3>
+            </div>
+            <p className="m-0 mt-1 text-xs text-brand-ink/70">
+              Cuentas <strong>CLIENT</strong> separadas de Staff. El teléfono solo es visible para
+              ADMIN.
+            </p>
+          </div>
+          <Badge variant="blue">{`${clients.length} clientes`}</Badge>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex flex-1 items-center">
+            <Search
+              className="pointer-events-none absolute left-3 h-4 w-4 text-brand-ink/50"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Buscar clientes"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Buscar por nombre, @usuario o teléfono..."
+              className="w-full rounded-xl border border-brand-border bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/45 focus:border-brand-blue focus:bg-brand-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+            />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Filtrar clientes por estado"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1"
+          >
+            {(
+              [
+                { id: "ALL", label: "Todos" },
+                { id: "ACTIVE", label: "Activos" },
+                { id: "INACTIVE", label: "Inactivos" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={statusFilter === opt.id}
+                onClick={() => setStatusFilter(opt.id)}
+                className={`tactile-press cursor-pointer rounded-lg border-0 px-3 py-1.5 text-xs font-bold ${
+                  statusFilter === opt.id
+                    ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
+                    : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {notice && (
+        <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
+          {notice.text}
+        </Alert>
+      )}
+
+      {loading && clients.length === 0 ? (
+        <div className="grid gap-3" role="status" aria-live="polite">
+          <span className="sr-only">Cargando clientes...</span>
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-full rounded-2xl" />
+        </div>
+      ) : clients.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <p className="m-0 text-sm font-medium text-brand-ink/70">
+            No se encontraron clientes para este filtro.
+          </p>
+        </div>
+      ) : (
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
+          {clients.map((client) => {
+            const tag = TAG_META[client.tag];
+            const isBusy = busyId === client.id;
+            return (
+              <li key={client.id}>
+                <Card
+                  padding="sm"
+                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl border border-brand-border bg-brand-surface text-sm font-black italic text-brand-ink/75"
+                      >
+                        {barberInitials(client.name)}
+                      </span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-sm font-extrabold text-brand-ink">
+                            {client.name}
+                          </strong>
+                          <Badge variant={tag.variant}>{tag.label}</Badge>
+                          <Badge variant={client.status === "ACTIVE" ? "blue" : "red"}>
+                            {client.status}
+                          </Badge>
+                        </div>
+                        <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-brand-ink/65">
+                          <span>{client.username ? `@${client.username}` : "Sin usuario"}</span>
+                          {client.phone && (
+                            <span className="inline-flex items-center gap-1">
+                              <Phone className="h-3 w-3" aria-hidden="true" />
+                              {client.phone}
+                            </span>
+                          )}
+                          <span>
+                            {client.lastVisitAt
+                              ? `Última visita: ${formatDate(client.lastVisitAt)}`
+                              : "Sin visitas completadas"}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+                      <div className="text-left text-xs tabular-nums sm:text-right">
+                        <p className="m-0 text-base font-black italic text-brand-blue">
+                          {formatMoney(client.totalSpentCents)}
+                        </p>
+                        <p className="m-0 text-brand-ink/60">
+                          {`${client.completedCount} visitas · ${client.noShowCount} no-show`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={detailLoading}
+                          onClick={() => void openDetail(client.id)}
+                          className="rounded-xl"
+                        >
+                          Ver ficha
+                        </Button>
+                        <Button
+                          variant={client.status === "ACTIVE" ? "danger" : "primary"}
+                          size="sm"
+                          loading={isBusy}
+                          disabled={busyId !== null}
+                          onClick={() => setConfirmToggle(client)}
+                          className="rounded-xl"
+                        >
+                          {client.status === "ACTIVE" ? (
+                            <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span className="sr-only">
+                            {client.status === "ACTIVE" ? "Desactivar" : "Activar"}
+                          </span>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {/* Modal nativo <dialog> de ficha del cliente */}
+      {detail && (
+        <dialog
+          ref={dialogRef}
+          onClose={() => setDetail(null)}
+          onClick={(event) => {
+            if (event.target === dialogRef.current) {
+              setDetail(null);
+            }
+          }}
+          className="dialog-surface w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-3xl border border-t-4 border-brand-border border-t-brand-blue bg-brand-white p-0 text-brand-ink shadow-2xl"
+        >
+          <div className="space-y-4 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
+                  Ficha de cliente
+                </p>
+                <h4 className="titular m-0 mt-1 truncate text-2xl text-brand-ink">{detail.name}</h4>
+                <p className="m-0 mt-1 text-xs tabular-nums text-brand-ink/65">
+                  {detail.username ? `@${detail.username}` : "Sin usuario"}
+                  {detail.phone ? ` · ${detail.phone}` : ""}
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setDetail(null)}>
+                Cerrar
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
+                <p className="m-0 text-xs text-brand-ink/60">Visitas</p>
+                <p className="titular m-0 mt-0.5 text-xl tabular-nums text-brand-ink">
+                  {detail.completedCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
+                <p className="m-0 text-xs text-brand-ink/60">No-show</p>
+                <p className="titular m-0 mt-0.5 text-xl tabular-nums text-brand-red">
+                  {detail.noShowCount}
+                </p>
+              </div>
+              <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
+                <p className="m-0 text-xs text-brand-ink/60">Gasto</p>
+                <p className="titular m-0 mt-0.5 text-lg tabular-nums text-brand-blue">
+                  {formatMoney(detail.totalSpentCents)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-ink/65">
+                Historial reciente
+              </p>
+              {detail.appointments.length === 0 ? (
+                <p className="m-0 rounded-xl border border-dashed border-brand-border bg-brand-surface p-4 text-center text-xs text-brand-ink/65">
+                  Sin citas registradas todavía.
+                </p>
+              ) : (
+                <ul className="m-0 grid max-h-60 list-none gap-1.5 overflow-y-auto p-0 text-xs">
+                  {detail.appointments.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-brand-border bg-brand-surface px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="m-0 truncate font-bold text-brand-ink">
+                          {`${item.serviceName} · ${item.barberName}`}
+                        </p>
+                        <p className="m-0 tabular-nums text-brand-ink/60">
+                          {`${formatDateTime(item.startsAt)} · ${STATUS_LABELS[item.status]}`}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-black italic tabular-nums text-brand-blue">
+                        {formatMoney(item.priceCents)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </dialog>
+      )}
+
+      <ConfirmDialog
+        open={confirmToggle !== null}
+        title={
+          confirmToggle?.status === "ACTIVE"
+            ? `¿Desactivar a ${confirmToggle.name}?`
+            : `¿Activar a ${confirmToggle?.name ?? ""}?`
+        }
+        description={
+          confirmToggle?.status === "ACTIVE"
+            ? "Se revocarán sus sesiones activas y no podrá reservar hasta reactivarse. Sus citas históricas se conservan."
+            : "El cliente podrá volver a iniciar sesión y agendar citas."
+        }
+        confirmLabel={confirmToggle?.status === "ACTIVE" ? "Sí, desactivar" : "Sí, activar"}
+        tone={confirmToggle?.status === "ACTIVE" ? "danger" : "primary"}
+        busy={confirmToggle !== null && busyId === confirmToggle.id}
+        onConfirm={() => {
+          if (confirmToggle) {
+            void executeToggleStatus(confirmToggle);
+          }
+        }}
+        onCancel={() => setConfirmToggle(null)}
+      />
+    </div>
+  );
+}

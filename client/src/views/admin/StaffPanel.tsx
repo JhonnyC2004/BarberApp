@@ -2,9 +2,11 @@ import { ShieldCheck, UserCheck, Users, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AdminUserDto } from "../../../../shared/contracts";
 import { api } from "../../api";
+import { barberInitials } from "../../booking";
 import {
   Alert,
   Badge,
+  BarberAvatar,
   Button,
   Card,
   ConfirmDialog,
@@ -29,7 +31,7 @@ export function StaffPanel({ adminId }: { adminId: string }) {
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      setUsers((await api.adminUsers()).users);
+      setUsers((await api.adminUsers("staff")).users);
     } finally {
       setLoading(false);
     }
@@ -66,14 +68,14 @@ export function StaffPanel({ adminId }: { adminId: string }) {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-2">
+      <Card padding="md" className="space-y-2 rounded-2xl shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-          <h3 className="m-0 text-base font-bold text-brand-ink">Usuarios y staff</h3>
+          <h3 className="titular m-0 text-xl text-brand-ink">Staff del local</h3>
         </div>
-        <p className="m-0 text-sm text-brand-ink/75">
-          Activa o desactiva cuentas de barberos, clientes y administradores. Desactivar una cuenta
-          revoca sus sesiones activas sin borrar citas existentes.
+        <p className="m-0 text-sm text-brand-ink/70">
+          Exclusivamente cuentas <strong>ADMIN</strong> y <strong>BARBER</strong>. Los clientes se
+          gestionan desde la pestaña <em>Clientes</em>.
         </p>
       </Card>
 
@@ -84,36 +86,66 @@ export function StaffPanel({ adminId }: { adminId: string }) {
       )}
 
       {loading && users.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center">
+        <Card padding="lg" className="flex items-center justify-center rounded-2xl">
           <Spinner label="Cargando usuarios..." />
         </Card>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
           {users.map((user) => {
             const isSelf = user.id === adminId;
             const isBusy = busyId === user.id;
+            const barberIndex =
+              user.role === "BARBER"
+                ? users.filter((item) => item.role === "BARBER").findIndex((b) => b.id === user.id)
+                : -1;
 
             return (
               <li key={user.id}>
-                <Card padding="sm">
+                <Card
+                  padding="sm"
+                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <strong className="text-sm font-bold text-brand-ink">{user.name}</strong>
-                        <Badge variant={ROLE_BADGE[user.role]}>{user.role}</Badge>
-                        <Badge variant={user.status === "ACTIVE" ? "blue" : "red"}>
-                          {user.status}
-                        </Badge>
-                        {isSelf && (
-                          <Badge variant="dark">
-                            <ShieldCheck className="mr-1 h-3 w-3" aria-hidden="true" />
-                            Tu cuenta
+                    <div className="flex min-w-0 items-center gap-3">
+                      {user.role === "BARBER" ? (
+                        <BarberAvatar
+                          name={user.name}
+                          index={barberIndex}
+                          className="size-11 rounded-xl border border-brand-border"
+                          fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={`grid size-11 shrink-0 place-items-center rounded-xl text-sm font-black italic ${
+                            user.role === "ADMIN"
+                              ? "bg-brand-ink text-brand-white"
+                              : "bg-brand-surface text-brand-ink/70 border border-brand-border"
+                          }`}
+                        >
+                          {barberInitials(user.name)}
+                        </span>
+                      )}
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-sm font-extrabold text-brand-ink">
+                            {user.name}
+                          </strong>
+                          <Badge variant={ROLE_BADGE[user.role]}>{user.role}</Badge>
+                          <Badge variant={user.status === "ACTIVE" ? "blue" : "red"}>
+                            {user.status}
                           </Badge>
-                        )}
+                          {isSelf && (
+                            <Badge variant="dark">
+                              <ShieldCheck className="mr-1 h-3 w-3" aria-hidden="true" />
+                              Tu cuenta
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="m-0 text-xs text-brand-ink/65">
+                          {user.username ? `@${user.username}` : "Sin usuario"}
+                        </p>
                       </div>
-                      <p className="m-0 text-xs text-brand-ink/70">
-                        {user.username ? `@${user.username}` : "Sin usuario"}
-                      </p>
                     </div>
 
                     {!isSelf && (

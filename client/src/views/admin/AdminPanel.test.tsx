@@ -4,30 +4,37 @@ import { AdminPanel } from "./AdminPanel";
 import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlocksPanel } from "./BlocksPanel";
 import { CalendarPanel } from "./CalendarPanel";
+import { ClientsPanel } from "./ClientsPanel";
+import { ExpensesPanel } from "./ExpensesPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { ServicesPanel } from "./ServicesPanel";
 import { StaffPanel } from "./StaffPanel";
 
 // Sin DOM (B2): en SSR no corren los efectos, así que se verifica el estado
-// inicial del panel y que las cinco secciones estan alcance del ADMIN.
-describe("AdminPanel (smoke de componente, INC-14)", () => {
-  it("muestra el panel de staff por defecto y las pestañas de administración", () => {
+// inicial del panel reorganizado (M10: Resumen, Agenda, Clientes, Staff, Gastos, Horarios).
+describe("AdminPanel (smoke de componente, INC-14 / M10)", () => {
+  it("muestra el dashboard Resumen por defecto y las 6 pestañas reorganizadas", () => {
     const html = renderToString(<AdminPanel adminId="admin-1" />);
 
     expect(html).toContain("Panel de administración");
-    expect(html).toContain("Usuarios y staff");
-    expect(html).toContain(">Staff<");
-    expect(html).toContain(">Servicios<");
-    expect(html).toContain(">Calendario<");
-    expect(html).toContain(">Bloqueos<");
+    expect(html).toContain("Métricas del negocio");
+    expect(html).toContain(">Resumen<");
     expect(html).toContain(">Agenda<");
-    expect(html).toContain(">Métricas<");
+    expect(html).toContain(">Clientes<");
+    expect(html).toContain(">Staff<");
+    expect(html).toContain(">Gastos<");
+    expect(html).toContain(">Horarios<");
     expect(html).not.toContain("Mi agenda");
     expect(html).not.toContain(">Reservar<");
   });
 
   it("renderiza cada sección del panel sin DOM (SSR)", () => {
-    expect(renderToString(<StaffPanel adminId="admin-1" />)).toContain("Usuarios y staff");
+    expect(renderToString(<StaffPanel adminId="admin-1" />)).toContain("Staff del local");
+    expect(renderToString(<ClientsPanel />)).toContain("Clientes");
+    const expensesHtml = renderToString(<ExpensesPanel />);
+    expect(expensesHtml).toContain("Registrar gasto");
+    expect(expensesHtml).toContain("Duplicar mes anterior");
+    expect(expensesHtml).toContain("Nómina/Comisiones");
     expect(renderToString(<ServicesPanel />)).toContain("Crear servicio");
     expect(renderToString(<CalendarPanel />)).toContain("Feriados y horarios especiales");
     const blocksHtml = renderToString(<BlocksPanel />);
@@ -41,7 +48,7 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
     expect(metricsHtml).toContain("Año");
   });
 
-  it("usa MoneyInput en USD en ServicesPanel y respeta CSP/paleta clásica (INC-20)", () => {
+  it("usa MoneyInput en USD en ServicesPanel y ExpensesPanel y respeta CSP/paleta clásica", () => {
     const servicesHtml = renderToString(<ServicesPanel />);
     expect(servicesHtml).toContain("Precio (USD)");
     expect(servicesHtml).toContain(`inputMode="decimal"`);
@@ -51,6 +58,8 @@ describe("AdminPanel (smoke de componente, INC-14)", () => {
     const allHtml = [
       renderToString(<AdminPanel adminId="admin-1" />),
       renderToString(<StaffPanel adminId="admin-1" />),
+      renderToString(<ClientsPanel />),
+      renderToString(<ExpensesPanel />),
       servicesHtml,
       renderToString(<CalendarPanel />),
       renderToString(<BlocksPanel />),

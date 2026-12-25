@@ -2,8 +2,7 @@ import { CalendarPlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
-import { barberInitials } from "../booking";
-import { Alert, ConfirmDialog, Skeleton } from "../components/ui";
+import { Alert, BarberAvatar, ConfirmDialog, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatDateTime, formatMoney, formatTime, UI_LOCALE, UI_TIME_ZONE } from "../format";
 
@@ -74,6 +73,7 @@ function isUpcomingAppointment(appointment: AppointmentDto, nowMs: number): bool
 export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps) {
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
   const [barberNames, setBarberNames] = useState<Record<string, string>>({});
+  const [barberIndices, setBarberIndices] = useState<Record<string, number>>({});
   const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<AppointmentTab>("upcoming");
   const [loading, setLoading] = useState(true);
@@ -89,6 +89,9 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
     ]);
     setAppointments(list.appointments);
     setBarberNames(Object.fromEntries(barbers.barbers.map((barber) => [barber.id, barber.name])));
+    setBarberIndices(
+      Object.fromEntries(barbers.barbers.map((barber, index) => [barber.id, index])),
+    );
     setServiceNames(
       Object.fromEntries(services.services.map((service) => [service.id, service.name])),
     );
@@ -237,7 +240,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
           )}
         </div>
       ) : (
-        <ul className="m-0 mt-4 grid list-none gap-3 p-0">
+        <ul key={tab} className="stagger-list m-0 mt-4 grid list-none gap-3 p-0">
           {visible.map((appointment) => {
             const meta = STATUS_META[appointment.status];
             const barberName =
@@ -304,12 +307,12 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
 
                 <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-ink text-[10px] font-black italic text-brand-white"
-                    >
-                      {barberInitials(barberName)}
-                    </span>
+                    <BarberAvatar
+                      name={barberName}
+                      index={barberIndices[appointment.barberId]}
+                      className="size-7 rounded-full border border-brand-border"
+                      fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
+                    />
                     <span className="truncate text-sm text-brand-ink/80">
                       {"con "}
                       <span className="font-bold text-brand-ink">{barberName}</span>

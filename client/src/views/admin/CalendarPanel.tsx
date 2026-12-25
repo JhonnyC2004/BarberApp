@@ -102,10 +102,10 @@ export function CalendarPanel() {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-4">
+      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-          <h3 className="m-0 text-base font-bold text-brand-ink">Feriados y horarios especiales</h3>
+          <h3 className="titular m-0 text-xl text-brand-ink">Feriados y horarios especiales</h3>
         </div>
 
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
@@ -188,22 +188,29 @@ export function CalendarPanel() {
       )}
 
       {loading && exceptions.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center">
+        <Card padding="lg" className="flex items-center justify-center rounded-2xl">
           <Spinner label="Cargando excepciones..." />
         </Card>
       ) : exceptions.length === 0 ? (
-        <Card padding="lg" className="text-center">
-          <p className="m-0 text-sm text-brand-ink/70">No hay excepciones configuradas.</p>
-        </Card>
+        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+          <p className="m-0 text-sm font-medium text-brand-ink/70">
+            No hay excepciones configuradas.
+          </p>
+        </div>
       ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
+        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
           {exceptions.map((item) => (
             <li key={item.date}>
-              <Card padding="sm">
+              <Card
+                padding="sm"
+                className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+              >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <strong className="text-sm font-bold text-brand-ink">{item.date}</strong>
+                      <strong className="text-base font-black italic tabular-nums text-brand-ink">
+                        {item.date}
+                      </strong>
                       <Badge variant={item.closed ? "red" : "blue"}>
                         {item.closed
                           ? "Cerrado"
