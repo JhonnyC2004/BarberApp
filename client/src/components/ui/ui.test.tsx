@@ -1,6 +1,17 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Alert, Badge, Button, Card, ConfirmDialog, MoneyInput, Skeleton, Spinner } from "./index";
+import {
+  Alert,
+  Badge,
+  BarberAvatar,
+  Button,
+  Card,
+  ConfirmDialog,
+  MoneyInput,
+  resolveBarberPhoto,
+  Skeleton,
+  Spinner,
+} from "./index";
 
 describe("componentes base UI (smoke SSR, INC-18)", () => {
   it("renderiza Button en todas sus variantes y deshabilita en estado loading", () => {
@@ -163,5 +174,24 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(html).toContain("skeleton-shimmer");
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toContain("style=");
+  });
+
+  it("resuelve imágenes locales de prueba y hace fallback a monograma en BarberAvatar", () => {
+    expect(resolveBarberPhoto("Barbero Uno")).toBe("/images/barbers/barbero-1.jpg");
+    expect(resolveBarberPhoto("Barbero Dos")).toBe("/images/barbers/barbero-2.jpg");
+    expect(resolveBarberPhoto("Barbero Tres")).toBe("/images/barbers/barbero-3.jpg");
+    expect(resolveBarberPhoto("Carlos Gómez", 1)).toBe("/images/barbers/barbero-2.jpg");
+    expect(resolveBarberPhoto("Carlos Gómez")).toBeNull();
+
+    const photoHtml = renderToString(<BarberAvatar name="Barbero Uno" />);
+    expect(photoHtml).toContain("<img");
+    expect(photoHtml).toContain('src="/images/barbers/barbero-1.jpg"');
+    expect(photoHtml).toContain("object-cover object-top");
+    expect(photoHtml).not.toContain("style=");
+
+    const fallbackHtml = renderToString(<BarberAvatar name="Carlos Gómez" />);
+    expect(fallbackHtml).not.toContain("<img");
+    expect(fallbackHtml).toContain("CG");
+    expect(fallbackHtml).not.toContain("style=");
   });
 });
