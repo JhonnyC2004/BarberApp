@@ -4,7 +4,7 @@ import { findOccupyingAppointmentsForBarber } from "../appointments/queries.js";
 import { findBarberBlocksInRange } from "../blocks/queries.js";
 import { businessDayRange } from "../calendar/calendar.js";
 import { findCalendarExceptionByDate } from "../calendar/queries.js";
-import { findActiveServiceById } from "../services/queries.js";
+import { findActiveServicesByIds } from "../services/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { ApiError } from "../shared/errors.js";
 import { rateLimitMiddleware, type InMemoryRateLimiter } from "../shared/rate-limit.js";
@@ -27,20 +27,23 @@ export function createAvailabilityRouter(options: AvailabilityRouterOptions): Ro
     rateLimitMiddleware(options.readLimiter),
     validateQuery(availabilityQuerySchema),
     async (_req, res) => {
-      const { barberId, serviceId, date } = res.locals.query as AvailabilityQuery;
+      const { barberId, serviceId, serviceIds, date } = res.locals.query as AvailabilityQuery;
+      const requestedServiceIds = serviceIds && serviceIds.length > 0 ? serviceIds : [serviceId];
 
-      const [barber, service] = await Promise.all([
+      const [barber, services] = await Promise.all([
         findActiveBarber(barberId),
-        findActiveServiceById(serviceId),
+        findActiveServicesByIds(requestedServiceIds),
       ]);
 
       if (!barber) {
         throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
       }
 
-      if (!service) {
+      if (services.length !== [...new Set(requestedServiceIds)].length) {
         throw new ApiError(404, "NOT_FOUND", "Servicio no encontrado");
       }
+
+      const totalDurationMin = services.reduce((sum, item) => sum + item.durationMin, 0);
 
       const { start, end } = businessDayRange(date, config.timezone);
       const [exception, appointments, blocks] = await Promise.all([
@@ -55,7 +58,7 @@ export function createAvailabilityRouter(options: AvailabilityRouterOptions): Ro
         businessHours: config.business,
         exception,
         bufferMinutes: config.business.bufferMinutes,
-        durationMin: service.durationMin,
+        durationMin: totalDurationMin,
         appointments,
         blocks,
         window: config.bookingWindow,

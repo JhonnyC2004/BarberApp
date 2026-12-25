@@ -35,6 +35,7 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | M7 | 15–16 | Seguridad y despliegue → **en producción**. |
 | M8 | 18–20 | Rediseño UI/UX clásico de barbería (blanco, negro, azul, rojo) + wizard móvil de 4 pasos y panel admin mejorado. |
 | M9 | 21–24 | Chatbot WhatsApp oficial, enlace directo Magic Link (`#t=...`) y recordatorios automáticos (confirmación + 4 h antes). |
+| M10 | 25–28 | Admin avanzado: separación Staff/Clientes, gastos del local (incl. nómina/comisiones), dashboard financiero/operativo y analítica de clientes. |
 | Post-MVP | 17 | Métricas básicas (ejecutado tras M9, según Q5). |
 
 ## Resumen de incrementos
@@ -65,6 +66,10 @@ incremento debe poder implementarse, probarse y revisarse por separado.
 | INC-22 | Webhook de WhatsApp y bot de bienvenida con Magic Link | M9 | M | 21 | Pendiente |
 | INC-23 | Flujo de entrada desde Magic Link móvil (`#t=...`) y opt-in | M9 | M | 19,22 | Pendiente |
 | INC-24 | Confirmación inmediata y worker de recordatorios (4 h antes) | M9 | M | 21,22 | Pendiente |
+| INC-25 | Separar `Staff` y `Clientes` en Admin + ficha de cliente | M10 | M | 14,20 | En curso |
+| INC-26 | Módulo de gastos del local (`expenses` + nómina/comisiones) | M10 | M | 14,18 | En curso |
+| INC-27 | Dashboard financiero y operativo (Ingresos vs. Gastos + SVG animado) | M10 | L | 17,26 | En curso |
+| INC-28 | Analítica de clientes (retención, top y en riesgo) + seed demo | M10 | M | 17,25 | En curso |
 
 **Grafo de dependencias:**
 MVP: `01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 → 12/13/14 → 15 → 16`.
@@ -1140,6 +1145,33 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
 - **Pruebas:** `U` cálculo de `scheduledFor` y política de reintentos; `I`
   concurrencia del worker, cancelación → `SKIPPED`, `INACTIVE` → `SKIPPED` y
   reintentos ante fallo simulado.
+
+### INC-25 — Separar `Staff` y `Clientes` en Admin + ficha de cliente
+- **Estado:** En curso · **Hito:** M10 · **Tamaño:** M
+- **Objetivo:** mostrar únicamente `ADMIN` y `BARBER` en `Staff` y mover
+  `CLIENT` a su propia pestaña `Clientes` con métricas individuales y ficha.
+- **Depende de:** INC-14, INC-20.
+
+### INC-26 — Módulo de gastos del local (`expenses`)
+- **Estado:** En curso · **Hito:** M10 · **Tamaño:** M
+- **Objetivo:** registrar y auditar gastos del local (alquiler, energía/agua,
+  internet, nómina/comisiones, herramientas, insumos, publicidad, otros) en
+  centavos de USD, con botón *Duplicar gastos fijos del mes anterior*.
+- **Depende de:** INC-14, INC-18.
+
+### INC-27 — Dashboard financiero y operativo (Ingresos vs. Gastos)
+- **Estado:** En curso · **Hito:** M10 · **Tamaño:** L
+- **Objetivo:** utilidad neta, margen, ticket promedio, proyección, variación vs.
+  periodo anterior, desglose de gastos, top servicios, rendimiento por barbero
+  y gráficos SVG animados CSP-safe.
+- **Depende de:** INC-17, INC-26.
+
+### INC-28 — Analítica de clientes y seed de demostración
+- **Estado:** En curso · **Hito:** M10 · **Tamaño:** M
+- **Objetivo:** clientes nuevos vs. recurrentes, top clientes, clientes en riesgo
+  (> 30 días sin visita), tasas de cancelación/no-show y script idempotente
+  `prisma/seed-demo.ts` con datos realistas para pruebas locales.
+- **Depende de:** INC-17, INC-25.
 
 ---
 

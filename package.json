@@ -29,6 +29,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:demo": "tsx prisma/seed-demo.ts",
     "db:bootstrap-admin": "node dist/server/db/bootstrap-admin.js",
     "db:studio": "prisma studio"
   },
@@ -40,6 +41,7 @@
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

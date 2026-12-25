@@ -1,13 +1,17 @@
 import { Router } from "express";
 import type { AdminMetricsResponse } from "../../shared/contracts.js";
-import { findAppointmentsForMetrics } from "../appointments/queries.js";
+import {
+  findAllAppointmentsForClientStats,
+  findAppointmentsForMetrics,
+} from "../appointments/queries.js";
 import { requireRole } from "../auth/session.js";
 import { businessDateFromUtcDate, businessDateInTimeZone } from "../calendar/calendar.js";
 import { findCalendarExceptionsInRange } from "../calendar/queries.js";
+import { findExpensesInRange } from "../expenses/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { validateQuery } from "../shared/validation.js";
 import { listActiveBarbers } from "../users/queries.js";
-import { computeMetrics, resolveMetricsRange } from "./metrics.js";
+import { computeMetrics, resolveMetricsRange, resolvePreviousMetricsRange } from "./metrics.js";
 import { metricsQuerySchema, type MetricsQuery } from "./schemas.js";
 
 export interface AdminMetricsRouterOptions {
@@ -15,9 +19,8 @@ export interface AdminMetricsRouterOptions {
 }
 
 /**
- * Endpoint de metricas basicas de solo lectura, exclusivo `ADMIN` (INC-17).
- * No consulta tablas de otros modulos directamente: usa las interfaces publicas
- * de `appointments`, `calendar` y `users` (AGENTS §6).
+ * Endpoint de metricas y dashboard financiero/operativo exclusivo `ADMIN`
+ * (INC-17 / INC-27 / INC-28). Usa unicamente interfaces publicas de otros modulos.
  */
 export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Router {
   const router = Router();
@@ -29,14 +32,25 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
     validateQuery(metricsQuerySchema),
     async (_req, res) => {
       const query = res.locals.query as MetricsQuery;
-      const anchorDate = query.anchorDate ?? businessDateInTimeZone(new Date(), config.timezone);
+      const now = new Date();
+      const anchorDate = query.anchorDate ?? businessDateInTimeZone(now, config.timezone);
       const range = resolveMetricsRange(query.period, anchorDate, config.timezone);
+      const prevRange = resolvePreviousMetricsRange(range, config.timezone);
 
-      const [appointments, exceptions, activeBarbers] = await Promise.all([
-        findAppointmentsForMetrics(range.startsAt, range.endsAt),
-        findCalendarExceptionsInRange(range.startDate, range.endDateExclusive),
-        listActiveBarbers(),
-      ]);
+      const [appointments, prevAppointments, exceptions, activeBarbers, expenses, clientHistory] =
+        await Promise.all([
+          findAppointmentsForMetrics(range.startsAt, range.endsAt),
+          findAppointmentsForMetrics(prevRange.startsAt, prevRange.endsAt),
+          findCalendarExceptionsInRange(range.startDate, range.endDateExclusive),
+          listActiveBarbers(),
+          findExpensesInRange(range.startDate, range.endDateExclusive),
+          findAllAppointmentsForClientStats(),
+        ]);
+
+      const previousRevenueCents = prevAppointments.reduce(
+        (sum, item) => (item.status === "COMPLETED" ? sum + item.priceCents : sum),
+        0,
+      );
 
       const metrics = computeMetrics({
         range,
@@ -49,6 +63,11 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
         })),
         appointments,
         activeBarbersCount: activeBarbers.length,
+        timeZone: config.timezone,
+        now,
+        previousRevenueCents,
+        expenses,
+        allClientHistory: clientHistory,
       });
 
       const body: AdminMetricsResponse = { metrics };

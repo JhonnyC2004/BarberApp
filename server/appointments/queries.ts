@@ -11,6 +11,7 @@ export const APPOINTMENT_NAMES_INCLUDE = {
   client: { select: { name: true } },
   barber: { select: { name: true } },
   service: { select: { name: true } },
+  items: { include: { service: { select: { name: true } } } },
 } as const satisfies Prisma.AppointmentInclude;
 
 export type AppointmentWithNames = Prisma.AppointmentGetPayload<{
@@ -260,31 +261,103 @@ export async function findAppointmentForActor(
 }
 
 export interface AppointmentMetricsRecord {
+  id: string;
   clientId: string;
+  clientName: string;
+  barberId: string;
+  barberName: string;
+  serviceId: string;
+  serviceName: string;
+  startsAt: Date;
   status: AppointmentStatus;
   durationMin: number;
   priceCents: number;
 }
 
 /**
- * Interfaz publica de solo lectura para metricas agregadas (INC-17).
- * Filtra sobre `startsAt` en `[rangeStart, rangeEnd)` sin exponer PII.
+ * Interfaz publica de solo lectura para metricas agregadas (INC-17 / M10).
+ * Filtra sobre `startsAt` en `[rangeStart, rangeEnd)` sin exponer email/telefono.
  */
 export async function findAppointmentsForMetrics(
   rangeStart: Date,
   rangeEnd: Date,
   client: Prisma.TransactionClient = prisma,
 ): Promise<AppointmentMetricsRecord[]> {
-  return client.appointment.findMany({
+  const rows = await client.appointment.findMany({
     where: {
       startsAt: { gte: rangeStart, lt: rangeEnd },
     },
     select: {
+      id: true,
       clientId: true,
+      barberId: true,
+      serviceId: true,
+      startsAt: true,
       status: true,
       durationMin: true,
       priceCents: true,
+      client: { select: { name: true } },
+      barber: { select: { name: true } },
+      service: { select: { name: true } },
     },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    clientId: row.clientId,
+    clientName: row.client.name,
+    barberId: row.barberId,
+    barberName: row.barber.name,
+    serviceId: row.serviceId,
+    serviceName: row.service.name,
+    startsAt: row.startsAt,
+    status: row.status,
+    durationMin: row.durationMin,
+    priceCents: row.priceCents,
+  }));
+}
+
+/** Resumen de citas por cliente para `ClientsPanel` y analítica de retención (INC-25/28). */
+export interface ClientAppointmentAggregateRow {
+  clientId: string;
+  clientName: string;
+  status: AppointmentStatus;
+  startsAt: Date;
+  priceCents: number;
+}
+
+export async function findAllAppointmentsForClientStats(
+  clientIds?: string[],
+  client: Prisma.TransactionClient = prisma,
+): Promise<ClientAppointmentAggregateRow[]> {
+  const rows = await client.appointment.findMany({
+    where: clientIds ? { clientId: { in: clientIds } } : undefined,
+    select: {
+      clientId: true,
+      status: true,
+      startsAt: true,
+      priceCents: true,
+      client: { select: { name: true } },
+    },
+  });
+  return rows.map((row) => ({
+    clientId: row.clientId,
+    clientName: row.client.name,
+    status: row.status,
+    startsAt: row.startsAt,
+    priceCents: row.priceCents,
+  }));
+}
+
+export async function findRecentAppointmentsForClient(
+  clientId: string,
+  limit = 20,
+  client: Prisma.TransactionClient = prisma,
+): Promise<AppointmentWithNames[]> {
+  return client.appointment.findMany({
+    where: { clientId },
+    include: APPOINTMENT_NAMES_INCLUDE,
+    orderBy: [{ startsAt: "desc" }, { id: "asc" }],
+    take: limit,
   });
 }
 

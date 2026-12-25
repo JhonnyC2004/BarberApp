@@ -138,6 +138,8 @@ export interface AppointmentListResponse {
 export interface CreateAppointmentRequest {
   barberId: string;
   serviceId: string;
+  /** Lista opcional cuando el cliente selecciona más de un servicio en la misma visita. */
+  serviceIds?: string[];
   startsAt: string;
 }
 
@@ -182,9 +184,142 @@ export interface UpdateUserStatusRequest {
   status: UserStatusDto;
 }
 
-/** Metricas basicas solo lectura para ADMIN (INC-17 / A6). */
+/** Módulo clientes exclusivo ADMIN (INC-25): teléfono solo visible aquí, nunca en logs. */
+export type ClientSegmentTag = "VIP" | "FREQUENT" | "NEW" | "AT_RISK" | "INACTIVE" | "REGULAR";
+
+export interface AdminClientSummaryDto {
+  id: string;
+  username: string | null;
+  name: string;
+  phone: string | null;
+  status: UserStatusDto;
+  completedCount: number;
+  cancelledCount: number;
+  noShowCount: number;
+  totalSpentCents: number;
+  lastVisitAt: string | null;
+  hasUpcomingAppointment: boolean;
+  tag: ClientSegmentTag;
+}
+
+export interface AdminClientListResponse {
+  clients: AdminClientSummaryDto[];
+}
+
+export interface AdminClientAppointmentDto {
+  id: string;
+  startsAt: string;
+  durationMin: number;
+  priceCents: number;
+  status: AppointmentStatusDto;
+  barberName: string;
+  serviceName: string;
+}
+
+export interface AdminClientDetailDto extends AdminClientSummaryDto {
+  appointments: AdminClientAppointmentDto[];
+}
+
+export interface AdminClientDetailResponse {
+  client: AdminClientDetailDto;
+}
+
+/** Módulo de gastos del local exclusivo ADMIN (INC-26). */
+export const EXPENSE_CATEGORIES = [
+  "RENT",
+  "UTILITIES",
+  "INTERNET",
+  "PAYROLL",
+  "TOOLS",
+  "SUPPLIES",
+  "MARKETING",
+  "OTHER",
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export interface ExpenseDto {
+  id: string;
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  expenseDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseListResponse {
+  expenses: ExpenseDto[];
+  totalAmountCents: number;
+}
+
+export interface ExpenseResponse {
+  expense: ExpenseDto;
+}
+
+export interface CreateExpenseRequest {
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+  expenseDate: string;
+  note?: string | null;
+}
+
+export type UpdateExpenseRequest = Partial<CreateExpenseRequest>;
+
+export interface DuplicateExpensesRequest {
+  /** Mes destino en formato `YYYY-MM`. */
+  targetMonth: string;
+}
+
+export interface DuplicateExpensesResponse {
+  createdCount: number;
+  expenses: ExpenseDto[];
+}
+
+/** Metricas basicas solo lectura para ADMIN (INC-17 / A6) + extension M10 (INC-27/28). */
 export const METRICS_PERIODS = ["week", "month", "year"] as const;
 export type MetricsPeriod = (typeof METRICS_PERIODS)[number];
+
+export interface MetricsSeriesPointDto {
+  label: string;
+  revenueCents: number;
+  expensesCents: number;
+}
+
+export interface MetricsExpenseCategoryDto {
+  category: ExpenseCategory;
+  amountCents: number;
+}
+
+export interface MetricsTopServiceDto {
+  serviceId: string;
+  serviceName: string;
+  count: number;
+  revenueCents: number;
+}
+
+export interface MetricsBarberPerformanceDto {
+  barberId: string;
+  barberName: string;
+  completedCount: number;
+  noShowCount: number;
+  revenueCents: number;
+  occupancyPercent: number;
+}
+
+export interface MetricsTopClientDto {
+  clientId: string;
+  clientName: string;
+  visitsCount: number;
+  totalSpentCents: number;
+}
+
+export interface MetricsAtRiskClientDto {
+  clientId: string;
+  clientName: string;
+  lastVisitAt: string;
+}
 
 export interface AdminMetricsDto {
   period: MetricsPeriod;
@@ -204,6 +339,25 @@ export interface AdminMetricsDto {
   availableMinutes: number;
   occupancyPercent: number;
   activeBarbersCount: number;
+  // M10 (INC-27 / INC-28): analítica financiera, operativa y de clientes.
+  previousRevenueCents: number;
+  revenueDeltaPercent: number | null;
+  projectedRevenueCents: number;
+  totalExpensesCents: number;
+  netProfitCents: number;
+  profitMarginPercent: number | null;
+  averageTicketCents: number;
+  noShowRatePercent: number;
+  cancellationRatePercent: number;
+  newClientsCount: number;
+  returningClientsCount: number;
+  atRiskClientsCount: number;
+  atRiskClients: MetricsAtRiskClientDto[];
+  topClients: MetricsTopClientDto[];
+  expensesByCategory: MetricsExpenseCategoryDto[];
+  topServices: MetricsTopServiceDto[];
+  barberPerformance: MetricsBarberPerformanceDto[];
+  series: MetricsSeriesPointDto[];
 }
 
 export interface AdminMetricsResponse {

@@ -13,7 +13,7 @@ import { findBarberBlocksInRange } from "../blocks/queries.js";
 import { businessDateInTimeZone, businessDayRange } from "../calendar/calendar.js";
 import { findCalendarExceptionByDate } from "../calendar/queries.js";
 import { prisma } from "../db/prisma.js";
-import { findActiveServiceById } from "../services/queries.js";
+import { findActiveServicesByIds } from "../services/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { ApiError } from "../shared/errors.js";
 import { lockBarber, lockDate } from "../shared/locks.js";
@@ -75,6 +75,11 @@ interface BookingOutcome {
 }
 
 function toAppointmentDto(appointment: AppointmentWithNames): AppointmentDto {
+  const combinedNames =
+    appointment.items && appointment.items.length > 1
+      ? appointment.items.map((item) => item.service.name).join(" + ")
+      : appointment.service.name;
+
   return {
     id: appointment.id,
     clientId: appointment.clientId,
@@ -82,7 +87,7 @@ function toAppointmentDto(appointment: AppointmentWithNames): AppointmentDto {
     serviceId: appointment.serviceId,
     clientName: appointment.client.name,
     barberName: appointment.barber.name,
-    serviceName: appointment.service.name,
+    serviceName: combinedNames,
     startsAt: appointment.startsAt.toISOString(),
     endsAt: appointment.endsAt.toISOString(),
     blockedUntil: appointment.blockedUntil.toISOString(),
@@ -243,10 +248,18 @@ async function bookAppointment(
       throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
     }
 
-    const service = await findActiveServiceById(input.serviceId, tx);
-    if (!service) {
+    const requestedServiceIds = [
+      ...new Set(
+        input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : [input.serviceId],
+      ),
+    ];
+    const services = await findActiveServicesByIds(requestedServiceIds, tx);
+    if (services.length !== requestedServiceIds.length) {
       throw new ApiError(404, "NOT_FOUND", "Servicio no encontrado");
     }
+
+    const totalDurationMin = services.reduce((sum, item) => sum + item.durationMin, 0);
+    const totalPriceCents = services.reduce((sum, item) => sum + item.priceCents, 0);
 
     const { start, end } = businessDayRange(businessDate, config.timezone);
     const [exception, appointments, blocks] = await Promise.all([
@@ -261,7 +274,7 @@ async function bookAppointment(
       businessHours: config.business,
       exception,
       bufferMinutes: config.business.bufferMinutes,
-      durationMin: service.durationMin,
+      durationMin: totalDurationMin,
       appointments,
       blocks,
       window: config.bookingWindow,
@@ -279,14 +292,21 @@ async function bookAppointment(
       data: {
         clientId: user.id,
         barberId: input.barberId,
-        serviceId: input.serviceId,
+        serviceId: services[0]!.id,
         startsAt: slot.startsAt,
         endsAt: slot.endsAt,
         blockedUntil: slot.blockedUntil,
-        durationMin: service.durationMin,
-        priceCents: service.priceCents,
+        durationMin: totalDurationMin,
+        priceCents: totalPriceCents,
         idempotencyKey,
         idempotencyHash: idempotencyKey ? fingerprintHash : null,
+        items: {
+          create: services.map((item) => ({
+            serviceId: item.id,
+            durationMin: item.durationMin,
+            priceCents: item.priceCents,
+          })),
+        },
       },
       include: APPOINTMENT_NAMES_INCLUDE,
     });

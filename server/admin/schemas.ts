@@ -20,5 +20,20 @@ export const adminUserIdParamsSchema = z
   })
   .strict();
 
+export const adminUsersQuerySchema = z
+  .object({
+    scope: z.enum(["all", "staff", "clients"]).optional(),
+  })
+  .strict();
+
+export const adminClientsQuerySchema = z
+  .object({
+    q: z.string().trim().max(80, "Maximo 80 caracteres").optional(),
+    status: z.enum(USER_STATUSES).optional(),
+  })
+  .strict();
+
 export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
 export type AdminUserIdParams = z.infer<typeof adminUserIdParamsSchema>;
+export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
+export type AdminClientsQuery = z.infer<typeof adminClientsQuerySchema>;

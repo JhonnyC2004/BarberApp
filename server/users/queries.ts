@@ -74,13 +74,88 @@ export async function findBarberAccount(
   });
 }
 
-/** Interfaz publica del modulo de usuarios para el panel admin (INC-14). */
-export async function listAllUsers(): Promise<AdminUserDto[]> {
+export interface AdminClientRecord {
+  id: string;
+  username: string | null;
+  name: string;
+  phone: string | null;
+  status: UserStatusDto;
+}
+
+/** Interfaz publica del modulo de usuarios para el panel admin (INC-14 / INC-25). */
+export async function listAllUsers(options?: { roles?: Role[] }): Promise<AdminUserDto[]> {
   const users = await prisma.user.findMany({
+    where: options?.roles ? { role: { in: options.roles } } : undefined,
     select: adminUserSelect,
     orderBy: { name: "asc" },
   });
   return users.map(toAdminUserDto);
+}
+
+/**
+ * Listado de clientes exclusivo de ADMIN (INC-25). Incluye `phone` para contacto
+ * operativo (nunca `email` ni credenciales, y nunca se registra en logs).
+ */
+export async function listAdminClients(filters?: {
+  status?: UserStatusDto;
+  query?: string;
+}): Promise<AdminClientRecord[]> {
+  const search = filters?.query?.trim();
+  const users = await prisma.user.findMany({
+    where: {
+      role: Role.CLIENT,
+      ...(filters?.status
+        ? { status: filters.status === "ACTIVE" ? UserStatus.ACTIVE : UserStatus.INACTIVE }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: "insensitive" } },
+              { username: { contains: search, mode: "insensitive" } },
+              { phone: { contains: search, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    select: {
+      id: true,
+      username: true,
+      name: true,
+      phone: true,
+      status: true,
+    },
+    orderBy: { name: "asc" },
+  });
+  return users.map((user) => ({
+    id: user.id,
+    username: user.username ?? null,
+    name: user.name,
+    phone: user.phone ?? null,
+    status: toStatusDto(user.status),
+  }));
+}
+
+export async function findAdminClient(id: string): Promise<AdminClientRecord | null> {
+  const user = await prisma.user.findFirst({
+    where: { id, role: Role.CLIENT },
+    select: {
+      id: true,
+      username: true,
+      name: true,
+      phone: true,
+      status: true,
+    },
+  });
+  if (!user) {
+    return null;
+  }
+  return {
+    id: user.id,
+    username: user.username ?? null,
+    name: user.name,
+    phone: user.phone ?? null,
+    status: toStatusDto(user.status),
+  };
 }
 
 export async function findUserAccount(

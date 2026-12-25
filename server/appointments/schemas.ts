@@ -17,6 +17,11 @@ export const createAppointmentSchema = z
   .object({
     barberId: z.string({ error: "Requerido" }).trim().min(1, "Requerido"),
     serviceId: z.string({ error: "Requerido" }).trim().min(1, "Requerido"),
+    serviceIds: z
+      .array(z.string().trim().min(1, "Requerido"))
+      .min(1, "Minimo 1 servicio")
+      .max(6, "Maximo 6 servicios")
+      .optional(),
     startsAt: instantSchema,
   })
   .strict();
