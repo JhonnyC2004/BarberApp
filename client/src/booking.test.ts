@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   barberInitials,
+  buildAppointmentIcs,
   buildBookingDays,
   buildWhatsAppBookingUrl,
   buildWhatsAppHelpUrl,
   firstNameOf,
+  formatBookingSummaryText,
   formatLongBusinessDate,
   getShopConfig,
   groupSlotsByPeriod,
+  shortAppointmentCode,
 } from "./booking";
 
 describe("booking helpers (INC-19)", () => {
@@ -114,5 +117,44 @@ describe("booking helpers (INC-19)", () => {
         shopName: "BarberApp",
       }),
     ).toBeNull();
+  });
+
+  it("genera código corto, resumen reutilizable y archivo .ics RFC 5545 válido (F20)", () => {
+    expect(shortAppointmentCode("550e8400-e29b-41d4-a716-44665544a3f9")).toBe("44A3F9");
+    expect(shortAppointmentCode("---")).toBe("CITA");
+
+    const text = formatBookingSummaryText({
+      clientName: "Andrés",
+      barberName: "Mateo",
+      serviceName: "Corte + Barba",
+      durationMin: 45,
+      priceCents: 1400,
+      startsAt: "2026-12-20T15:30:00.000Z",
+      shopName: "BarberApp",
+      shopAddress: "Av. Principal 123, Guayaquil",
+      referenceCode: "44A3F9",
+    });
+    expect(text).toContain("Referencia: #44A3F9");
+    expect(text).toContain("10:30 – 11:15");
+    expect(text).toContain("Pago en el local");
+    expect(text).toContain("4 h antes");
+
+    const ics = buildAppointmentIcs({
+      appointmentId: "550e8400-e29b-41d4-a716-44665544a3f9",
+      clientName: "Andrés",
+      barberName: "Mateo",
+      serviceName: "Corte, Barba; Fade",
+      durationMin: 45,
+      priceCents: 1400,
+      startsAt: "2026-12-20T15:30:00.000Z",
+      shopName: "BarberApp",
+      shopAddress: "Av. Principal 123, Guayaquil",
+    });
+    expect(ics).toContain("BEGIN:VCALENDAR\r\n");
+    expect(ics).toContain("DTSTART:20261220T153000Z\r\n");
+    expect(ics).toContain("DTEND:20261220T161500Z\r\n");
+    expect(ics).toContain("SUMMARY:Cita en BarberApp: Corte\\, Barba\\; Fade\r\n");
+    expect(ics).toContain("LOCATION:Av. Principal 123\\, Guayaquil\r\n");
+    expect(ics).toContain("END:VCALENDAR\r\n");
   });
 });
