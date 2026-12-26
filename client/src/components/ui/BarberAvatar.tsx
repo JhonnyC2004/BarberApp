@@ -50,6 +50,8 @@ export interface BarberAvatarProps {
   fallbackClassName?: string;
   /** Texto alternativo; omitir cuando el nombre del barbero ya aparece junto al avatar. */
   alt?: string;
+  /** Prioridad de carga del navegador (`eager` para avatares visibles en el primer pantallazo). */
+  loading?: "lazy" | "eager";
 }
 
 export function BarberAvatar({
@@ -58,6 +60,7 @@ export function BarberAvatar({
   className = "size-12 rounded-xl",
   fallbackClassName = "bg-brand-ink text-sm font-black italic text-brand-white",
   alt = "",
+  loading = "lazy",
 }: BarberAvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = resolveBarberPhoto(name, index);
@@ -80,7 +83,7 @@ export function BarberAvatar({
       src={src}
       alt={alt}
       aria-hidden={decorative ? true : undefined}
-      loading="lazy"
+      loading={loading}
       decoding="async"
       onError={() => setFailedSrc(src)}
       className={`shrink-0 bg-brand-surface object-cover object-top ${className}`}
