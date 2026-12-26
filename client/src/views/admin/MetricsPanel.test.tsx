@@ -324,6 +324,35 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(staleErr).toContain("Reintentar");
   });
 
+  it("deshabilita Hoy si today ya está en el rango activo y lo habilita fuera del rango o en error desactualizado (M12)", () => {
+    const sameMonthOtherDay = renderContent({
+      anchorDate: "2026-12-05",
+      today: "2026-12-25",
+      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+    });
+    expect(sameMonthOtherDay).toMatch(/disabled=""[^>]*>Hoy<\/button>/);
+
+    const pastMonth = renderContent({
+      anchorDate: "2026-11-10",
+      today: "2026-12-25",
+      metrics: makeMetrics({
+        anchorDate: "2026-11-10",
+        startDate: "2026-11-01",
+        endDate: "2026-11-30",
+      }),
+    });
+    expect(pastMonth).not.toMatch(/disabled=""[^>]*>Hoy<\/button>/);
+
+    const staleAfterFailedPastFetch = renderContent({
+      anchorDate: "2026-11-10",
+      today: "2026-12-25",
+      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+      notice: { kind: "error", text: "No se pudieron cargar las métricas" },
+    });
+    expect(staleAfterFailedPastFetch).not.toMatch(/disabled=""[^>]*>Hoy<\/button>/);
+    expect(staleAfterFailedPastFetch).toContain("Mostrando todavía el rango anterior");
+  });
+
   it("cumple CSP (sin style= inline) y paleta clásica (sin orange/amber) en todos los estados", () => {
     const statesHtml = [
       renderContent(),

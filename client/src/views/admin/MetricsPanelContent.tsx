@@ -220,22 +220,22 @@ export function MetricsPanelContent({
     ? Math.max(0, metrics.atRiskClientsCount - metrics.atRiskClients.length)
     : 0;
 
-  // Evita recargar si `today` ya cae dentro del rango actualmente mostrado para el mismo periodo.
+  // Comprueba si los datos en pantalla corresponden al periodo y fecha actualmente seleccionados.
+  const metricsMatchSelection = Boolean(
+    metrics &&
+    metrics.period === period &&
+    anchorDate >= metrics.startDate &&
+    anchorDate <= metrics.endDate,
+  );
+
+  // Evita recargar si `today` ya cae dentro del rango actualmente mostrado para la selección activa.
   const isShowingTodayRange =
     anchorDate === today ||
-    Boolean(
-      metrics &&
-      metrics.period === period &&
-      today >= metrics.startDate &&
-      today <= metrics.endDate,
-    );
+    (metricsMatchSelection &&
+      Boolean(metrics && today >= metrics.startDate && today <= metrics.endDate));
 
   // Detecta si tras un error los datos visibles corresponden a otro periodo o fecha.
-  const isStaleRangeError = Boolean(
-    notice?.kind === "error" &&
-    metrics &&
-    (metrics.period !== period || anchorDate < metrics.startDate || anchorDate > metrics.endDate),
-  );
+  const isStaleRangeError = Boolean(notice?.kind === "error" && metrics && !metricsMatchSelection);
 
   return (
     <div className="space-y-4">
@@ -347,8 +347,14 @@ export function MetricsPanelContent({
               )}
             </div>
             {notice.kind === "error" && (
-              <Button variant="secondary" size="sm" shape="xl" onClick={onRefresh}>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <Button
+                variant="secondary"
+                size="sm"
+                shape="xl"
+                loading={loading}
+                onClick={onRefresh}
+              >
+                {!loading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                 Reintentar
               </Button>
             )}
@@ -788,12 +794,14 @@ export function MetricsPanelContent({
 
           {/* Desglose clásico de citas */}
           <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h4 className="titular m-0 text-lg text-brand-ink">Desglose de citas</h4>
-              <span className="text-xs tabular-nums text-brand-ink/70">
-                {`Cancelación ${formatPercent(metrics.cancellationRatePercent)} · No-show ${formatPercent(metrics.noShowRatePercent)}`}
-              </span>
-            </div>
+            <SectionHeader
+              title="Desglose de citas"
+              action={
+                <span className="text-xs tabular-nums text-brand-ink/70">
+                  {`Cancelación ${formatPercent(metrics.cancellationRatePercent)} · No-show ${formatPercent(metrics.noShowRatePercent)}`}
+                </span>
+              }
+            />
             <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-brand-border bg-brand-border sm:grid-cols-5">
               {[
                 {
