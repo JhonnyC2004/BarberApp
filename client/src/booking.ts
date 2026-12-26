@@ -239,9 +239,44 @@ export function buildBookingDays(
   return days;
 }
 
+/** Etiqueta de mes para la tira visible (`"DICIEMBRE"` o `"DICIEMBRE / ENERO"`). */
+export function formatVisibleDaysMonthLabel(days: ReadonlyArray<BookingDayOption>): string {
+  const first = days[0]?.monthLabel;
+  const last = days[days.length - 1]?.monthLabel;
+  if (!first) {
+    return "";
+  }
+  if (!last || last === first) {
+    return first;
+  }
+  return `${first} / ${last}`;
+}
+
+/**
+ * Calcula un `windowStart` que evite dejar un chip solitario al elegir fechas
+ * cercanas o iguales a `maxDate` desde «Otra fecha».
+ */
+export function windowStartForDate(
+  targetDate: string,
+  minDate: string,
+  maxDate: string,
+  count = 7,
+): string {
+  const latestStart = shiftBusinessDate(maxDate, -(count - 1));
+  const maxWindowStart = latestStart < minDate ? minDate : latestStart;
+  if (targetDate < minDate) {
+    return minDate;
+  }
+  if (targetDate > maxWindowStart) {
+    return maxWindowStart;
+  }
+  return targetDate;
+}
+
 /**
  * Desplaza la ventana semanal de 7 días manteniendo `date` siempre dentro de
- * `[nextWindowStart, min(nextWindowStart + 6, maxDate)]` (F12).
+ * `[nextWindowStart, min(nextWindowStart + 6, maxDate)]` (F12) y evitando un
+ * chip solitario en `maxDate` (I-04).
  */
 export function shiftBookingWeek(
   windowStart: string,
@@ -251,10 +286,15 @@ export function shiftBookingWeek(
   maxDate: string,
 ): { windowStart: string; date: string } {
   const candidate = shiftBusinessDate(windowStart, delta);
-  const nextWindowStart = candidate < minDate ? minDate : candidate;
-  if (nextWindowStart > maxDate) {
+  const rawNextWindowStart = candidate < minDate ? minDate : candidate;
+  if (rawNextWindowStart > maxDate) {
     return { windowStart, date: currentDate };
   }
+  const latestStart = shiftBusinessDate(maxDate, -6);
+  const nextWindowStart =
+    rawNextWindowStart === maxDate && latestStart >= minDate && latestStart < maxDate
+      ? latestStart
+      : rawNextWindowStart;
   const windowEnd = shiftBusinessDate(nextWindowStart, 6);
   const cappedEnd = windowEnd > maxDate ? maxDate : windowEnd;
   const nextDate =

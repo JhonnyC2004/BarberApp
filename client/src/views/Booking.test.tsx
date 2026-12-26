@@ -58,7 +58,8 @@ describe("Booking hardening (Ronda 1)", () => {
 
     const blocked = bookingCardClasses(false, true);
     expect(blocked).toContain("cursor-not-allowed");
-    expect(blocked).toContain("opacity-60");
+    expect(blocked).toContain("bg-brand-surface");
+    expect(blocked).not.toContain("opacity-60");
     expect(blocked).not.toContain("hover:border-brand-ink/50");
     expect(blocked).not.toContain("hover:border-brand-blue");
   });

@@ -37,6 +37,8 @@ describe("AuthForm (Fase 2: P-04, P-05, T-01)", () => {
     expect(html).toContain("shadow-[var(--shadow-card)]");
     expect(html).toContain("font-extrabold");
     expect(html).toContain("shadow-[var(--shadow-cta)]");
+    expect(html).toContain("placeholder:text-brand-ink/60");
+    expect(html).not.toContain("placeholder:text-brand-ink/45");
     expect(html).not.toContain("shadow-xs");
     expect(html).not.toContain("font-semibold");
     expect(html).not.toMatch(/\sstyle=/i);

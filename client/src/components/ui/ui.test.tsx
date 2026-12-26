@@ -1,5 +1,6 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { clearFailedBarberPhotosCache } from "./BarberAvatar";
 import {
   Alert,
   Badge,
@@ -208,8 +209,12 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     const photoHtml = renderToString(<BarberAvatar name="Barbero Uno" />);
     expect(photoHtml).toContain("<img");
     expect(photoHtml).toContain('src="/images/barbers/barbero-1.jpg"');
+    expect(photoHtml).toContain('width="320"');
+    expect(photoHtml).toContain('height="320"');
     expect(photoHtml).toContain("object-cover object-top");
     expect(photoHtml).not.toContain("style=");
+
+    clearFailedBarberPhotosCache();
 
     const fallbackHtml = renderToString(<BarberAvatar name="Carlos Gómez" />);
     expect(fallbackHtml).not.toContain("<img");

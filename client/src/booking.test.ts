@@ -8,9 +8,12 @@ import {
   firstNameOf,
   formatBookingSummaryText,
   formatLongBusinessDate,
+  formatVisibleDaysMonthLabel,
   getShopConfig,
   groupSlotsByPeriod,
+  shiftBookingWeek,
   shortAppointmentCode,
+  windowStartForDate,
 } from "./booking";
 
 describe("booking helpers (INC-19)", () => {
@@ -69,6 +72,22 @@ describe("booking helpers (INC-19)", () => {
     const label = formatLongBusinessDate("2026-12-20T15:30:00.000Z");
     expect(label.toLowerCase()).toContain("20");
     expect(label.toLowerCase()).toContain("diciembre");
+
+    // I-04: etiqueta dual al cruzar de mes y ventana sin chip solitario en maxDate.
+    expect(formatVisibleDaysMonthLabel(days)).toBe("DICIEMBRE / ENERO");
+    expect(formatVisibleDaysMonthLabel(buildBookingDays("2026-12-10", "2026-12-20", 5))).toBe(
+      "DICIEMBRE",
+    );
+    expect(formatVisibleDaysMonthLabel([])).toBe("");
+
+    expect(windowStartForDate("2026-12-31", "2026-12-01", "2026-12-31", 7)).toBe("2026-12-25");
+    expect(windowStartForDate("2026-12-10", "2026-12-01", "2026-12-31", 7)).toBe("2026-12-10");
+    expect(windowStartForDate("2026-12-03", "2026-12-01", "2026-12-04", 7)).toBe("2026-12-01");
+
+    expect(shiftBookingWeek("2026-12-24", "2026-12-26", 7, "2026-12-01", "2026-12-31")).toEqual({
+      windowStart: "2026-12-25",
+      date: "2026-12-26",
+    });
   });
 
   it("construye enlaces wa.me seguros desde VITE_* y descarta URLs no https", () => {

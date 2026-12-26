@@ -57,7 +57,7 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
   }
 
   const inputClasses =
-    "w-full rounded-xl border border-brand-border bg-brand-white py-2.5 pl-10 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/45 transition-colors hover:border-brand-ink/25 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+    "w-full rounded-xl border border-brand-border bg-brand-white py-2.5 pl-10 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/60 transition-colors hover:border-brand-ink/25 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
   return (
     <Card

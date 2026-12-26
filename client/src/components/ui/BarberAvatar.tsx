@@ -40,6 +40,13 @@ export function resolveBarberPhoto(name: string, index?: number): string | null 
   return null;
 }
 
+const failedBarberPhotos = new Set<string>();
+
+/** Limpia la caché de URLs fallidas (útil en pruebas unitarias). */
+export function clearFailedBarberPhotosCache(): void {
+  failedBarberPhotos.clear();
+}
+
 export interface BarberAvatarProps {
   name: string;
   /** Índice 0-based del barbero en el listado activo para asignar foto de prueba consistente. */
@@ -52,6 +59,9 @@ export interface BarberAvatarProps {
   alt?: string;
   /** Prioridad de carga del navegador (`eager` para avatares visibles en el primer pantallazo). */
   loading?: "lazy" | "eager";
+  /** Dimensiones intrínsecas de la imagen para evitar saltos de layout (CLS). */
+  width?: number;
+  height?: number;
 }
 
 export function BarberAvatar({
@@ -61,10 +71,12 @@ export function BarberAvatar({
   fallbackClassName = "bg-brand-ink text-sm font-black italic text-brand-white",
   alt = "",
   loading = "lazy",
+  width = 320,
+  height = 320,
 }: BarberAvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = resolveBarberPhoto(name, index);
-  const showImage = src !== null && failedSrc !== src;
+  const showImage = src !== null && !failedBarberPhotos.has(src) && failedSrc !== src;
   const decorative = alt === "";
 
   if (!showImage) {
@@ -82,10 +94,15 @@ export function BarberAvatar({
     <img
       src={src}
       alt={alt}
+      width={width}
+      height={height}
       aria-hidden={decorative ? true : undefined}
       loading={loading}
       decoding="async"
-      onError={() => setFailedSrc(src)}
+      onError={() => {
+        failedBarberPhotos.add(src);
+        setFailedSrc(src);
+      }}
       className={`shrink-0 bg-brand-surface object-cover object-top ${className}`}
     />
   );

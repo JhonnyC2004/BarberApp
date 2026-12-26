@@ -1,5 +1,5 @@
 import { CalendarPlus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
 import { Alert, BarberAvatar, Button, ConfirmDialog, Skeleton } from "../components/ui";
@@ -31,8 +31,8 @@ const STATUS_META: Record<
   },
   CANCELLED: {
     label: "Cancelada",
-    className: "bg-brand-red/10 text-brand-red",
-    dotClass: "bg-brand-red",
+    className: "bg-brand-red/10 text-brand-red-dark",
+    dotClass: "bg-brand-red-dark",
   },
   NO_SHOW: {
     label: "Inasistencia",
@@ -61,6 +61,20 @@ function calendarParts(iso: string) {
     day: dayNumFmt.format(date),
     weekday: weekdayShortFmt.format(date).replace(".", "").toUpperCase(),
   };
+}
+
+/** Navegación por teclado WAI-ARIA para los tabs `Próximas` / `Anteriores` (A-03). */
+export function nextAppointmentTab(current: AppointmentTab, key: string): AppointmentTab | null {
+  if (key === "Home") {
+    return "upcoming";
+  }
+  if (key === "End") {
+    return "past";
+  }
+  if (key === "ArrowRight" || key === "ArrowLeft") {
+    return current === "upcoming" ? "past" : "upcoming";
+  }
+  return null;
 }
 
 /** Partición alineada con `GET /api/appointments?scope=upcoming|past` (Fase 1 / P-01). */
@@ -105,6 +119,22 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const requestIdRef = useRef(0);
+  const upcomingTabRef = useRef<HTMLButtonElement | null>(null);
+  const pastTabRef = useRef<HTMLButtonElement | null>(null);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const next = nextAppointmentTab(tab, event.key);
+    if (!next) {
+      return;
+    }
+    event.preventDefault();
+    setTab(next);
+    if (next === "upcoming") {
+      upcomingTabRef.current?.focus();
+    } else {
+      pastTabRef.current?.focus();
+    }
+  }
 
   const reload = useCallback(async (options?: { silentError?: boolean }): Promise<boolean> => {
     const requestId = ++requestIdRef.current;
@@ -250,7 +280,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
               setNotice(null);
               void reload();
             }}
-            className="min-h-10"
+            className="min-h-11"
           >
             <RefreshCw className="size-4" aria-hidden="true" />
             <span>Actualizar</span>
@@ -259,7 +289,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
             <button
               type="button"
               onClick={onNewBooking}
-              className="tactile-press flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-brand-blue px-3.5 text-sm font-bold text-brand-white hover:bg-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+              className="tactile-press flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-brand-blue px-3.5 text-sm font-bold text-brand-white hover:bg-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
             >
               <CalendarPlus className="size-4" aria-hidden="true" />
               <span>Nueva</span>
@@ -275,11 +305,16 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         aria-label="Filtrar mis citas"
       >
         <button
+          ref={upcomingTabRef}
+          id="tab-upcoming"
           type="button"
           role="tab"
           aria-selected={tab === "upcoming"}
+          aria-controls="panel-appointments"
+          tabIndex={tab === "upcoming" ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           onClick={() => setTab("upcoming")}
-          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+          className={`tactile-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "upcoming"
               ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
               : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
@@ -291,18 +326,23 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
           </span>
         </button>
         <button
+          ref={pastTabRef}
+          id="tab-past"
           type="button"
           role="tab"
           aria-selected={tab === "past"}
+          aria-controls="panel-appointments"
+          tabIndex={tab === "past" ? 0 : -1}
+          onKeyDown={handleTabKeyDown}
           onClick={() => setTab("past")}
-          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+          className={`tactile-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "past"
               ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
               : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
           }`}
         >
           <span>Anteriores</span>
-          <span className="rounded-full bg-brand-border px-1.5 text-xs tabular-nums text-brand-ink/65">
+          <span className="rounded-full bg-brand-border px-1.5 text-xs tabular-nums text-brand-ink/75">
             {pastTotal}
           </span>
         </button>
@@ -322,6 +362,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
                 setNotice(null);
                 void reload();
               }}
+              className="min-h-11"
             >
               Reintentar
             </Button>
@@ -329,134 +370,151 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         </div>
       )}
 
-      {loading && upcoming.length === 0 && past.length === 0 ? (
-        <div className="mt-4 grid gap-3" role="status" aria-live="polite">
-          <span className="sr-only">Cargando tus citas...</span>
-          <Skeleton className="h-32 w-full rounded-2xl" />
-          <Skeleton className="h-32 w-full rounded-2xl" />
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-8 text-center">
-          <p className="m-0 font-bold text-brand-ink">
-            {loadFailed
-              ? "No pudimos mostrar tus citas."
-              : tab === "past"
-                ? "Aún no tienes historial."
-                : "No tienes citas próximas."}
-          </p>
-          {!loadFailed && onNewBooking && tab === "upcoming" && (
-            <button
-              type="button"
-              onClick={onNewBooking}
-              className="mt-2 cursor-pointer border-0 bg-transparent text-sm font-bold text-brand-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
-            >
-              Reservar una cita
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          <ul key={tab} className="stagger-list m-0 mt-4 grid list-none gap-3 p-0">
-            {visible.map((appointment) => {
-              const meta = STATUS_META[appointment.status];
-              const barberName = appointment.barberName?.trim() || "Barbero";
-              const serviceName = appointment.serviceName?.trim() || "Servicio";
-              const cal = calendarParts(appointment.startsAt);
-              const active = isUpcomingAppointment(appointment, nowMs);
+      <div
+        id="panel-appointments"
+        role="tabpanel"
+        aria-labelledby={tab === "upcoming" ? "tab-upcoming" : "tab-past"}
+        tabIndex={0}
+        className="mt-4 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+      >
+        {loading && upcoming.length === 0 && past.length === 0 ? (
+          <div className="grid gap-3" role="status" aria-live="polite">
+            <span className="sr-only">Cargando tus citas...</span>
+            <Skeleton className="h-32 w-full rounded-2xl" />
+            <Skeleton className="h-32 w-full rounded-2xl" />
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-brand-border bg-brand-surface p-8 text-center">
+            <p className="m-0 font-bold text-brand-ink">
+              {loadFailed
+                ? "No pudimos mostrar tus citas."
+                : tab === "past"
+                  ? "Aún no tienes historial."
+                  : "No tienes citas próximas."}
+            </p>
+            {!loadFailed && onNewBooking && tab === "upcoming" && (
+              <button
+                type="button"
+                onClick={onNewBooking}
+                className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-sm font-bold text-brand-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+              >
+                Reservar una cita
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <ul key={tab} className="stagger-list m-0 grid list-none gap-3 p-0">
+              {visible.map((appointment) => {
+                const meta = STATUS_META[appointment.status];
+                const barberName = appointment.barberName?.trim() || "Barbero";
+                const serviceName = appointment.serviceName?.trim() || "Servicio";
+                const cal = calendarParts(appointment.startsAt);
+                const active = isUpcomingAppointment(appointment, nowMs);
 
-              return (
-                <li
-                  key={appointment.id}
-                  className={`rounded-2xl border border-brand-border p-3.5 transition-shadow duration-200 ${
-                    active ? "bg-brand-white shadow-[var(--shadow-card)]" : "bg-brand-surface"
-                  }`}
-                >
-                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
-                    {/* Bloque calendario lateral (Lovable) */}
-                    <div
-                      className={`grid w-14 place-content-center self-start rounded-xl py-2 text-center ${
-                        active
-                          ? "bg-brand-ink text-brand-white"
-                          : "border border-brand-border bg-brand-white text-brand-ink/60"
-                      }`}
-                    >
-                      <span className="text-[10px] font-bold tracking-wider">{cal.month}</span>
-                      <span className="text-2xl font-black italic leading-none tabular-nums">
-                        {cal.day}
-                      </span>
-                      <span className="mt-0.5 text-[10px] font-semibold opacity-70">
-                        {cal.weekday}
-                      </span>
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <p
-                          className={`titular m-0 text-2xl tabular-nums ${
-                            appointment.status === "CANCELLED"
-                              ? "text-brand-ink/50 line-through"
-                              : "text-brand-ink"
+                return (
+                  <li
+                    key={appointment.id}
+                    className={`rounded-2xl border border-brand-border p-3.5 transition-shadow duration-200 ${
+                      active ? "bg-brand-white shadow-[var(--shadow-card)]" : "bg-brand-surface"
+                    }`}
+                  >
+                    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
+                      {/* Bloque calendario lateral (Lovable) */}
+                      <div
+                        className={`grid w-14 place-content-center self-start rounded-xl py-2 text-center ${
+                          active
+                            ? "bg-brand-ink text-brand-white"
+                            : "border border-brand-border bg-brand-white text-brand-ink/70"
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold tracking-wider">{cal.month}</span>
+                        <span className="text-2xl font-black italic leading-none tabular-nums">
+                          {cal.day}
+                        </span>
+                        <span
+                          className={`mt-0.5 text-[10px] font-semibold ${
+                            active ? "text-brand-white/80" : "text-brand-ink/70"
                           }`}
                         >
-                          {formatTime(appointment.startsAt)}
-                        </p>
-                        <span
-                          className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${meta.className}`}
-                        >
-                          <span
-                            className={`size-1.5 rounded-full ${meta.dotClass}`}
-                            aria-hidden="true"
-                          />
-                          {meta.label}
+                          {cal.weekday}
                         </span>
                       </div>
-                      <p className="m-0 mt-1 line-clamp-2 text-sm font-bold leading-snug text-brand-ink">
-                        {serviceName}
-                      </p>
-                      <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
-                        {`${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
-                      </p>
+
+                      <div className="min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            className={`titular m-0 text-2xl tabular-nums ${
+                              appointment.status === "CANCELLED"
+                                ? "text-brand-ink/65 line-through"
+                                : "text-brand-ink"
+                            }`}
+                          >
+                            {formatTime(appointment.startsAt)}
+                          </p>
+                          <span
+                            className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${meta.className}`}
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${meta.dotClass}`}
+                              aria-hidden="true"
+                            />
+                            {meta.label}
+                          </span>
+                        </div>
+                        <p className="m-0 mt-1 line-clamp-2 text-sm font-bold leading-snug text-brand-ink">
+                          {serviceName}
+                        </p>
+                        <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
+                          {`${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
+                        </p>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <BarberAvatar
-                        name={barberName}
-                        className="size-7 rounded-full border border-brand-border"
-                        fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
-                      />
-                      <span className="truncate text-sm text-brand-ink/80">
-                        {"con "}
-                        <span className="font-bold text-brand-ink">{barberName}</span>
-                      </span>
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <BarberAvatar
+                          name={barberName}
+                          className="size-7 rounded-full border border-brand-border"
+                          fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
+                        />
+                        <span className="truncate text-sm text-brand-ink/80">
+                          {"con "}
+                          <span className="font-bold text-brand-ink">{barberName}</span>
+                        </span>
+                      </div>
+
+                      {/* M-03: solo citas próximas CONFIRMED muestran Cancelar (outline rojo) */}
+                      {active && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingCancel(appointment)}
+                          className="tactile-press min-h-11 shrink-0 cursor-pointer rounded-lg border border-brand-red bg-transparent px-3.5 text-sm font-bold text-brand-red-dark hover:bg-brand-red/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+                        >
+                          Cancelar
+                        </button>
+                      )}
                     </div>
+                  </li>
+                );
+              })}
+            </ul>
 
-                    {/* M-03: solo citas próximas CONFIRMED muestran Cancelar (outline rojo) */}
-                    {active && (
-                      <button
-                        type="button"
-                        onClick={() => setPendingCancel(appointment)}
-                        className="tactile-press h-10 shrink-0 cursor-pointer rounded-lg border border-brand-red/30 bg-transparent px-3.5 text-sm font-bold text-brand-red hover:bg-brand-red/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          {hasMore && (
-            <div className="mt-4 flex justify-center">
-              <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore(tab)}>
-                {`Cargar más (${visibleTotal - visible.length} restantes)`}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
+            {hasMore && (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  variant="secondary"
+                  loading={loadingMore}
+                  onClick={() => void loadMore(tab)}
+                  className="min-h-11"
+                >
+                  {`Cargar más (${visibleTotal - visible.length} restantes)`}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       <ConfirmDialog
         open={pendingCancel !== null}

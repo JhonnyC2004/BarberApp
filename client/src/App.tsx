@@ -1,7 +1,7 @@
 import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
 import { GiComb, GiMustache, GiRazor, GiScissors } from "react-icons/gi";
 import { TbRazorElectric } from "react-icons/tb";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthUser } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
 import { barberInitials, getShopConfig } from "./booking";
@@ -111,6 +111,36 @@ function TopBar({
       mobileMenuRef.current.open = false;
     }
   }
+
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    function handlePointerDown(event: Event) {
+      const el = mobileMenuRef.current;
+      if (!el || !el.open) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Node && !el.contains(target)) {
+        el.open = false;
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      const el = mobileMenuRef.current;
+      if (!el || !el.open || event.key !== "Escape") {
+        return;
+      }
+      el.open = false;
+      el.querySelector("summary")?.focus();
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   return (
     <header
@@ -263,6 +293,7 @@ interface AppContentProps {
   onLogout: () => void;
   onAuthenticated: (user: AuthUser) => void;
   onBooked: () => void;
+  onRetry?: () => void;
 }
 
 /** Presentacional: permite verificar por SSR cada ruta de rol sin ejecutar efectos. */
@@ -274,6 +305,7 @@ export function AppContent({
   onLogout,
   onAuthenticated,
   onBooked,
+  onRetry,
 }: AppContentProps) {
   const { shopName } = getShopConfig();
 
@@ -297,10 +329,17 @@ export function AppContent({
         <AmbientBackdrop />
         <div className="relative z-10">
           <TopBar shopName={shopName} />
-          <main className="mx-auto max-w-md px-4 pb-10">
+          <main className="mx-auto max-w-md space-y-3 px-4 pb-10">
             <Alert variant="error" title="Error de conexión">
               {auth.message}
             </Alert>
+            {onRetry && (
+              <div className="flex justify-center">
+                <Button variant="secondary" size="md" onClick={onRetry} className="min-h-11">
+                  Reintentar
+                </Button>
+              </div>
+            )}
           </main>
         </div>
       </div>
@@ -417,20 +456,39 @@ export function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
   const [view, setView] = useState<View>("reserve");
   const [refreshKey, setRefreshKey] = useState(0);
+  const bootstrapRequestRef = useRef(0);
+
+  const bootstrapSession = useCallback(() => {
+    const requestId = ++bootstrapRequestRef.current;
+    setAuth({ kind: "loading" });
+    api
+      .me()
+      .then((response) => {
+        if (requestId === bootstrapRequestRef.current) {
+          setAuth(stateForUser(response.user));
+        }
+      })
+      .catch((error: unknown) => {
+        if (requestId === bootstrapRequestRef.current) {
+          setAuth(authStateFromBootstrapError(error));
+        }
+      });
+  }, []);
 
   useEffect(() => {
     onUnauthorized(() => {
+      bootstrapRequestRef.current += 1;
       setAuth({ kind: "anonymous" });
       setView("reserve");
     });
 
-    api
-      .me()
-      .then((response) => setAuth(stateForUser(response.user)))
-      .catch((error: unknown) => setAuth(authStateFromBootstrapError(error)));
+    bootstrapSession();
 
-    return () => onUnauthorized(null);
-  }, []);
+    return () => {
+      bootstrapRequestRef.current += 1;
+      onUnauthorized(null);
+    };
+  }, [bootstrapSession]);
 
   async function logout() {
     try {
@@ -450,6 +508,7 @@ export function App() {
       onLogout={() => void logout()}
       onAuthenticated={(user) => setAuth(stateForUser(user))}
       onBooked={() => setRefreshKey((current) => current + 1)}
+      onRetry={bootstrapSession}
     />
   );
 }

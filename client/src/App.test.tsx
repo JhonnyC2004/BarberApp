@@ -153,4 +153,25 @@ describe("App (smoke de componente)", () => {
       message: "No se pudo conectar",
     });
   });
+
+  it("muestra el botón Reintentar en el error de arranque cuando recibe onRetry (I-04)", () => {
+    const html = renderToString(
+      <AppContent
+        auth={{ kind: "error", message: "Servicio no disponible" }}
+        view="reserve"
+        refreshKey={0}
+        onViewChange={() => {}}
+        onLogout={() => {}}
+        onAuthenticated={() => {}}
+        onBooked={() => {}}
+        onRetry={() => {}}
+      />,
+    );
+
+    expect(html).toContain("Error de conexión");
+    expect(html).toContain("Servicio no disponible");
+    expect(html).toContain("Reintentar");
+    expect(html).toContain("min-h-11");
+    expect(html).not.toContain("style=");
+  });
 });

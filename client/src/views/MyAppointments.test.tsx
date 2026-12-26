@@ -1,7 +1,12 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AppointmentDto } from "../../../shared/contracts";
-import { isUpcomingAppointment, mergeUniqueAppointments, MyAppointments } from "./MyAppointments";
+import {
+  isUpcomingAppointment,
+  mergeUniqueAppointments,
+  MyAppointments,
+  nextAppointmentTab,
+} from "./MyAppointments";
 
 function makeAppointment(overrides: Partial<AppointmentDto> = {}): AppointmentDto {
   return {
@@ -46,7 +51,16 @@ describe("MyAppointments (Fase 2: P-01, P-06, T-01)", () => {
     ]);
   });
 
-  it("renderiza SSR con acciones Actualizar/Nueva, tabs y sin estilos inline", () => {
+  it("navega tabs Próximas/Anteriores con flechas, Home y End (A-03)", () => {
+    expect(nextAppointmentTab("upcoming", "ArrowRight")).toBe("past");
+    expect(nextAppointmentTab("upcoming", "ArrowLeft")).toBe("past");
+    expect(nextAppointmentTab("past", "ArrowRight")).toBe("upcoming");
+    expect(nextAppointmentTab("past", "Home")).toBe("upcoming");
+    expect(nextAppointmentTab("upcoming", "End")).toBe("past");
+    expect(nextAppointmentTab("upcoming", "Tab")).toBeNull();
+  });
+
+  it("renderiza SSR con tablist/tabpanel, targets min-h-11 y sin estilos inline", () => {
     const html = renderToString(<MyAppointments refreshKey={0} onNewBooking={() => {}} />);
 
     expect(html).toContain("Mis citas");
@@ -56,6 +70,15 @@ describe("MyAppointments (Fase 2: P-01, P-06, T-01)", () => {
     expect(html).toContain("Anteriores");
     expect(html).toContain("Cancelación hasta 4 h antes");
     expect(html).toContain("Cargando tus citas...");
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-controls="panel-appointments"');
+    expect(html).toContain('role="tabpanel"');
+    expect(html).toContain('aria-labelledby="tab-upcoming"');
+    expect(html).toContain('id="tab-upcoming"');
+    expect(html).toContain('id="tab-past"');
+    expect(html).toContain("min-h-11");
+    expect(html).not.toContain("h-10 ");
+    expect(html).not.toContain("border-brand-red/30");
     expect(html).not.toMatch(/\sstyle=/i);
     expect(html).not.toMatch(/orange|amber/i);
   });

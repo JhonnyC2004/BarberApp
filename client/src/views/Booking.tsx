@@ -28,11 +28,13 @@ import {
   formatBookingSummaryText,
   formatLongBusinessDate,
   formatTimeRange,
+  formatVisibleDaysMonthLabel,
   getShopConfig,
   groupSlotsByTimeBlocks,
   MAX_BOOKING_SERVICES,
   shiftBookingWeek,
   shortAppointmentCode,
+  windowStartForDate,
 } from "../booking";
 import { Alert, Badge, BarberAvatar, Button, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
@@ -75,7 +77,8 @@ export function bookingCardClasses(active: boolean, disabled = false): string {
     return `${CARD_BASE} cursor-pointer border-brand-blue bg-brand-blue/[0.06] shadow-[var(--shadow-card)] hover:border-brand-blue`;
   }
   if (disabled) {
-    return `${CARD_BASE} cursor-not-allowed border-brand-border bg-brand-surface opacity-60`;
+    // A-02: evita opacity en el contenedor para preservar contraste WCAG >= 4.5:1.
+    return `${CARD_BASE} cursor-not-allowed border-brand-border bg-brand-surface`;
   }
   return `${CARD_BASE} cursor-pointer border-brand-border bg-brand-white hover:border-brand-ink/50`;
 }
@@ -247,14 +250,16 @@ export function resolveMissingResourceTransition(
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
 
-function SelectionCheck({ active }: { active: boolean }) {
+function SelectionCheck({ active, disabled = false }: { active: boolean; disabled?: boolean }) {
   return (
     <span
       aria-hidden="true"
       className={`grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors duration-200 ${
         active
           ? "border-brand-blue bg-brand-blue text-brand-white"
-          : "border-brand-ink/50 bg-brand-white"
+          : disabled
+            ? "border-brand-ink/45 bg-brand-surface"
+            : "border-brand-ink/50 bg-brand-white"
       }`}
     >
       {active && <Check className="size-4" strokeWidth={3} />}
@@ -262,11 +267,21 @@ function SelectionCheck({ active }: { active: boolean }) {
   );
 }
 
-function ServiceIcon({ name, active }: { name: string; active: boolean }) {
+function ServiceIcon({
+  name,
+  active,
+  disabled = false,
+}: {
+  name: string;
+  active: boolean;
+  disabled?: boolean;
+}) {
   const normalized = name.toLowerCase();
   const boxClass = active
     ? "border border-brand-ink bg-brand-ink text-brand-white"
-    : "border border-brand-border bg-brand-surface text-brand-ink";
+    : disabled
+      ? "border border-brand-border bg-brand-surface text-brand-ink/65"
+      : "border border-brand-border bg-brand-surface text-brand-ink";
 
   const isEyebrow = normalized.includes("ceja");
   const isBeard = normalized.includes("barba");
@@ -305,7 +320,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   const shop = useMemo(() => getShopConfig(), []);
   const helpUrl = useMemo(() => buildWhatsAppHelpUrl(shop), [shop]);
 
-  const today = useMemo(() => toBusinessDate(new Date()), []);
+  const [today, setToday] = useState(() => toBusinessDate(new Date()));
   const maxDate = useMemo(() => shiftBusinessDate(today, DEFAULT_BOOKING_HORIZON_DAYS), [today]);
 
   const [step, setStep] = useState<WizardStep>(1);
@@ -319,6 +334,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   const [windowStart, setWindowStart] = useState(today);
   const [date, setDate] = useState(today);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [dateInputError, setDateInputError] = useState<string | null>(null);
   const [slots, setSlots] = useState<AvailabilitySlotDto[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [slotsError, setSlotsError] = useState<string | null>(null);
@@ -380,6 +396,35 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       catalogRequestRef.current += 1;
     };
   }, [loadCatalog]);
+
+  // I-04: refresca `today` y `maxDate` cuando la pestaña vuelve a ser visible tras medianoche.
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    function syncBusinessDate() {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      const currentToday = toBusinessDate(new Date());
+      setToday((prev) => (prev === currentToday ? prev : currentToday));
+    }
+    document.addEventListener("visibilitychange", syncBusinessDate);
+    return () => document.removeEventListener("visibilitychange", syncBusinessDate);
+  }, []);
+
+  useEffect(() => {
+    if (date < today) {
+      setDate(today);
+      setWindowStart((current) => (current < today ? today : current));
+      setSelected("");
+      setSlots([]);
+      setSlotsError(null);
+      idempotencyRef.current = null;
+    } else if (windowStart < today) {
+      setWindowStart(today);
+    }
+  }, [today, date, windowStart]);
 
   // F10: tras cambiar de paso o recibir un error de reserva, enfoca `<h2>` o `<Alert>` sin alterar el scroll.
   useEffect(() => {
@@ -525,17 +570,19 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   }
 
   function selectDate(nextDate: string) {
+    setDateInputError(null);
     if (nextDate === date) {
       return;
     }
     setDate(nextDate);
     if (nextDate < windowStart || nextDate > shiftBusinessDate(windowStart, 6)) {
-      setWindowStart(nextDate);
+      setWindowStart(windowStartForDate(nextDate, today, maxDate, 7));
     }
     clearSlotSelection();
   }
 
   function shiftWeek(delta: number) {
+    setDateInputError(null);
     const next = shiftBookingWeek(windowStart, date, delta, today, maxDate);
     setWindowStart(next.windowStart);
     if (next.date !== date) {
@@ -545,9 +592,17 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   }
 
   function handleDateInput(value: string) {
-    if (!value || value < today || value > maxDate) {
+    if (!value) {
+      setDateInputError("Selecciona una fecha válida dentro del rango disponible.");
       return;
     }
+    if (value < today || value > maxDate) {
+      setDateInputError(
+        `Elige una fecha entre ${formatLongBusinessDate(today)} y ${formatLongBusinessDate(maxDate)}.`,
+      );
+      return;
+    }
+    setDateInputError(null);
     selectDate(value);
     setShowDatePicker(false);
   }
@@ -600,6 +655,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
   function goToStep(next: 1 | 2 | 3 | 4) {
     setNotice(null);
     setShowDatePicker(false);
+    setDateInputError(null);
     focusTargetRef.current = "heading";
     setStep(next);
     scrollToTopSafe();
@@ -695,6 +751,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
 
   function startOver() {
     const currentToday = toBusinessDate(new Date());
+    setToday(currentToday);
     setConfirmed(null);
     setCopyState("idle");
     setBarberId("");
@@ -702,6 +759,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     setServiceLimitHit(false);
     setWindowStart(currentToday);
     setDate(currentToday);
+    setDateInputError(null);
     clearSlotSelection();
     goToStep(1);
   }
@@ -809,7 +867,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
               <span className="absolute -right-3 -top-3 size-6 rounded-full border border-brand-border bg-brand-surface" />
             </div>
 
-            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-4 p-5 text-sm">
+            <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-4 p-5 text-sm sm:grid-cols-2">
               <div className="min-w-0">
                 <dt className="text-xs text-brand-ink/60">Barbero</dt>
                 <dd className="m-0 mt-0.5 break-words font-bold text-brand-ink">
@@ -1033,29 +1091,31 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 />
                 <div className="min-w-0">
                   {activeStep === 3 && selectedService ? (
-                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-brand-ink/65">
-                      <span className="line-clamp-2 leading-snug">{selectedService.name}</span>
-                      <span aria-hidden="true" className="shrink-0">
-                        ·
-                      </span>
-                      <span className="shrink-0 font-semibold tabular-nums text-brand-ink/80">
-                        {`${selectedService.durationMin} min`}
-                      </span>
-                    </div>
+                    <>
+                      <p className="m-0 truncate text-xs text-brand-ink/65">
+                        {`${selectedBarber.name} · ${selectedService.durationMin} min`}
+                      </p>
+                      <p className="titular m-0 line-clamp-2 text-base leading-snug text-brand-ink">
+                        {selectedService.name}
+                      </p>
+                    </>
                   ) : (
-                    <p className="m-0 text-xs text-brand-ink/65">Tu barbero</p>
+                    <>
+                      <p className="m-0 text-xs text-brand-ink/65">Tu barbero</p>
+                      <p className="titular m-0 truncate text-lg text-brand-ink">
+                        {selectedBarber.name}
+                      </p>
+                    </>
                   )}
-                  <p className="titular m-0 truncate text-lg text-brand-ink">
-                    {selectedBarber.name}
-                  </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label={activeStep === 3 ? "Cambiar servicios" : "Cambiar barbero"}
                 onClick={() => goToStep(activeStep === 3 ? 2 : 1)}
-                className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                className={`min-h-11 min-w-11 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
               >
-                Cambiar
+                {activeStep === 3 ? "Cambiar servicio" : "Cambiar"}
               </button>
             </div>
           )}
@@ -1277,25 +1337,41 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                             onClick={() => toggleService(service.id)}
                             className={`${bookingCardClasses(active, blocked)} grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-4`}
                           >
-                            <SelectionCheck active={active} />
-                            <ServiceIcon name={service.name} active={active} />
+                            <SelectionCheck active={active} disabled={blocked} />
+                            <ServiceIcon name={service.name} active={active} disabled={blocked} />
                             <span className="min-w-0">
-                              <span className="line-clamp-2 block text-base font-extrabold uppercase leading-snug tracking-tight text-brand-ink">
+                              <span
+                                className={`line-clamp-2 block text-base font-extrabold uppercase leading-snug tracking-tight ${
+                                  blocked ? "text-brand-ink/70" : "text-brand-ink"
+                                }`}
+                              >
                                 {service.name}
                               </span>
-                              <span className="mt-0.5 block text-xs tabular-nums text-brand-ink/60">
+                              <span
+                                className={`mt-0.5 block text-xs tabular-nums ${
+                                  blocked ? "text-brand-ink/65" : "text-brand-ink/60"
+                                }`}
+                              >
                                 {`${service.durationMin} min de atención`}
                               </span>
                             </span>
                             <span className="shrink-0 text-right tabular-nums">
                               <span
                                 className={`block text-xl font-black italic ${
-                                  active ? "text-brand-blue" : "text-brand-ink"
+                                  active
+                                    ? "text-brand-blue"
+                                    : blocked
+                                      ? "text-brand-ink/70"
+                                      : "text-brand-ink"
                                 }`}
                               >
                                 {formatMoney(service.priceCents)}
                               </span>
-                              <span className="block text-xs text-brand-ink/60">
+                              <span
+                                className={`block text-xs ${
+                                  blocked ? "text-brand-ink/65" : "text-brand-ink/60"
+                                }`}
+                              >
                                 {`${service.durationMin} min`}
                               </span>
                             </span>
@@ -1331,14 +1407,17 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                     <p className="m-0 text-xs font-black italic uppercase tracking-wide text-brand-blue">
-                      {visibleDays[0]?.monthLabel ?? ""}
+                      {formatVisibleDaysMonthLabel(visibleDays)}
                     </p>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         aria-expanded={showDatePicker}
                         aria-controls="booking-exact-date"
-                        onClick={() => setShowDatePicker((current) => !current)}
+                        onClick={() => {
+                          setDateInputError(null);
+                          setShowDatePicker((current) => !current);
+                        }}
                         className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${FOCUS_RING} ${
                           showDatePicker
                             ? "border-brand-blue bg-brand-blue/10 text-brand-blue-dark"
@@ -1370,29 +1449,44 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                   </div>
 
                   {showDatePicker && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-border bg-brand-white p-3">
-                      <label
-                        htmlFor="booking-exact-date"
-                        className="text-xs font-semibold text-brand-ink"
-                      >
-                        Elegir fecha exacta
-                      </label>
-                      <input
-                        id="booking-exact-date"
-                        type="date"
-                        value={date}
-                        min={today}
-                        max={maxDate}
-                        onChange={(event) => handleDateInput(event.target.value)}
-                        className={`min-h-11 flex-1 rounded-lg border border-brand-ink/45 bg-brand-surface px-3 text-sm text-brand-ink ${FOCUS_RING}`}
-                      />
+                    <div className="mt-3 space-y-2 rounded-xl border border-brand-border bg-brand-white p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor="booking-exact-date"
+                          className="text-xs font-semibold text-brand-ink"
+                        >
+                          Elegir fecha exacta
+                        </label>
+                        <input
+                          id="booking-exact-date"
+                          type="date"
+                          value={date}
+                          min={today}
+                          max={maxDate}
+                          aria-invalid={dateInputError !== null || undefined}
+                          aria-describedby={dateInputError ? "booking-exact-date-error" : undefined}
+                          onChange={(event) => handleDateInput(event.target.value)}
+                          className={`min-h-11 flex-1 rounded-lg border border-brand-ink/45 bg-brand-surface px-3 text-sm text-brand-ink ${FOCUS_RING}`}
+                        />
+                      </div>
+                      {dateInputError && (
+                        <p
+                          id="booking-exact-date-error"
+                          role="alert"
+                          className="m-0 text-xs font-medium text-brand-red-dark"
+                        >
+                          {dateInputError}
+                        </p>
+                      )}
                     </div>
                   )}
 
                   {/* Tira horizontal de días (56×72px) con pista sutil de scroll */}
                   <div className="relative -mx-4 mt-2.5">
                     <div
-                      className="flex gap-2 overflow-x-auto px-4 pb-2 pr-10"
+                      className={`flex gap-2 overflow-x-auto px-4 pb-2 ${
+                        visibleDays.length > 4 ? "pr-10" : ""
+                      }`}
                       role="radiogroup"
                       aria-label="Día"
                     >
@@ -1434,10 +1528,12 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                         );
                       })}
                     </div>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-brand-surface to-transparent"
-                    />
+                    {visibleDays.length > 4 && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-brand-surface to-transparent"
+                      />
+                    )}
                   </div>
 
                   <p className="m-0 mt-1 text-xs text-brand-ink/60">
@@ -1594,130 +1690,159 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
               )}
 
               {/* PASO 4: Resumen (cliente desde sesión por regla A8) */}
-              {step === 4 && selectedBarber && selectedService && selected && (
-                <section className="mt-6">
-                  <h2
-                    ref={stepHeadingRef}
-                    tabIndex={-1}
-                    className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
-                  >
-                    Revisa tu cita
-                  </h2>
-                  <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 bg-brand-ink p-4 text-brand-white">
-                      <div className="min-w-0">
-                        <p className="m-0 text-xs opacity-70">Tu barbero</p>
-                        <p className="titular m-0 mt-0.5 truncate text-2xl">
-                          {selectedBarber.name}
-                        </p>
-                        <p className="titular m-0 mt-4 text-4xl tabular-nums sm:text-5xl">
-                          {formatTime(selected)}
-                        </p>
-                        <p className="m-0 mt-1 text-xs font-semibold tabular-nums text-brand-white/80">
-                          {`${formatTimeRange(selected, selectedService.durationMin)} · ${selectedService.durationMin} min`}
-                        </p>
-                      </div>
-                      <BarberAvatar
-                        name={selectedBarber.name}
-                        index={selectedBarberIndex}
-                        className="size-24 rounded-xl border border-brand-white/15"
-                        fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
-                      />
-                    </div>
-
-                    <dl className="m-0 divide-y divide-brand-border px-4 text-sm">
-                      <div className="flex items-center justify-between gap-3 py-2.5">
+              {step === 4 &&
+                (selectedBarber && selectedService && selected ? (
+                  <section className="mt-6">
+                    <h2
+                      ref={stepHeadingRef}
+                      tabIndex={-1}
+                      className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
+                    >
+                      Revisa tu cita
+                    </h2>
+                    <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 bg-brand-ink p-4 text-brand-white">
                         <div className="min-w-0">
-                          <dt className="text-xs text-brand-ink/60">Barbero</dt>
-                          <dd className="m-0 mt-0.5 font-bold text-brand-ink">
+                          <p className="m-0 text-xs opacity-70">Tu barbero</p>
+                          <p className="titular m-0 mt-0.5 truncate text-2xl">
                             {selectedBarber.name}
-                          </dd>
+                          </p>
+                          <p className="titular m-0 mt-4 text-4xl tabular-nums sm:text-5xl">
+                            {formatTime(selected)}
+                          </p>
+                          <p className="m-0 mt-1 text-xs font-semibold tabular-nums text-brand-white/80">
+                            {`${formatTimeRange(selected, selectedService.durationMin)} · ${selectedService.durationMin} min`}
+                          </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => goToStep(1)}
-                          aria-label="Cambiar barbero"
-                          className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                        >
-                          Cambiar
-                        </button>
+                        <BarberAvatar
+                          name={selectedBarber.name}
+                          index={selectedBarberIndex}
+                          className="size-24 rounded-xl border border-brand-white/15"
+                          fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
+                        />
                       </div>
-                      <div className="flex items-center justify-between gap-3 py-2.5">
-                        <div className="min-w-0">
-                          <dt className="text-xs text-brand-ink/60">Día y hora</dt>
-                          <dd className="m-0 mt-0.5 font-bold text-brand-ink first-letter:uppercase">
-                            {formatLongBusinessDate(selected)}
-                          </dd>
-                          <dd className="m-0 text-xs font-semibold tabular-nums text-brand-ink/70">
-                            {formatTimeRange(selected, selectedService.durationMin)}
-                          </dd>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => goToStep(3)}
-                          aria-label="Cambiar fecha y hora"
-                          className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                        >
-                          Cambiar
-                        </button>
-                      </div>
-                      <div className="flex items-center justify-between gap-3 py-2.5">
-                        <div className="min-w-0">
-                          <dt className="text-xs text-brand-ink/60">Servicio</dt>
-                          <dd className="m-0 mt-0.5 break-words font-bold text-brand-ink">
-                            {selectedService.name}
-                          </dd>
-                          <dd className="m-0 text-xs tabular-nums text-brand-ink/70">
-                            {`${selectedService.durationMin} min en total`}
-                          </dd>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => goToStep(2)}
-                          aria-label="Cambiar servicios"
-                          className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                        >
-                          Cambiar
-                        </button>
-                      </div>
-                      {shop.shopAddress && (
-                        <div className="flex items-start justify-between gap-4 py-3">
-                          <dt className="shrink-0 text-brand-ink/60">Dirección</dt>
-                          <dd className="m-0 flex min-w-0 items-start justify-end gap-1.5 text-right font-semibold text-brand-ink">
-                            <MapPin
-                              className="mt-0.5 size-3.5 shrink-0 text-brand-red"
-                              aria-hidden="true"
-                            />
-                            <span className="break-words">{shop.shopAddress}</span>
-                          </dd>
-                        </div>
-                      )}
-                      <div className="flex justify-between gap-4 py-3">
-                        <dt className="shrink-0 text-brand-ink/60">Pago</dt>
-                        <dd className="m-0 text-right font-bold text-brand-ink">
-                          Pago en el local
-                        </dd>
-                      </div>
-                      <div className="flex justify-between gap-4 py-3">
-                        <dt className="shrink-0 text-brand-ink/60">A nombre de</dt>
-                        <dd className="m-0 min-w-0 break-words text-right font-bold text-brand-ink">
-                          {clientName}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 py-3">
-                        <dt className="shrink-0 font-semibold text-brand-ink">Total</dt>
-                        <dd className="m-0 text-xl font-black italic tabular-nums text-brand-blue">
-                          {formatMoney(selectedService.priceCents)}
-                        </dd>
-                      </div>
-                    </dl>
 
-                    <p className="m-0 border-t border-brand-border bg-brand-surface px-4 py-3 text-xs text-brand-ink/75">
-                      Cancela sin costo hasta 4 h antes desde Mis citas.
+                      {/* A-01: <dl> válido HTML5 (cada <div> contiene solo <dt> y <dd>). */}
+                      <dl className="m-0 divide-y divide-brand-border px-4 text-sm">
+                        <div className="py-2.5">
+                          <dt className="text-xs text-brand-ink/60">Barbero</dt>
+                          <dd className="m-0 flex items-center justify-between gap-3">
+                            <span className="min-w-0 flex-1 font-bold text-brand-ink">
+                              {selectedBarber.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => goToStep(1)}
+                              aria-label="Cambiar barbero"
+                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                            >
+                              Cambiar
+                            </button>
+                          </dd>
+                        </div>
+                        <div className="py-2.5">
+                          <dt className="text-xs text-brand-ink/60">Día y hora</dt>
+                          <dd className="m-0 flex items-center justify-between gap-3">
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-bold text-brand-ink first-letter:uppercase">
+                                {formatLongBusinessDate(selected)}
+                              </span>
+                              <span className="block text-xs font-semibold tabular-nums text-brand-ink/70">
+                                {formatTimeRange(selected, selectedService.durationMin)}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => goToStep(3)}
+                              aria-label="Cambiar fecha y hora"
+                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                            >
+                              Cambiar
+                            </button>
+                          </dd>
+                        </div>
+                        <div className="py-2.5">
+                          <dt className="text-xs text-brand-ink/60">Servicio</dt>
+                          <dd className="m-0 flex items-center justify-between gap-3">
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words font-bold text-brand-ink">
+                                {selectedService.name}
+                              </span>
+                              <span className="block text-xs tabular-nums text-brand-ink/70">
+                                {`${selectedService.durationMin} min en total`}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => goToStep(2)}
+                              aria-label="Cambiar servicios"
+                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                            >
+                              Cambiar
+                            </button>
+                          </dd>
+                        </div>
+                        {shop.shopAddress && (
+                          <div className="flex items-start justify-between gap-4 py-3">
+                            <dt className="shrink-0 text-brand-ink/60">Dirección</dt>
+                            <dd className="m-0 flex min-w-0 items-start justify-end gap-1.5 text-right font-semibold text-brand-ink">
+                              <MapPin
+                                className="mt-0.5 size-3.5 shrink-0 text-brand-red"
+                                aria-hidden="true"
+                              />
+                              <span className="break-words">{shop.shopAddress}</span>
+                            </dd>
+                          </div>
+                        )}
+                        <div className="flex justify-between gap-4 py-3">
+                          <dt className="shrink-0 text-brand-ink/60">Pago</dt>
+                          <dd className="m-0 text-right font-bold text-brand-ink">
+                            Pago en el local
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-4 py-3">
+                          <dt className="shrink-0 text-brand-ink/60">A nombre de</dt>
+                          <dd className="m-0 min-w-0 break-words text-right font-bold text-brand-ink">
+                            {clientName}
+                          </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-4 py-3">
+                          <dt className="shrink-0 font-semibold text-brand-ink">Total</dt>
+                          <dd className="m-0 text-xl font-black italic tabular-nums text-brand-blue">
+                            {formatMoney(selectedService.priceCents)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <p className="m-0 border-t border-brand-border bg-brand-surface px-4 py-3 text-xs text-brand-ink/75">
+                        Cancela sin costo hasta 4 h antes desde Mis citas.
+                      </p>
+                    </div>
+                  </section>
+                ) : (
+                  <section className="mt-6 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
+                    <h2
+                      ref={stepHeadingRef}
+                      tabIndex={-1}
+                      className="titular m-0 text-2xl text-brand-ink outline-none"
+                    >
+                      Falta completar tu reserva
+                    </h2>
+                    <p className="m-0 text-sm text-brand-ink/70">
+                      Vuelve a revisar tu barbero, servicios y horario para continuar.
                     </p>
-                  </div>
-                </section>
-              )}
+                    <div className="flex flex-wrap justify-center gap-2 pt-1">
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={() => goToStep(!selectedBarber ? 1 : !selectedService ? 2 : 3)}
+                        className="min-h-11"
+                      >
+                        Volver al paso pendiente
+                      </Button>
+                    </div>
+                  </section>
+                ))}
             </div>
           )}
         </div>
