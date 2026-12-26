@@ -136,12 +136,21 @@ export const api = {
 
   services: () => request<ServiceListResponse>("/api/services"),
 
-  availability: (barberId: string, serviceId: string, date: string, serviceIds?: string[]) => {
+  availability: (
+    barberId: string,
+    serviceId: string,
+    date: string,
+    serviceIds?: string[],
+    signal?: AbortSignal,
+  ) => {
     const params: Record<string, string> = { barberId, serviceId, date };
     if (serviceIds && serviceIds.length > 1) {
       params.serviceIds = serviceIds.join(",");
     }
-    return request<AvailabilityResponse>(`/api/availability${query(params)}`);
+    return request<AvailabilityResponse>(
+      `/api/availability${query(params)}`,
+      signal ? { signal } : undefined,
+    );
   },
 
   appointments: () => request<AppointmentListResponse>("/api/appointments?limit=50"),
