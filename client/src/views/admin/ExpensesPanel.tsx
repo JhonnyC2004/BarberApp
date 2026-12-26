@@ -101,7 +101,7 @@ export function ExpensesPanel() {
     event.preventDefault();
     const parsedCents = parseUsdToCents(amountRaw);
     if (parsedCents === null || parsedCents <= 0) {
-      setAmountError("Ingresa un monto válido mayor a $0.00 (máximo 2 decimales).");
+      setAmountError("Ingresa un monto válido mayor a $0,00 (máximo 2 decimales).");
       return;
     }
 

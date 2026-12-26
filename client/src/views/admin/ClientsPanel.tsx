@@ -34,13 +34,19 @@ const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CONFIRMED: "Confirmada",
   COMPLETED: "Completada",
   CANCELLED: "Cancelada",
-  NO_SHOW: "No show",
+  NO_SHOW: "No-show",
 };
 
-export function ClientsPanel() {
+export interface ClientsPanelProps {
+  /** Filtro de segmento inicial (p. ej. `"AT_RISK"` al navegar desde el dashboard). */
+  initialTag?: ClientSegmentTag | "ALL";
+}
+
+export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
   const [clients, setClients] = useState<AdminClientSummaryDto[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusDto | "ALL">("ALL");
+  const [tagFilter, setTagFilter] = useState<ClientSegmentTag | "ALL">(initialTag);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -61,6 +67,10 @@ export function ClientsPanel() {
       setLoading(false);
     }
   }, [query, statusFilter]);
+
+  useEffect(() => {
+    setTagFilter(initialTag);
+  }, [initialTag]);
 
   useEffect(() => {
     reload().catch((error: unknown) => {
@@ -119,9 +129,12 @@ export function ClientsPanel() {
     }
   }
 
+  const visibleClients =
+    tagFilter === "ALL" ? clients : clients.filter((client) => client.tag === tagFilter);
+
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-3 rounded-2xl shadow-[var(--shadow-card)]">
+      <Card padding="md" radius="2xl" elevation="card" className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
@@ -133,7 +146,9 @@ export function ClientsPanel() {
               ADMIN.
             </p>
           </div>
-          <Badge variant="blue">{`${clients.length} clientes`}</Badge>
+          <Badge variant="blue">
+            {`${visibleClients.length} ${visibleClients.length === 1 ? "cliente" : "clientes"}`}
+          </Badge>
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -180,6 +195,22 @@ export function ClientsPanel() {
             ))}
           </div>
         </div>
+
+        {tagFilter !== "ALL" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border pt-2.5 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-brand-ink/70">Segmento activo:</span>
+              <Badge variant={TAG_META[tagFilter].variant}>{TAG_META[tagFilter].label}</Badge>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTagFilter("ALL")}
+              className="tactile-press cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+            >
+              Ver todos los segmentos
+            </button>
+          </div>
+        )}
       </Card>
 
       {notice && (
@@ -195,15 +226,20 @@ export function ClientsPanel() {
           <Skeleton className="h-20 w-full rounded-2xl" />
           <Skeleton className="h-20 w-full rounded-2xl" />
         </div>
-      ) : clients.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+      ) : visibleClients.length === 0 ? (
+        <div className="grid justify-items-center gap-2 rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
           <p className="m-0 text-sm font-medium text-brand-ink/70">
             No se encontraron clientes para este filtro.
           </p>
+          {tagFilter !== "ALL" && (
+            <Button variant="secondary" size="sm" shape="xl" onClick={() => setTagFilter("ALL")}>
+              Ver todos los clientes
+            </Button>
+          )}
         </div>
       ) : (
         <ul className="stagger-list m-0 grid list-none gap-3 p-0">
-          {clients.map((client) => {
+          {visibleClients.map((client) => {
             const tag = TAG_META[client.tag];
             const isBusy = busyId === client.id;
             return (

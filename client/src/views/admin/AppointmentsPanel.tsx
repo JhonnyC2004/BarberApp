@@ -35,7 +35,7 @@ const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CONFIRMED: "Confirmada",
   CANCELLED: "Cancelada",
   COMPLETED: "Completada",
-  NO_SHOW: "No show",
+  NO_SHOW: "No-show",
 };
 
 const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
@@ -307,13 +307,13 @@ export function AppointmentsPanel() {
                           void runAction(
                             appointment.id,
                             () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
-                            "Cita marcada como no show.",
+                            "Cita marcada como no-show.",
                             "close",
                           )
                         }
                       >
                         <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                        No show
+                        No-show
                       </Button>
                       <Button
                         variant="danger"
