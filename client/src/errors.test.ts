@@ -61,4 +61,13 @@ describe("mensajes de error por codigo (M-01)", () => {
     ).toBeUndefined();
     expect(noticeFromError(new Error("otro"), "fallo").details).toBeUndefined();
   });
+
+  it("mapea INVALID_CREDENTIALS y USER_EXISTS con tildes correctas (M-03)", () => {
+    expect(errorMessage(new ApiClientError(401, "INVALID_CREDENTIALS", "x"), "fallo", "auth")).toBe(
+      "Usuario, teléfono o contraseña incorrectos.",
+    );
+    expect(errorMessage(new ApiClientError(409, "USER_EXISTS", "x"), "fallo", "auth")).toBe(
+      "Ese usuario o teléfono ya está registrado.",
+    );
+  });
 });

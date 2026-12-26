@@ -1,12 +1,28 @@
 import { Lock, Phone, User } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import type { AuthUser } from "../../../shared/contracts";
+import type { AuthUser, RegisterRequest } from "../../../shared/contracts";
 import { api } from "../api";
 import { Alert, Button, Card } from "../components/ui";
-import { errorMessage, type Notice } from "../errors";
+import { noticeFromError, type Notice } from "../errors";
 
 interface AuthFormProps {
   onAuthenticated: (user: AuthUser) => void;
+}
+
+/** Normaliza el payload de registro evitando enviar teléfonos con solo espacios (P-05). */
+export function buildRegisterPayload(input: {
+  username: string;
+  fullName: string;
+  phone: string;
+  password: string;
+}): RegisterRequest {
+  const trimmedPhone = input.phone.trim();
+  return {
+    username: input.username.trim(),
+    fullName: input.fullName.trim(),
+    phone: trimmedPhone ? trimmedPhone : undefined,
+    password: input.password,
+  };
 }
 
 export function AuthForm({ onAuthenticated }: AuthFormProps) {
@@ -25,16 +41,16 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
 
     try {
       if (mode === "register") {
-        await api.register({ username, fullName, phone: phone || undefined, password });
+        await api.register(buildRegisterPayload({ username, fullName, phone, password }));
       } else {
-        await api.login({ identifier: username, password });
+        await api.login({ identifier: username.trim(), password });
       }
       // El registro 201 (y el login) ya dejan la cookie de sesion: se hace
       // bootstrap con GET /api/me en vez de re-autenticar.
       const session = await api.me();
       onAuthenticated(session.user);
     } catch (error) {
-      setNotice({ kind: "error", text: errorMessage(error, "No se pudo autenticar", "auth") });
+      setNotice(noticeFromError(error, "No se pudo autenticar", "auth"));
     } finally {
       setBusy(false);
     }
@@ -46,7 +62,9 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
   return (
     <Card
       padding="lg"
-      className="relative overflow-hidden w-full space-y-5 rounded-3xl border-t-4 border-t-brand-blue shadow-[var(--shadow-card)]"
+      radius="3xl"
+      elevation="card"
+      className="relative overflow-hidden w-full space-y-5 border-t-4 border-t-brand-blue"
     >
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1">
         <button
@@ -97,11 +115,18 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
               onChange={(event) => setUsername(event.target.value)}
               placeholder={mode === "login" ? "Ej. cliente1 o +593..." : "Ej. andres.perez"}
               autoComplete="username"
+              minLength={mode === "register" ? 3 : 1}
+              maxLength={mode === "register" ? 30 : 120}
               disabled={busy}
               required
               className={inputClasses}
             />
           </div>
+          {mode === "register" && (
+            <p className="m-0 text-xs text-brand-ink/65">
+              Entre 3 y 30 caracteres: al menos una letra, números, punto o guion bajo.
+            </p>
+          )}
         </div>
 
         {mode === "register" && (
@@ -121,6 +146,7 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
                   onChange={(event) => setFullName(event.target.value)}
                   placeholder="Ej. Andrés Pérez"
                   autoComplete="name"
+                  maxLength={120}
                   disabled={busy}
                   required
                   className={inputClasses}
@@ -170,20 +196,28 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete={mode === "register" ? "new-password" : "current-password"}
+              minLength={mode === "register" ? 8 : 1}
+              maxLength={128}
               disabled={busy}
               required
               className={inputClasses}
             />
           </div>
+          {mode === "register" && (
+            <p className="m-0 text-xs text-brand-ink/65">Mínimo 8 caracteres.</p>
+          )}
         </div>
 
         <Button
           type="submit"
           variant="primary"
           size="lg"
+          shape="xl"
+          weight="extrabold"
+          elevation="cta"
           fullWidth
           loading={busy}
-          className="cta-shine h-12 rounded-xl text-base font-extrabold italic shadow-[var(--shadow-cta)]"
+          className="cta-shine h-12 italic"
         >
           {busy ? "Espere..." : mode === "register" ? "Crear cuenta" : "Ingresar"}
         </Button>

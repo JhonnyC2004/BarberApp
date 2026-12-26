@@ -2,7 +2,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 
 export type CardVariant = "default" | "dark" | "accent";
 export type CardPadding = "sm" | "md" | "lg";
-export type CardRadius = "xl" | "2xl";
+export type CardRadius = "xl" | "2xl" | "3xl";
 export type CardElevation = "default" | "card" | "none";
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
@@ -40,6 +40,7 @@ const ELEVATION_CLASSES: Record<CardVariant, Record<CardElevation, string>> = {
 const RADIUS_CLASSES: Record<CardRadius, string> = {
   xl: "rounded-xl",
   "2xl": "rounded-2xl",
+  "3xl": "rounded-3xl",
 };
 
 const PADDING_CLASSES: Record<CardPadding, string> = {

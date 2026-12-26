@@ -24,6 +24,8 @@ const CODE_MESSAGES: Record<string, string> = {
   BARBER_INACTIVE: "El barbero no está activo.",
   FORBIDDEN: "Tu sesión no permite realizar esta acción.",
   UNAUTHENTICATED: "Tu sesión terminó. Ingresa de nuevo.",
+  INVALID_CREDENTIALS: "Usuario, teléfono o contraseña incorrectos.",
+  USER_EXISTS: "Ese usuario o teléfono ya está registrado.",
   VALIDATION_ERROR: "Revisa los datos enviados.",
   RATE_LIMITED: "Demasiados intentos. Espera un momento.",
 };

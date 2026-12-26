@@ -80,11 +80,11 @@ export function ConfirmDialog({
           </h2>
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
             aria-label="Cerrar"
             disabled={busy}
             onClick={onCancel}
-            className="-mr-2 -mt-1 px-1.5 py-1.5"
+            className="-mr-2 -mt-1"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>

@@ -9,6 +9,8 @@ import type {
   ApiErrorResponse,
   AppointmentListResponse,
   AppointmentResponse,
+  AppointmentScope,
+  AppointmentSortOrder,
   AuthResponse,
   AvailabilityResponse,
   BarberBlockListResponse,
@@ -153,7 +155,24 @@ export const api = {
     );
   },
 
-  appointments: () => request<AppointmentListResponse>("/api/appointments?limit=50"),
+  appointments: (options?: {
+    scope?: AppointmentScope;
+    order?: AppointmentSortOrder;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const params: Record<string, string> = { limit: String(options?.limit ?? 50) };
+    if (options?.scope) {
+      params.scope = options.scope;
+    }
+    if (options?.order) {
+      params.order = options.order;
+    }
+    if (options?.offset !== undefined) {
+      params.offset = String(options.offset);
+    }
+    return request<AppointmentListResponse>(`/api/appointments${query(params)}`);
+  },
 
   /** Agenda del barbero por dia de negocio (el servidor filtra por propietario). */
   agenda: (date: string) =>

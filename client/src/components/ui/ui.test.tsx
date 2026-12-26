@@ -66,6 +66,16 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(elevated).toContain("shadow-[var(--shadow-card)]");
     expect(elevated).not.toContain("shadow-xs");
     expect(elevated).not.toContain("shadow-md");
+
+    const rounded3xl = renderToString(
+      <Card radius="3xl" elevation="card">
+        Auth
+      </Card>,
+    );
+    expect(rounded3xl).toContain("rounded-3xl");
+    expect(rounded3xl).not.toContain("rounded-xl");
+    expect(rounded3xl).toContain("shadow-[var(--shadow-card)]");
+    expect(rounded3xl).not.toContain("shadow-xs");
   });
 
   it("renderiza Badge en variantes de la paleta clásica", () => {
@@ -144,7 +154,8 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(opened).toContain("Desactivar");
     expect(opened).toContain("Cancelar");
     expect(opened).toContain("bg-brand-red");
-    expect(opened).toContain("px-1.5 py-1.5");
+    expect(opened).toContain("size-11");
+    expect(opened).not.toContain("px-1.5");
     expect(opened).not.toContain("style=");
   });
 

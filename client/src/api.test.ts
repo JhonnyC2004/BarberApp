@@ -99,6 +99,26 @@ describe("cliente API de la UI cliente", () => {
     fetchMock.mockResolvedValue(jsonResponse({ appointments: [], pagination: {} }));
     await api.appointments();
     expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/appointments?limit=50");
+
+    fetchMock.mockResolvedValue(jsonResponse({ appointments: [], pagination: {} }));
+    await api.appointments({ scope: "upcoming", order: "asc", limit: 50, offset: 0 });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      "/api/appointments?limit=50&scope=upcoming&order=asc&offset=0",
+    );
+
+    fetchMock.mockResolvedValue(jsonResponse({ appointments: [], pagination: {} }));
+    await api.appointments({ scope: "past", order: "desc", limit: 50, offset: 50 });
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(
+      "/api/appointments?limit=50&scope=past&order=desc&offset=50",
+    );
+
+    const controller = new AbortController();
+    fetchMock.mockResolvedValue(jsonResponse({ slots: [] }));
+    await api.availability("b1", "s1", "2027-01-05", ["s1", "s2"], controller.signal);
+    expect(fetchMock.mock.calls[4]?.[0]).toBe(
+      "/api/availability?barberId=b1&serviceId=s1&date=2027-01-05&serviceIds=s1%2Cs2",
+    );
+    expect(fetchMock.mock.calls[4]?.[1]).toMatchObject({ signal: controller.signal });
   });
 
   it("traduce errores del API a ApiClientError con status y codigo", async () => {

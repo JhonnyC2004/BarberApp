@@ -15,6 +15,7 @@ import {
   generateIdempotencyKey,
   nextRadioIndex,
   resolveIdempotencyAttempt,
+  resolveMissingResourceTransition,
   rovingTabIndex,
   shouldFetchAvailability,
   shouldKeepIdempotencyKey,
@@ -205,6 +206,38 @@ describe("Booking hardening (Ronda 1)", () => {
     expect(rovingTabIndex(1, -1)).toBe(-1);
     expect(rovingTabIndex(2, 2)).toBe(0);
     expect(rovingTabIndex(0, 2)).toBe(-1);
+  });
+
+  it("P-08: resolveMissingResourceTransition redirige al paso correcto tras recargar catálogo", () => {
+    const barbers = [{ id: "b1", name: "Barbero 1" }];
+    const services = [
+      { id: "s1", name: "Corte", durationMin: 30, priceCents: 800, active: true },
+      { id: "s2", name: "Barba", durationMin: 15, priceCents: 500, active: true },
+    ];
+
+    // Barbero inactivo -> Paso 1 limpiando barberId
+    expect(resolveMissingResourceTransition({ barbers, services }, "b-off", ["s1"])).toEqual({
+      step: 1,
+      barberId: "",
+      serviceIds: ["s1"],
+      retryAvailability: false,
+    });
+
+    // Servicio inactivo -> Paso 2 conservando solo los activos
+    expect(resolveMissingResourceTransition({ barbers, services }, "b1", ["s1", "s-off"])).toEqual({
+      step: 2,
+      barberId: "b1",
+      serviceIds: ["s1"],
+      retryAvailability: false,
+    });
+
+    // Todo sigue activo -> Paso 3 refrescando disponibilidad (no Paso 1)
+    expect(resolveMissingResourceTransition({ barbers, services }, "b1", ["s1", "s2"])).toEqual({
+      step: 3,
+      barberId: "b1",
+      serviceIds: ["s1", "s2"],
+      retryAvailability: true,
+    });
   });
 
   it("F11/F16: agrupa slots en sub-bloques de 2 h y formatea rangos horarios en America/Guayaquil", () => {

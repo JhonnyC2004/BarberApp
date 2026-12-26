@@ -1,8 +1,8 @@
-import { CalendarPlus } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { CalendarPlus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
-import { Alert, BarberAvatar, ConfirmDialog, Skeleton } from "../components/ui";
+import { Alert, BarberAvatar, Button, ConfirmDialog, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatDateTime, formatMoney, formatTime, UI_LOCALE, UI_TIME_ZONE } from "../format";
 
@@ -12,6 +12,8 @@ interface MyAppointmentsProps {
 }
 
 type AppointmentTab = "upcoming" | "past";
+
+const PAGE_LIMIT = 50;
 
 const STATUS_META: Record<
   AppointmentStatusDto,
@@ -61,75 +63,161 @@ function calendarParts(iso: string) {
   };
 }
 
-function isUpcomingAppointment(appointment: AppointmentDto, nowMs: number): boolean {
-  return appointment.status === "CONFIRMED" && Date.parse(appointment.startsAt) >= nowMs;
+/** Partición alineada con `GET /api/appointments?scope=upcoming|past` (Fase 1 / P-01). */
+export function isUpcomingAppointment(appointment: AppointmentDto, nowMs: number): boolean {
+  const endMs = Date.parse(appointment.endsAt);
+  const referenceMs = Number.isNaN(endMs) ? Date.parse(appointment.startsAt) : endMs;
+  return appointment.status === "CONFIRMED" && referenceMs > nowMs;
+}
+
+/** Une páginas sin duplicar citas por `id`, preservando el orden del servidor. */
+export function mergeUniqueAppointments(
+  existing: ReadonlyArray<AppointmentDto>,
+  incoming: ReadonlyArray<AppointmentDto>,
+): AppointmentDto[] {
+  const seen = new Set(existing.map((item) => item.id));
+  const merged = [...existing];
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      seen.add(item.id);
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 /**
  * Vista "Mis citas" adaptada del diseño Lovable (`routes/mis-citas.tsx`):
- * cabecera `.titular` + botón `Nueva`, tabs `Próximas`/`Anteriores` y tarjetas
- * con bloque calendario lateral y botón destructivo outline (`ConfirmDialog`).
+ * cabecera `.titular` + acciones `Actualizar`/`Nueva`, tabs `Próximas`/`Anteriores`
+ * alimentados con `scope`/`order`/`offset` de Fase 1 (P-01) sin pedir catálogos
+ * redundantes (P-06), y tarjetas con botón destructivo outline (`ConfirmDialog`).
  */
 export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps) {
-  const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
-  const [barberNames, setBarberNames] = useState<Record<string, string>>({});
-  const [barberIndices, setBarberIndices] = useState<Record<string, number>>({});
-  const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
+  const [upcoming, setUpcoming] = useState<AppointmentDto[]>([]);
+  const [upcomingTotal, setUpcomingTotal] = useState(0);
+  const [past, setPast] = useState<AppointmentDto[]>([]);
+  const [pastTotal, setPastTotal] = useState(0);
   const [tab, setTab] = useState<AppointmentTab>("upcoming");
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [pendingCancel, setPendingCancel] = useState<AppointmentDto | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const requestIdRef = useRef(0);
 
-  const reload = useCallback(async () => {
-    const [list, barbers, services] = await Promise.all([
-      api.appointments(),
-      api.barbers(),
-      api.services(),
-    ]);
-    setAppointments(list.appointments);
-    setBarberNames(Object.fromEntries(barbers.barbers.map((barber) => [barber.id, barber.name])));
-    setBarberIndices(
-      Object.fromEntries(barbers.barbers.map((barber, index) => [barber.id, index])),
-    );
-    setServiceNames(
-      Object.fromEntries(services.services.map((service) => [service.id, service.name])),
-    );
+  const reload = useCallback(async (options?: { silentError?: boolean }): Promise<boolean> => {
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setLoadFailed(false);
+    try {
+      const [upcomingPage, pastPage] = await Promise.all([
+        api.appointments({ scope: "upcoming", order: "asc", limit: PAGE_LIMIT, offset: 0 }),
+        api.appointments({ scope: "past", order: "desc", limit: PAGE_LIMIT, offset: 0 }),
+      ]);
+      if (requestId !== requestIdRef.current) {
+        return false;
+      }
+      setUpcoming(upcomingPage.appointments);
+      setUpcomingTotal(upcomingPage.pagination.total);
+      setPast(pastPage.appointments);
+      setPastTotal(pastPage.pagination.total);
+      return true;
+    } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return false;
+      }
+      setLoadFailed(true);
+      if (!options?.silentError) {
+        setNotice({
+          kind: "error",
+          text: errorMessage(error, "No se pudieron cargar tus citas"),
+        });
+      }
+      return false;
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
+    }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    reload()
-      .catch((error: unknown) => {
-        if (active) {
-          setNotice({
-            kind: "error",
-            text: errorMessage(error, "No se pudieron cargar tus citas"),
-          });
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
+    void reload();
     return () => {
-      active = false;
+      // Invalida respuestas tardías si el componente se desmonta.
+      requestIdRef.current += 1;
     };
   }, [reload, refreshKey]);
+
+  async function loadMore(targetTab: AppointmentTab) {
+    if (loadingMore || loading) {
+      return;
+    }
+    const requestId = requestIdRef.current;
+    const isUpcoming = targetTab === "upcoming";
+    const currentItems = isUpcoming ? upcoming : past;
+    setLoadingMore(true);
+    setNotice(null);
+    try {
+      const page = await api.appointments({
+        scope: targetTab,
+        order: isUpcoming ? "asc" : "desc",
+        limit: PAGE_LIMIT,
+        offset: currentItems.length,
+      });
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+      if (isUpcoming) {
+        setUpcoming((prev) => mergeUniqueAppointments(prev, page.appointments));
+        setUpcomingTotal(page.pagination.total);
+      } else {
+        setPast((prev) => mergeUniqueAppointments(prev, page.appointments));
+        setPastTotal(page.pagination.total);
+      }
+    } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+      setNotice({
+        kind: "error",
+        text: errorMessage(error, "No se pudieron cargar más citas"),
+      });
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function confirmCancel() {
     if (!pendingCancel || cancelling) {
       return;
     }
+    const target = pendingCancel;
     setCancelling(true);
     setNotice(null);
     try {
-      await api.cancelAppointment(pendingCancel.id);
+      await api.cancelAppointment(target.id);
       setPendingCancel(null);
-      await reload();
-      setNotice({ kind: "success", text: "Cita cancelada correctamente." });
+
+      // P-06: actualiza el estado local tras 200 y aísla `reload()` para que un
+      // fallo de red posterior nunca haga parecer que la cancelación falló.
+      setUpcoming((prev) => prev.filter((item) => item.id !== target.id));
+      setUpcomingTotal((prev) => Math.max(0, prev - 1));
+      setPast((prev) =>
+        mergeUniqueAppointments([{ ...target, status: "CANCELLED" }], prev).sort(
+          (a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt),
+        ),
+      );
+      setPastTotal((prev) => prev + 1);
+
+      const refreshed = await reload({ silentError: true });
+      setNotice({
+        kind: "success",
+        text: refreshed
+          ? "Cita cancelada correctamente."
+          : "Cita cancelada correctamente. Pulsa «Actualizar» si ves datos desactualizados.",
+      });
     } catch (error) {
       setPendingCancel(null);
       setNotice({
@@ -142,32 +230,42 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
   }
 
   const nowMs = Date.now();
-  const upcoming = appointments
-    .filter((item) => isUpcomingAppointment(item, nowMs))
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const past = appointments
-    .filter((item) => !isUpcomingAppointment(item, nowMs))
-    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
-
   const visible = tab === "upcoming" ? upcoming : past;
+  const visibleTotal = tab === "upcoming" ? upcomingTotal : pastTotal;
+  const hasMore = visible.length < visibleTotal;
 
   return (
     <main className="motion-step mx-auto w-full max-w-2xl px-4 pb-16 pt-6">
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">Mis citas</h2>
           <p className="m-0 mt-1 text-xs text-brand-ink/60">Cancelación hasta 4 h antes</p>
         </div>
-        {onNewBooking && (
-          <button
-            type="button"
-            onClick={onNewBooking}
-            className="tactile-press flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-brand-blue px-3.5 text-sm font-bold text-brand-white hover:bg-brand-blue-dark"
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={loading}
+            onClick={() => {
+              setNotice(null);
+              void reload();
+            }}
+            className="min-h-10"
           >
-            <CalendarPlus className="size-4" aria-hidden="true" />
-            <span>Nueva</span>
-          </button>
-        )}
+            <RefreshCw className="size-4" aria-hidden="true" />
+            <span>Actualizar</span>
+          </Button>
+          {onNewBooking && (
+            <button
+              type="button"
+              onClick={onNewBooking}
+              className="tactile-press flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-brand-blue px-3.5 text-sm font-bold text-brand-white hover:bg-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+            >
+              <CalendarPlus className="size-4" aria-hidden="true" />
+              <span>Nueva</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Tabs segmentados Próximas / Anteriores (Lovable) */}
@@ -181,7 +279,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
           role="tab"
           aria-selected={tab === "upcoming"}
           onClick={() => setTab("upcoming")}
-          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold ${
+          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "upcoming"
               ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
               : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
@@ -189,7 +287,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         >
           <span>Próximas</span>
           <span className="rounded-full bg-brand-blue/10 px-1.5 text-xs tabular-nums text-brand-blue">
-            {upcoming.length}
+            {upcomingTotal}
           </span>
         </button>
         <button
@@ -197,7 +295,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
           role="tab"
           aria-selected={tab === "past"}
           onClick={() => setTab("past")}
-          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold ${
+          className={`tactile-press flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "past"
               ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
               : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
@@ -205,20 +303,33 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         >
           <span>Anteriores</span>
           <span className="rounded-full bg-brand-border px-1.5 text-xs tabular-nums text-brand-ink/65">
-            {past.length}
+            {pastTotal}
           </span>
         </button>
       </div>
 
       {notice && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-2">
           <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
             {notice.text}
           </Alert>
+          {loadFailed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={loading}
+              onClick={() => {
+                setNotice(null);
+                void reload();
+              }}
+            >
+              Reintentar
+            </Button>
+          )}
         </div>
       )}
 
-      {loading ? (
+      {loading && upcoming.length === 0 && past.length === 0 ? (
         <div className="mt-4 grid gap-3" role="status" aria-live="polite">
           <span className="sr-only">Cargando tus citas...</span>
           <Skeleton className="h-32 w-full rounded-2xl" />
@@ -227,113 +338,124 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
       ) : visible.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-8 text-center">
           <p className="m-0 font-bold text-brand-ink">
-            {tab === "past" ? "Aún no tienes historial." : "No tienes citas próximas."}
+            {loadFailed
+              ? "No pudimos mostrar tus citas."
+              : tab === "past"
+                ? "Aún no tienes historial."
+                : "No tienes citas próximas."}
           </p>
-          {onNewBooking && tab === "upcoming" && (
+          {!loadFailed && onNewBooking && tab === "upcoming" && (
             <button
               type="button"
               onClick={onNewBooking}
-              className="mt-2 cursor-pointer border-0 bg-transparent text-sm font-bold text-brand-blue underline-offset-4 hover:underline"
+              className="mt-2 cursor-pointer border-0 bg-transparent text-sm font-bold text-brand-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
             >
               Reservar una cita
             </button>
           )}
         </div>
       ) : (
-        <ul key={tab} className="stagger-list m-0 mt-4 grid list-none gap-3 p-0">
-          {visible.map((appointment) => {
-            const meta = STATUS_META[appointment.status];
-            const barberName =
-              appointment.barberName?.trim() || barberNames[appointment.barberId] || "Barbero";
-            const serviceName =
-              appointment.serviceName?.trim() || serviceNames[appointment.serviceId] || "Servicio";
-            const cal = calendarParts(appointment.startsAt);
-            const active = isUpcomingAppointment(appointment, nowMs);
+        <>
+          <ul key={tab} className="stagger-list m-0 mt-4 grid list-none gap-3 p-0">
+            {visible.map((appointment) => {
+              const meta = STATUS_META[appointment.status];
+              const barberName = appointment.barberName?.trim() || "Barbero";
+              const serviceName = appointment.serviceName?.trim() || "Servicio";
+              const cal = calendarParts(appointment.startsAt);
+              const active = isUpcomingAppointment(appointment, nowMs);
 
-            return (
-              <li
-                key={appointment.id}
-                className={`rounded-2xl border border-brand-border p-3.5 transition-shadow duration-200 ${
-                  active ? "bg-brand-white shadow-[var(--shadow-card)]" : "bg-brand-surface"
-                }`}
-              >
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
-                  {/* Bloque calendario lateral (Lovable) */}
-                  <div
-                    className={`grid w-14 place-content-center self-start rounded-xl py-2 text-center ${
-                      active
-                        ? "bg-brand-ink text-brand-white"
-                        : "border border-brand-border bg-brand-white text-brand-ink/60"
-                    }`}
-                  >
-                    <span className="text-[10px] font-bold tracking-wider">{cal.month}</span>
-                    <span className="text-2xl font-black italic leading-none tabular-nums">
-                      {cal.day}
-                    </span>
-                    <span className="mt-0.5 text-[10px] font-semibold opacity-70">
-                      {cal.weekday}
-                    </span>
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p
-                        className={`titular m-0 text-2xl tabular-nums ${
-                          appointment.status === "CANCELLED"
-                            ? "text-brand-ink/50 line-through"
-                            : "text-brand-ink"
-                        }`}
-                      >
-                        {formatTime(appointment.startsAt)}
-                      </p>
-                      <span
-                        className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${meta.className}`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${meta.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        {meta.label}
+              return (
+                <li
+                  key={appointment.id}
+                  className={`rounded-2xl border border-brand-border p-3.5 transition-shadow duration-200 ${
+                    active ? "bg-brand-white shadow-[var(--shadow-card)]" : "bg-brand-surface"
+                  }`}
+                >
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
+                    {/* Bloque calendario lateral (Lovable) */}
+                    <div
+                      className={`grid w-14 place-content-center self-start rounded-xl py-2 text-center ${
+                        active
+                          ? "bg-brand-ink text-brand-white"
+                          : "border border-brand-border bg-brand-white text-brand-ink/60"
+                      }`}
+                    >
+                      <span className="text-[10px] font-bold tracking-wider">{cal.month}</span>
+                      <span className="text-2xl font-black italic leading-none tabular-nums">
+                        {cal.day}
+                      </span>
+                      <span className="mt-0.5 text-[10px] font-semibold opacity-70">
+                        {cal.weekday}
                       </span>
                     </div>
-                    <p className="m-0 mt-1 line-clamp-2 text-sm font-bold leading-snug text-brand-ink">
-                      {serviceName}
-                    </p>
-                    <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
-                      {`${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <BarberAvatar
-                      name={barberName}
-                      index={barberIndices[appointment.barberId]}
-                      className="size-7 rounded-full border border-brand-border"
-                      fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
-                    />
-                    <span className="truncate text-sm text-brand-ink/80">
-                      {"con "}
-                      <span className="font-bold text-brand-ink">{barberName}</span>
-                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <p
+                          className={`titular m-0 text-2xl tabular-nums ${
+                            appointment.status === "CANCELLED"
+                              ? "text-brand-ink/50 line-through"
+                              : "text-brand-ink"
+                          }`}
+                        >
+                          {formatTime(appointment.startsAt)}
+                        </p>
+                        <span
+                          className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ${meta.className}`}
+                        >
+                          <span
+                            className={`size-1.5 rounded-full ${meta.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          {meta.label}
+                        </span>
+                      </div>
+                      <p className="m-0 mt-1 line-clamp-2 text-sm font-bold leading-snug text-brand-ink">
+                        {serviceName}
+                      </p>
+                      <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
+                        {`${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
+                      </p>
+                    </div>
                   </div>
 
-                  {/* M-03: solo citas próximas CONFIRMED muestran Cancelar (outline rojo) */}
-                  {active && (
-                    <button
-                      type="button"
-                      onClick={() => setPendingCancel(appointment)}
-                      className="tactile-press h-10 shrink-0 cursor-pointer rounded-lg border border-brand-red/30 bg-transparent px-3.5 text-sm font-bold text-brand-red hover:bg-brand-red/10"
-                    >
-                      Cancelar
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <BarberAvatar
+                        name={barberName}
+                        className="size-7 rounded-full border border-brand-border"
+                        fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
+                      />
+                      <span className="truncate text-sm text-brand-ink/80">
+                        {"con "}
+                        <span className="font-bold text-brand-ink">{barberName}</span>
+                      </span>
+                    </div>
+
+                    {/* M-03: solo citas próximas CONFIRMED muestran Cancelar (outline rojo) */}
+                    {active && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingCancel(appointment)}
+                        className="tactile-press h-10 shrink-0 cursor-pointer rounded-lg border border-brand-red/30 bg-transparent px-3.5 text-sm font-bold text-brand-red hover:bg-brand-red/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {hasMore && (
+            <div className="mt-4 flex justify-center">
+              <Button variant="secondary" loading={loadingMore} onClick={() => void loadMore(tab)}>
+                {`Cargar más (${visibleTotal - visible.length} restantes)`}
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       <ConfirmDialog
@@ -341,7 +463,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         title="¿Cancelar esta cita?"
         description={
           pendingCancel
-            ? `${pendingCancel.serviceName?.trim() || serviceNames[pendingCancel.serviceId] || "Servicio"} con ${pendingCancel.barberName?.trim() || barberNames[pendingCancel.barberId] || "Barbero"}, ${formatDateTime(pendingCancel.startsAt)}. El turno quedará libre para otro cliente. Recuerda que solo puedes cancelar hasta 4 horas antes.`
+            ? `${pendingCancel.serviceName?.trim() || "Servicio"} con ${pendingCancel.barberName?.trim() || "Barbero"}, ${formatDateTime(pendingCancel.startsAt)}. El turno quedará libre para otro cliente. Recuerda que solo puedes cancelar hasta 4 horas antes.`
             : undefined
         }
         confirmLabel="Sí, cancelar"

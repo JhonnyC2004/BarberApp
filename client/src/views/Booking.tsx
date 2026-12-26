@@ -210,6 +210,40 @@ function isMissingResourceError(error: unknown): boolean {
   );
 }
 
+/**
+ * Decide a qué paso regresar tras recargar el catálogo por un `404`/`BARBER_INACTIVE` (P-08):
+ * - Si el barbero ya no está activo → Paso 1 sin barbero seleccionado.
+ * - Si algún servicio dejó de estar activo → Paso 2 filtrando los activos.
+ * - Si todo sigue activo → Paso 3 refrescando disponibilidad (no regresa al Paso 1 sin motivo).
+ */
+export function resolveMissingResourceTransition(
+  refreshedCatalog: { barbers: ReadonlyArray<BarberDto>; services: ReadonlyArray<ServiceDto> },
+  previousBarberId: string,
+  previousServiceIds: ReadonlyArray<string>,
+): { step: 1 | 2 | 3; barberId: string; serviceIds: string[]; retryAvailability: boolean } {
+  const barberStillActive = refreshedCatalog.barbers.some((item) => item.id === previousBarberId);
+  const activeServiceIds = previousServiceIds.filter((id) =>
+    refreshedCatalog.services.some((item) => item.id === id),
+  );
+  if (!barberStillActive) {
+    return { step: 1, barberId: "", serviceIds: activeServiceIds, retryAvailability: false };
+  }
+  if (activeServiceIds.length !== previousServiceIds.length) {
+    return {
+      step: 2,
+      barberId: previousBarberId,
+      serviceIds: activeServiceIds,
+      retryAvailability: false,
+    };
+  }
+  return {
+    step: 3,
+    barberId: previousBarberId,
+    serviceIds: activeServiceIds,
+    retryAvailability: true,
+  };
+}
+
 const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
 
@@ -606,13 +640,6 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       setSelected("");
       scrollToTopSafe();
       onBooked();
-      // M-01: un fallo en el refresco secundario no debe marcar error tras un 201.
-      try {
-        const refreshed = await api.availability(barberId, selectedService.id, date, serviceIds);
-        setSlots(refreshed.slots);
-      } catch {
-        // La disponibilidad se recargará al volver al Paso 3.
-      }
     } catch (error) {
       if (!shouldKeepIdempotencyKey(error)) {
         idempotencyRef.current = null;
@@ -623,23 +650,23 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
         const previousServiceIds = serviceIds;
         clearSlotSelection();
         const refreshedCatalog = await loadCatalog({ preserveSelection: true });
-        if (refreshedCatalog) {
-          const barberStillActive = refreshedCatalog.barbers.some(
-            (item) => item.id === previousBarberId,
-          );
-          const activeServiceIds = previousServiceIds.filter((id) =>
-            refreshedCatalog.services.some((item) => item.id === id),
-          );
-          setServiceIds(activeServiceIds);
-          setServiceLimitHit(false);
-          if (!barberStillActive) {
-            setBarberId("");
-            setStep(1);
-          } else if (activeServiceIds.length !== previousServiceIds.length) {
-            setStep(2);
-          } else {
-            setStep(1);
-          }
+        if (!refreshedCatalog) {
+          // P-08: evita apilar una segunda alerta sobre `catalogError` (ya incluye Reintentar).
+          setNotice(null);
+          scrollToTopSafe();
+          return;
+        }
+        const transition = resolveMissingResourceTransition(
+          refreshedCatalog,
+          previousBarberId,
+          previousServiceIds,
+        );
+        setBarberId(transition.barberId);
+        setServiceIds(transition.serviceIds);
+        setServiceLimitHit(false);
+        setStep(transition.step);
+        if (transition.retryAvailability) {
+          setAvailabilityRetry((current) => current + 1);
         }
         focusTargetRef.current = "alert";
         setNotice({
@@ -706,7 +733,8 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    // P-07: diferir revokeObjectURL para no vaciar la descarga en Safari/iOS y Firefox.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // ---- Pantalla de confirmación tipo pase/ticket (Lovable) ----
