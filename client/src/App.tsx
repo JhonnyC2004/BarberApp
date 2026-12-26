@@ -330,7 +330,7 @@ export function AppContent({
             roleLabel="Admin"
             onLogout={onLogout}
           />
-          <main className="mx-auto max-w-4xl px-4 pb-12">
+          <main className="mx-auto max-w-5xl px-4 pb-12">
             <AdminPanel adminId={auth.user.id} />
           </main>
         </div>

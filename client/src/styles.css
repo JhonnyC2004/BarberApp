@@ -505,22 +505,37 @@
   }
 
   .chart-delay-1 {
-    animation-delay: 60ms;
+    animation-delay: 35ms;
   }
   .chart-delay-2 {
-    animation-delay: 120ms;
+    animation-delay: 70ms;
   }
   .chart-delay-3 {
-    animation-delay: 180ms;
+    animation-delay: 105ms;
   }
   .chart-delay-4 {
-    animation-delay: 240ms;
+    animation-delay: 140ms;
   }
   .chart-delay-5 {
-    animation-delay: 300ms;
+    animation-delay: 175ms;
   }
   .chart-delay-6 {
-    animation-delay: 360ms;
+    animation-delay: 210ms;
+  }
+  .chart-delay-7 {
+    animation-delay: 245ms;
+  }
+  .chart-delay-8 {
+    animation-delay: 280ms;
+  }
+  .chart-delay-9 {
+    animation-delay: 315ms;
+  }
+  .chart-delay-10 {
+    animation-delay: 350ms;
+  }
+  .chart-delay-11 {
+    animation-delay: 385ms;
   }
 }
 

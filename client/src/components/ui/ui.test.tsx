@@ -55,6 +55,17 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     const accent = renderToString(<Card variant="accent">Resumen</Card>);
     expect(accent).toContain("border-l-brand-blue");
     expect(accent).not.toContain("style=");
+
+    const elevated = renderToString(
+      <Card radius="2xl" elevation="card">
+        Panel
+      </Card>,
+    );
+    expect(elevated).toContain("rounded-2xl");
+    expect(elevated).not.toContain("rounded-xl");
+    expect(elevated).toContain("shadow-[var(--shadow-card)]");
+    expect(elevated).not.toContain("shadow-xs");
+    expect(elevated).not.toContain("shadow-md");
   });
 
   it("renderiza Badge en variantes de la paleta clásica", () => {

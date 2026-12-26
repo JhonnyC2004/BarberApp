@@ -2,7 +2,14 @@ export { Alert, type AlertDetail, type AlertProps, type AlertVariant } from "./A
 export { Badge, type BadgeProps, type BadgeVariant } from "./Badge";
 export { BarberAvatar, resolveBarberPhoto, type BarberAvatarProps } from "./BarberAvatar";
 export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
-export { Card, type CardPadding, type CardProps, type CardVariant } from "./Card";
+export {
+  Card,
+  type CardElevation,
+  type CardPadding,
+  type CardProps,
+  type CardRadius,
+  type CardVariant,
+} from "./Card";
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmDialogTone } from "./ConfirmDialog";
 export { formatCentsToUsdInput, parseUsdToCents } from "./money";
 export { MoneyInput, type MoneyInputProps } from "./MoneyInput";
