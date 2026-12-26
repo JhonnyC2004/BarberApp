@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { useState, type ComponentType } from "react";
+import type { ClientSegmentTag } from "../../../../shared/contracts";
 import { Card } from "../../components/ui";
 import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlocksPanel } from "./BlocksPanel";
@@ -58,6 +59,7 @@ const SCHEDULE_SUB_TABS: ReadonlyArray<{
 export function AdminPanel({ adminId }: { adminId: string }) {
   const [tab, setTab] = useState<Tab>("summary");
   const [scheduleSub, setScheduleSub] = useState<ScheduleSubTab>("services");
+  const [clientsTagFilter, setClientsTagFilter] = useState<ClientSegmentTag | "ALL">("ALL");
 
   function renderTabButton({ id, label, Icon }: TabItem) {
     const active = tab === id;
@@ -66,8 +68,13 @@ export function AdminPanel({ adminId }: { adminId: string }) {
         key={id}
         type="button"
         aria-current={active ? "page" : undefined}
-        onClick={() => setTab(id)}
-        className={`tactile-press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border-0 px-2.5 py-2.5 text-xs font-bold sm:text-sm ${
+        onClick={() => {
+          if (id === "clients") {
+            setClientsTagFilter("ALL");
+          }
+          setTab(id);
+        }}
+        className={`tactile-press inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border-0 px-2.5 py-2.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:text-sm ${
           active
             ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
             : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
@@ -81,16 +88,8 @@ export function AdminPanel({ adminId }: { adminId: string }) {
 
   return (
     <section className="motion-step space-y-4">
-      <Card
-        padding="md"
-        className="relative overflow-hidden space-y-4 rounded-2xl border-t-4 border-t-brand-blue shadow-[var(--shadow-card)]"
-      >
-        <div>
-          <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
-            Administración
-          </p>
-          <h2 className="titular m-0 mt-1 text-3xl text-brand-ink">Panel de administración</h2>
-        </div>
+      <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
+        <h2 className="titular m-0 text-3xl text-brand-ink">Panel de administración</h2>
 
         <nav aria-label="Secciones de administración" className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
@@ -116,12 +115,15 @@ export function AdminPanel({ adminId }: { adminId: string }) {
       <div key={tab} className="motion-step">
         {tab === "summary" && (
           <MetricsPanel
-            onOpenClients={() => setTab("clients")}
+            onOpenClients={(tag) => {
+              setClientsTagFilter(tag ?? "ALL");
+              setTab("clients");
+            }}
             onOpenExpenses={() => setTab("expenses")}
           />
         )}
         {tab === "appointments" && <AppointmentsPanel />}
-        {tab === "clients" && <ClientsPanel />}
+        {tab === "clients" && <ClientsPanel initialTag={clientsTagFilter} />}
         {tab === "staff" && <StaffPanel adminId={adminId} />}
         {tab === "expenses" && <ExpensesPanel />}
         {tab === "schedule" && (
