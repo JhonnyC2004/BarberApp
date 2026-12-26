@@ -1,13 +1,26 @@
-import { CalendarPlus, RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { CalendarPlus, Check, Copy, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
+import {
+  canClientCancelAppointment,
+  DEFAULT_CANCELLATION_WINDOW_HOURS,
+  downloadAppointmentIcs,
+  formatBookingSummaryText,
+  formatCancellationWindow,
+  formatTimeRange,
+  getShopConfig,
+  shortAppointmentCode,
+} from "../booking";
 import { Alert, BarberAvatar, Button, ConfirmDialog, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatDateTime, formatMoney, formatTime, UI_LOCALE, UI_TIME_ZONE } from "../format";
 
 interface MyAppointmentsProps {
   refreshKey: number;
+  clientName?: string;
+  cancellationWindowHours?: number;
+  isActive?: boolean;
   onNewBooking?: () => void;
 }
 
@@ -106,7 +119,16 @@ export function mergeUniqueAppointments(
  * alimentados con `scope`/`order`/`offset` de Fase 1 (P-01) sin pedir catálogos
  * redundantes (P-06), y tarjetas con botón destructivo outline (`ConfirmDialog`).
  */
-export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps) {
+export function MyAppointments({
+  refreshKey,
+  clientName = "Cliente",
+  cancellationWindowHours = DEFAULT_CANCELLATION_WINDOW_HOURS,
+  isActive = true,
+  onNewBooking,
+}: MyAppointmentsProps) {
+  const shop = useMemo(() => getShopConfig(), []);
+  const cancellationLabel = formatCancellationWindow(cancellationWindowHours);
+  const cancellationWord = cancellationWindowHours === 1 ? "hora" : "horas";
   const [upcoming, setUpcoming] = useState<AppointmentDto[]>([]);
   const [upcomingTotal, setUpcomingTotal] = useState(0);
   const [past, setPast] = useState<AppointmentDto[]>([]);
@@ -117,8 +139,12 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
   const [loadingMore, setLoadingMore] = useState(false);
   const [pendingCancel, setPendingCancel] = useState<AppointmentDto | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyErrorId, setCopyErrorId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const requestIdRef = useRef(0);
+  const lastLoadedRefreshRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const upcomingTabRef = useRef<HTMLButtonElement | null>(null);
   const pastTabRef = useRef<HTMLButtonElement | null>(null);
 
@@ -173,12 +199,47 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
   }, []);
 
   useEffect(() => {
+    if (!isActive) {
+      return;
+    }
+    if (lastLoadedRefreshRef.current === refreshKey) {
+      return;
+    }
+    lastLoadedRefreshRef.current = refreshKey;
     void reload();
+  }, [isActive, reload, refreshKey]);
+
+  useEffect(() => {
     return () => {
-      // Invalida respuestas tardías si el componente se desmonta.
+      // Invalida respuestas tardías y limpia timers al desmontar.
       requestIdRef.current += 1;
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
     };
-  }, [reload, refreshKey]);
+  }, []);
+
+  async function copyAppointmentSummary(appointmentId: string, text: string) {
+    if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+      setCopyErrorId(appointmentId);
+      setCopiedId(null);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyErrorId(null);
+      setCopiedId(appointmentId);
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedId((current) => (current === appointmentId ? null : current));
+      }, 2500);
+    } catch {
+      setCopyErrorId(appointmentId);
+      setCopiedId(null);
+    }
+  }
 
   async function loadMore(targetTab: AppointmentTab) {
     if (loadingMore || loading) {
@@ -252,7 +313,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
       setPendingCancel(null);
       setNotice({
         kind: "error",
-        text: errorMessage(error, "No se pudo cancelar la cita", "cancel"),
+        text: errorMessage(error, "No se pudo cancelar la cita", "cancel", cancellationWindowHours),
       });
     } finally {
       setCancelling(false);
@@ -269,7 +330,9 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">Mis citas</h2>
-          <p className="m-0 mt-1 text-xs text-brand-ink/60">Cancelación hasta 4 h antes</p>
+          <p className="m-0 mt-1 text-xs text-brand-ink/60">
+            {`Cancelación hasta ${cancellationLabel} antes`}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -411,6 +474,24 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
                 const serviceName = appointment.serviceName?.trim() || "Servicio";
                 const cal = calendarParts(appointment.startsAt);
                 const active = isUpcomingAppointment(appointment, nowMs);
+                const canCancel =
+                  active &&
+                  canClientCancelAppointment(appointment.startsAt, nowMs, cancellationWindowHours);
+                const referenceCode = shortAppointmentCode(appointment.id);
+                const timeRange = formatTimeRange(appointment.startsAt, appointment.durationMin);
+                const summaryParams = {
+                  clientName,
+                  barberName,
+                  serviceName,
+                  durationMin: appointment.durationMin,
+                  priceCents: appointment.priceCents,
+                  startsAt: appointment.startsAt,
+                  shopName: shop.shopName,
+                  shopAddress: shop.shopAddress,
+                  referenceCode,
+                  cancellationWindowHours,
+                };
+                const cancelClosedId = `cancel-closed-${appointment.id}`;
 
                 return (
                   <li
@@ -466,33 +547,108 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
                           {serviceName}
                         </p>
                         <p className="m-0 truncate text-xs tabular-nums text-brand-ink/65">
-                          {`${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
+                          {`${timeRange} · ${appointment.durationMin} min · ${formatMoney(appointment.priceCents)}`}
+                        </p>
+                        <p className="m-0 mt-1 text-xs font-semibold tabular-nums text-brand-ink/65">
+                          {`Ref. #${referenceCode}`}
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-brand-border pt-3">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <BarberAvatar
-                          name={barberName}
-                          className="size-7 rounded-full border border-brand-border"
-                          fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
-                        />
-                        <span className="truncate text-sm text-brand-ink/80">
-                          {"con "}
-                          <span className="font-bold text-brand-ink">{barberName}</span>
-                        </span>
+                    <div className="mt-3 space-y-2.5 border-t border-brand-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <BarberAvatar
+                            barberId={appointment.barberId}
+                            name={barberName}
+                            className="size-7 rounded-full border border-brand-border"
+                            fallbackClassName="bg-brand-ink text-[10px] font-black italic text-brand-white"
+                          />
+                          <span className="truncate text-sm text-brand-ink/80">
+                            {"con "}
+                            <span className="font-bold text-brand-ink">{barberName}</span>
+                          </span>
+                        </div>
+
+                        {/* M-03 / I-03: solo citas próximas CONFIRMED muestran Cancelar; si ya venció la ventana se deshabilita con nota */}
+                        {active && (
+                          <button
+                            type="button"
+                            disabled={!canCancel}
+                            aria-describedby={!canCancel ? cancelClosedId : undefined}
+                            onClick={() => {
+                              if (canCancel) {
+                                setPendingCancel(appointment);
+                              }
+                            }}
+                            className={`min-h-11 shrink-0 rounded-lg border px-3.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+                              canCancel
+                                ? "tactile-press cursor-pointer border-brand-red bg-transparent text-brand-red-dark hover:bg-brand-red/10"
+                                : "cursor-not-allowed border-brand-border bg-brand-surface text-brand-ink/65"
+                            }`}
+                          >
+                            Cancelar
+                          </button>
+                        )}
                       </div>
 
-                      {/* M-03: solo citas próximas CONFIRMED muestran Cancelar (outline rojo) */}
-                      {active && (
-                        <button
-                          type="button"
-                          onClick={() => setPendingCancel(appointment)}
-                          className="tactile-press min-h-11 shrink-0 cursor-pointer rounded-lg border border-brand-red bg-transparent px-3.5 text-sm font-bold text-brand-red-dark hover:bg-brand-red/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+                      {active && !canCancel && (
+                        <p
+                          id={cancelClosedId}
+                          className="m-0 text-xs font-medium text-brand-ink/65"
                         >
-                          Cancelar
-                        </button>
+                          {`Plazo de cancelación vencido (menos de ${cancellationLabel} antes).`}
+                        </p>
+                      )}
+
+                      {active && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              void copyAppointmentSummary(
+                                appointment.id,
+                                formatBookingSummaryText(summaryParams),
+                              )
+                            }
+                            className="min-h-11"
+                          >
+                            {copiedId === appointment.id ? (
+                              <Check className="size-4 text-brand-blue" aria-hidden="true" />
+                            ) : (
+                              <Copy className="size-4" aria-hidden="true" />
+                            )}
+                            <span>{copiedId === appointment.id ? "Copiado" : "Copiar"}</span>
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              downloadAppointmentIcs({
+                                ...summaryParams,
+                                appointmentId: appointment.id,
+                              })
+                            }
+                            className="min-h-11"
+                          >
+                            <CalendarPlus className="size-4" aria-hidden="true" />
+                            <span>Calendario (.ics)</span>
+                          </Button>
+                          <span className="sr-only" aria-live="polite">
+                            {copiedId === appointment.id
+                              ? "Resumen de la cita copiado al portapapeles."
+                              : ""}
+                          </span>
+                          {copyErrorId === appointment.id && (
+                            <p
+                              role="alert"
+                              className="m-0 w-full text-xs font-medium text-brand-red-dark"
+                            >
+                              No se pudo copiar automáticamente. Usa «Calendario (.ics)».
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
                   </li>
@@ -521,7 +677,7 @@ export function MyAppointments({ refreshKey, onNewBooking }: MyAppointmentsProps
         title="¿Cancelar esta cita?"
         description={
           pendingCancel
-            ? `${pendingCancel.serviceName?.trim() || "Servicio"} con ${pendingCancel.barberName?.trim() || "Barbero"}, ${formatDateTime(pendingCancel.startsAt)}. El turno quedará libre para otro cliente. Recuerda que solo puedes cancelar hasta 4 horas antes.`
+            ? `${pendingCancel.serviceName?.trim() || "Servicio"} con ${pendingCancel.barberName?.trim() || "Barbero"}, ${formatDateTime(pendingCancel.startsAt)}. El turno quedará libre para otro cliente. Recuerda que solo puedes cancelar hasta ${cancellationWindowHours} ${cancellationWord} antes.`
             : undefined
         }
         confirmLabel="Sí, cancelar"

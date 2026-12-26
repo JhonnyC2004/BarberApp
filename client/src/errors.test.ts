@@ -69,5 +69,16 @@ describe("mensajes de error por codigo (M-01)", () => {
     expect(errorMessage(new ApiClientError(409, "USER_EXISTS", "x"), "fallo", "auth")).toBe(
       "Ese usuario o teléfono ya está registrado.",
     );
+    expect(
+      errorMessage(
+        new ApiClientError(409, "CANCELLATION_WINDOW_CLOSED", "x"),
+        "fallo",
+        "cancel",
+        6,
+      ),
+    ).toBe("Ya no es posible cancelar: faltan menos de 6 horas.");
+    expect(
+      errorMessage(new ApiClientError(409, "CANCEL_WINDOW_CLOSED", "x"), "fallo", "cancel", 1),
+    ).toBe("Ya no es posible cancelar: faltan menos de 1 hora.");
   });
 });

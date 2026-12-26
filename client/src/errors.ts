@@ -30,11 +30,17 @@ const CODE_MESSAGES: Record<string, string> = {
   RATE_LIMITED: "Demasiados intentos. Espera un momento.",
 };
 
+function cancellationWindowClosedMessage(hours: number): string {
+  const unit = hours === 1 ? "hora" : "horas";
+  return `Ya no es posible cancelar: faltan menos de ${hours} ${unit}.`;
+}
+
 /** M-01: un 409 significa cosas distintas segun la operacion y el error.code. */
 export function errorMessage(
   error: unknown,
   fallback: string,
   operation: Operation = "generic",
+  cancellationWindowHours = 4,
 ): string {
   if (error instanceof ApiClientError) {
     if (error.code === "SLOT_UNAVAILABLE" && operation === "cancel") {
@@ -42,6 +48,9 @@ export function errorMessage(
     }
     if (error.code === "SLOT_UNAVAILABLE" && operation === "close") {
       return "No se pudo cerrar la cita. Vuelve a intentarlo.";
+    }
+    if (error.code === "CANCELLATION_WINDOW_CLOSED" || error.code === "CANCEL_WINDOW_CLOSED") {
+      return cancellationWindowClosedMessage(cancellationWindowHours);
     }
     return CODE_MESSAGES[error.code] ?? (error.message || fallback);
   }
@@ -54,11 +63,12 @@ export function noticeFromError(
   error: unknown,
   fallback: string,
   operation: Operation = "generic",
+  cancellationWindowHours = 4,
 ): Notice {
   const details = error instanceof ApiClientError ? error.details : undefined;
   return {
     kind: "error",
-    text: errorMessage(error, fallback, operation),
+    text: errorMessage(error, fallback, operation, cancellationWindowHours),
     ...(details && details.length > 0 ? { details } : {}),
   };
 }

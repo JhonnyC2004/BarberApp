@@ -1,6 +1,10 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { clearFailedBarberPhotosCache } from "./BarberAvatar";
+import {
+  areDemoBarberPhotosEnabled,
+  clearFailedBarberPhotosCache,
+  hashBarberId,
+} from "./BarberAvatar";
 import {
   Alert,
   Badge,
@@ -199,24 +203,33 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(html).not.toContain("style=");
   });
 
-  it("resuelve imágenes locales de prueba y hace fallback a monograma en BarberAvatar", () => {
-    expect(resolveBarberPhoto("Barbero Uno")).toBe("/images/barbers/barbero-1.jpg");
-    expect(resolveBarberPhoto("Barbero Dos")).toBe("/images/barbers/barbero-2.jpg");
-    expect(resolveBarberPhoto("Barbero Tres")).toBe("/images/barbers/barbero-3.jpg");
-    expect(resolveBarberPhoto("Carlos Gómez", 1)).toBe("/images/barbers/barbero-2.jpg");
-    expect(resolveBarberPhoto("Carlos Gómez")).toBeNull();
+  it("aplica política DC-4 en BarberAvatar: bandera dev + hash estable por barberId, monograma en prod", () => {
+    // Producción siempre devuelve false y monograma, aunque la bandera venga en true.
+    expect(areDemoBarberPhotosEnabled({ DEV: false, VITE_ENABLE_DEMO_BARBER_PHOTOS: "true" })).toBe(
+      false,
+    );
+    expect(
+      resolveBarberPhoto("barber-1", { DEV: false, VITE_ENABLE_DEMO_BARBER_PHOTOS: "true" }),
+    ).toBeNull();
 
-    const photoHtml = renderToString(<BarberAvatar name="Barbero Uno" />);
-    expect(photoHtml).toContain("<img");
-    expect(photoHtml).toContain('src="/images/barbers/barbero-1.jpg"');
-    expect(photoHtml).toContain('width="320"');
-    expect(photoHtml).toContain('height="320"');
-    expect(photoHtml).toContain("object-cover object-top");
-    expect(photoHtml).not.toContain("style=");
+    // Desarrollo sin bandera explícita también usa monograma.
+    expect(areDemoBarberPhotosEnabled({ DEV: true })).toBe(false);
+    expect(resolveBarberPhoto("barber-1", { DEV: true })).toBeNull();
+
+    // Desarrollo con bandera explícita usa hash estable por barberId.
+    const devEnv = { DEV: true, VITE_ENABLE_DEMO_BARBER_PHOTOS: "true" };
+    expect(areDemoBarberPhotosEnabled(devEnv)).toBe(true);
+    const first = resolveBarberPhoto("barber-abc-123", devEnv);
+    const repeated = resolveBarberPhoto("barber-abc-123", devEnv);
+    expect(first).toMatch(/^\/images\/barbers\/barbero-[123]\.jpg$/);
+    expect(repeated).toBe(first);
+    expect(hashBarberId("barber-abc-123")).toBe(hashBarberId("barber-abc-123"));
+    expect(resolveBarberPhoto("   ", devEnv)).toBeNull();
 
     clearFailedBarberPhotosCache();
 
-    const fallbackHtml = renderToString(<BarberAvatar name="Carlos Gómez" />);
+    // Por defecto (sin bandera) SSR renderiza monograma clásico incluso pasando barberId.
+    const fallbackHtml = renderToString(<BarberAvatar barberId="barber-1" name="Carlos Gómez" />);
     expect(fallbackHtml).not.toContain("<img");
     expect(fallbackHtml).toContain("CG");
     expect(fallbackHtml).not.toContain("style=");

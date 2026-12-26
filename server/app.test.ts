@@ -153,3 +153,35 @@ describe("cabeceras de seguridad (S3)", () => {
     expect(prodApp.get("trust proxy")).toBe(1);
   });
 });
+
+describe("GET /api/config (DC-5 / I-03)", () => {
+  it("expone solo parámetros públicos de reserva y cancelación con caché y rate limit", async () => {
+    const config = loadConfig({
+      BOOKING_HORIZON_DAYS: "45",
+      BOOKING_MIN_LEAD_MINUTES: "90",
+      CANCELLATION_WINDOW_HOURS: "6",
+      BETTER_AUTH_SECRET: "s".repeat(40),
+    });
+    const app = createApp({
+      config,
+      readRateLimit: { max: 2, windowMs: 60_000 },
+    });
+
+    const first = await request(app).get("/api/config");
+    expect(first.status).toBe(200);
+    expect(first.headers["cache-control"]).toBe("public, max-age=300");
+    expect(first.body).toEqual({
+      bookingHorizonDays: 45,
+      minLeadMinutes: 90,
+      cancellationWindowHours: 6,
+    });
+    expect(first.text).not.toContain("s".repeat(20));
+
+    const second = await request(app).get("/api/config");
+    expect(second.status).toBe(200);
+
+    const limited = await request(app).get("/api/config");
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe("RATE_LIMITED");
+  });
+});

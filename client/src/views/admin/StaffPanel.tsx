@@ -94,10 +94,6 @@ export function StaffPanel({ adminId }: { adminId: string }) {
           {users.map((user) => {
             const isSelf = user.id === adminId;
             const isBusy = busyId === user.id;
-            const barberIndex =
-              user.role === "BARBER"
-                ? users.filter((item) => item.role === "BARBER").findIndex((b) => b.id === user.id)
-                : -1;
 
             return (
               <li key={user.id}>
@@ -109,8 +105,8 @@ export function StaffPanel({ adminId }: { adminId: string }) {
                     <div className="flex min-w-0 items-center gap-3">
                       {user.role === "BARBER" ? (
                         <BarberAvatar
+                          barberId={user.id}
                           name={user.name}
-                          index={barberIndex}
                           className="size-11 rounded-xl border border-brand-border"
                           fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
                         />

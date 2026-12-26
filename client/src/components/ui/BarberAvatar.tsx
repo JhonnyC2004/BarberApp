@@ -7,37 +7,47 @@ const TEST_BARBER_PHOTOS = [
   "/images/barbers/barbero-3.jpg",
 ] as const;
 
-const NAMED_TEST_PHOTOS: Record<string, string> = {
-  "barbero uno": TEST_BARBER_PHOTOS[0],
-  "barbero 1": TEST_BARBER_PHOTOS[0],
-  "barbero dos": TEST_BARBER_PHOTOS[1],
-  "barbero 2": TEST_BARBER_PHOTOS[1],
-  "barbero tres": TEST_BARBER_PHOTOS[2],
-  "barbero 3": TEST_BARBER_PHOTOS[2],
-};
-
-function normalizeBarberName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+/** Hash FNV-1a de 32 bits para asignar una foto estable por `barberId` (DC-4). */
+export function hashBarberId(barberId: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < barberId.length; i += 1) {
+    hash ^= barberId.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
 }
 
 /**
- * Resuelve la imagen de prueba local (`client/public/images/barbers/`) de un barbero.
- * Prioriza los nombres del seed y, si no coincide, usa el índice en la lista activa
- * para mantener la misma foto entre pasos y vistas (con respaldo automático a monograma).
+ * Política DC-4: fotos locales de prueba solo en desarrollo y bajo bandera
+ * explícita `VITE_ENABLE_DEMO_BARBER_PHOTOS=true`. En producción usa monograma.
  */
-export function resolveBarberPhoto(name: string, index?: number): string | null {
-  const byName = NAMED_TEST_PHOTOS[normalizeBarberName(name)];
-  if (byName) {
-    return byName;
+export function areDemoBarberPhotosEnabled(
+  env: Partial<Record<string, string | boolean | undefined>> = import.meta.env,
+): boolean {
+  if (!env.DEV) {
+    return false;
   }
-  if (typeof index === "number" && index >= 0) {
-    return TEST_BARBER_PHOTOS[index % TEST_BARBER_PHOTOS.length] ?? null;
+  return (
+    String(env.VITE_ENABLE_DEMO_BARBER_PHOTOS ?? "")
+      .trim()
+      .toLowerCase() === "true"
+  );
+}
+
+/**
+ * Resuelve la foto de prueba local de un barbero usando hash estable de `barberId`
+ * (sin `index % 3` ni coincidencia por nombre). Devuelve `null` por defecto en prod.
+ */
+export function resolveBarberPhoto(
+  barberId?: string,
+  env?: Partial<Record<string, string | boolean | undefined>>,
+): string | null {
+  const normalizedId = barberId?.trim();
+  if (!normalizedId || !areDemoBarberPhotosEnabled(env)) {
+    return null;
   }
-  return null;
+  const slot = hashBarberId(normalizedId) % TEST_BARBER_PHOTOS.length;
+  return TEST_BARBER_PHOTOS[slot] ?? null;
 }
 
 const failedBarberPhotos = new Set<string>();
@@ -49,8 +59,8 @@ export function clearFailedBarberPhotosCache(): void {
 
 export interface BarberAvatarProps {
   name: string;
-  /** Índice 0-based del barbero en el listado activo para asignar foto de prueba consistente. */
-  index?: number;
+  /** ID estable del barbero para asignar foto de prueba (solo dev con bandera DC-4). */
+  barberId?: string;
   /** Clases de tamaño, forma y borde del contenedor (`<img>` o monograma de respaldo). */
   className?: string;
   /** Clases aplicadas al monograma cuando no hay foto o falla su carga. */
@@ -66,7 +76,7 @@ export interface BarberAvatarProps {
 
 export function BarberAvatar({
   name,
-  index,
+  barberId,
   className = "size-12 rounded-xl",
   fallbackClassName = "bg-brand-ink text-sm font-black italic text-brand-white",
   alt = "",
@@ -75,7 +85,7 @@ export function BarberAvatar({
   height = 320,
 }: BarberAvatarProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const src = resolveBarberPhoto(name, index);
+  const src = resolveBarberPhoto(barberId);
   const showImage = src !== null && !failedBarberPhotos.has(src) && failedSrc !== src;
   const decorative = alt === "";
 

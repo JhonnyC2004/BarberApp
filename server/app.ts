@@ -17,6 +17,7 @@ import { isHttpsUrl, loadConfig, type AppConfig } from "./shared/config.js";
 import { ApiError, resolveError, toErrorBody } from "./shared/errors.js";
 import { requestLogger } from "./shared/http.js";
 import { logger } from "./shared/logger.js";
+import { createPublicConfigRouter } from "./shared/public-config.js";
 import {
   InMemoryRateLimiter,
   type RateLimitOptions,
@@ -81,6 +82,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const writeGuard = userRateLimitMiddleware(writeLimiter);
 
   app.use("/api", createAuthRouter({ loginLimiter, writeGuard }));
+  app.use("/api", createPublicConfigRouter(config, readLimiter));
   app.use("/api", createPublicServicesRouter(readLimiter));
   app.use("/api", createPublicUsersRouter({ readLimiter }));
   app.use("/api", createAvailabilityRouter({ config, readLimiter }));

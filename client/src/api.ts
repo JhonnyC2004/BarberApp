@@ -30,6 +30,7 @@ import type {
   ExpenseResponse,
   LoginRequest,
   MetricsPeriod,
+  PublicConfigResponse,
   RegisterRequest,
   ServiceListResponse,
   ServiceResponse,
@@ -135,6 +136,8 @@ export const api = {
   },
 
   barbers: () => request<BarberListResponse>("/api/barbers"),
+
+  config: () => request<PublicConfigResponse>("/api/config"),
 
   services: () => request<ServiceListResponse>("/api/services"),
 

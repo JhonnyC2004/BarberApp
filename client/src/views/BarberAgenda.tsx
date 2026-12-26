@@ -36,6 +36,8 @@ import {
 interface BarberAgendaProps {
   /** Fecha inicial opcional `YYYY-MM-DD` (útil en pruebas; por defecto hoy). */
   initialDate?: string;
+  /** ID del barbero autenticado para resolver avatar (DC-4). */
+  barberId?: string;
   /** Nombre del barbero autenticado para mostrar su avatar de estudio en la cabecera. */
   barberName?: string;
 }
@@ -74,7 +76,7 @@ function formatHeadingDate(date: string): string {
  * Sin acciones de administración ni gestos swipe: el cierre de atención
  * siempre es con botones explícitos `Completada` / `No show`.
  */
-export function BarberAgenda({ initialDate, barberName }: BarberAgendaProps) {
+export function BarberAgenda({ initialDate, barberId, barberName }: BarberAgendaProps) {
   const [date, setDate] = useState<string>(() => initialDate ?? toBusinessDate(new Date()));
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
   const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
@@ -177,6 +179,7 @@ export function BarberAgenda({ initialDate, barberName }: BarberAgendaProps) {
           <div className="flex min-w-0 items-center gap-3.5">
             {barberName && (
               <BarberAvatar
+                barberId={barberId}
                 name={barberName}
                 className="size-14 rounded-2xl border border-brand-border shadow-xs"
                 fallbackClassName="bg-brand-ink text-lg font-black italic text-brand-white"

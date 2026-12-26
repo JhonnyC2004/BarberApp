@@ -3,6 +3,13 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+/** Parámetros públicos de reserva y cancelación consumidos por la SPA (DC-5 / I-03). */
+export interface PublicConfigResponse {
+  bookingHorizonDays: number;
+  minLeadMinutes: number;
+  cancellationWindowHours: number;
+}
+
 export const APP_ROLES = ["ADMIN", "BARBER", "CLIENT"] as const;
 
 export type AppRole = (typeof APP_ROLES)[number];

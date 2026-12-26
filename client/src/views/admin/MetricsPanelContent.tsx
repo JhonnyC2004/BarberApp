@@ -30,7 +30,6 @@ import {
   PERIOD_OPTIONS,
   plural,
   PREV_PERIOD_LABEL,
-  stableBarberIndex,
 } from "./metricsFormat";
 import { AnimatedBar, RevenueExpensesChart } from "./RevenueExpensesChart";
 
@@ -753,8 +752,8 @@ export function MetricsPanelContent({
                   <li key={barber.barberId} className="space-y-3 border-t border-brand-border pt-4">
                     <div className="flex items-center gap-3">
                       <BarberAvatar
+                        barberId={barber.barberId}
                         name={barber.barberName}
-                        index={stableBarberIndex(barber.barberId)}
                         className="size-11 rounded-xl border border-brand-border"
                         fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
                       />

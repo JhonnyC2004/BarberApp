@@ -1,9 +1,10 @@
-import type { AvailabilitySlotDto } from "../../shared/contracts";
+import type { AvailabilitySlotDto, PublicConfigResponse } from "../../shared/contracts";
 import {
   BUSINESS_UTC_OFFSET,
   formatMoney,
   formatTime,
   shiftBusinessDate,
+  toBusinessDate,
   UI_LOCALE,
   UI_TIME_ZONE,
 } from "./format";
@@ -48,6 +49,7 @@ export interface WhatsAppSummaryParams {
   shopName: string;
   shopAddress?: string | null;
   referenceCode?: string;
+  cancellationWindowHours?: number;
 }
 
 export interface CalendarIcsParams extends WhatsAppSummaryParams {
@@ -55,7 +57,33 @@ export interface CalendarIcsParams extends WhatsAppSummaryParams {
 }
 
 export const DEFAULT_BOOKING_HORIZON_DAYS = 30;
+export const DEFAULT_MIN_LEAD_MINUTES = 60;
+export const DEFAULT_CANCELLATION_WINDOW_HOURS = 4;
 export const MAX_BOOKING_SERVICES = 6;
+
+export const DEFAULT_PUBLIC_CONFIG: PublicConfigResponse = {
+  bookingHorizonDays: DEFAULT_BOOKING_HORIZON_DAYS,
+  minLeadMinutes: DEFAULT_MIN_LEAD_MINUTES,
+  cancellationWindowHours: DEFAULT_CANCELLATION_WINDOW_HOURS,
+};
+
+/** Etiqueta corta para la ventana de cancelación (`"4 h"`). */
+export function formatCancellationWindow(hours: number): string {
+  return `${hours} h`;
+}
+
+/** Verifica si el cliente aún puede cancelar (`ahora ≤ inicio − ventana`, regla AGENTS §4). */
+export function canClientCancelAppointment(
+  startsAtIso: string,
+  nowMs: number,
+  cancellationWindowHours = DEFAULT_CANCELLATION_WINDOW_HOURS,
+): boolean {
+  const startMs = Date.parse(startsAtIso);
+  if (Number.isNaN(startMs)) {
+    return false;
+  }
+  return nowMs <= startMs - cancellationWindowHours * 3_600_000;
+}
 
 const hourFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: UI_TIME_ZONE,
@@ -336,7 +364,10 @@ export function formatBookingSummaryText(summary: WhatsAppSummaryParams): string
   if (summary.shopAddress) {
     lines.push(`• Dirección: ${summary.shopAddress}`);
   }
-  lines.push("• Pago en el local. Cancelación sin costo hasta 4 h antes.");
+  const windowLabel = formatCancellationWindow(
+    summary.cancellationWindowHours ?? DEFAULT_CANCELLATION_WINDOW_HOURS,
+  );
+  lines.push(`• Pago en el local. Cancelación sin costo hasta ${windowLabel} antes.`);
   return lines.join("\n");
 }
 
@@ -360,12 +391,15 @@ export function buildAppointmentIcs(params: CalendarIcsParams): string {
   const referenceCode = params.referenceCode ?? shortAppointmentCode(params.appointmentId);
   const uid = `${params.appointmentId}@barberia.local`;
   const summary = `Cita en ${params.shopName}: ${params.serviceName}`;
+  const windowLabel = formatCancellationWindow(
+    params.cancellationWindowHours ?? DEFAULT_CANCELLATION_WINDOW_HOURS,
+  );
   const description = [
     `Referencia: #${referenceCode}`,
     `Barbero: ${params.barberName}`,
     `Servicio: ${params.serviceName} (${params.durationMin} min)`,
     `Total: ${formatMoney(params.priceCents)}`,
-    "Pago en el local. Cancelación sin costo hasta 4 h antes.",
+    `Pago en el local. Cancelación sin costo hasta ${windowLabel} antes.`,
   ].join("\n");
 
   const lines = [
@@ -386,6 +420,24 @@ export function buildAppointmentIcs(params: CalendarIcsParams): string {
     "END:VCALENDAR",
   ];
   return `${lines.join("\r\n")}\r\n`;
+}
+
+/** Dispara la descarga local del `.ics` difiriendo `revokeObjectURL` (P-07). */
+export function downloadAppointmentIcs(params: CalendarIcsParams): void {
+  if (typeof document === "undefined" || typeof URL === "undefined") {
+    return;
+  }
+  const ics = buildAppointmentIcs(params);
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const businessDate = toBusinessDate(new Date(params.startsAt));
+  link.href = url;
+  link.download = `cita-barberia-${businessDate}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Enlace `wa.me` sin costo de API con el resumen completo de la cita confirmada. */

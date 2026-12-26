@@ -81,5 +81,15 @@ describe("MyAppointments (Fase 2: P-01, P-06, T-01)", () => {
     expect(html).not.toContain("border-brand-red/30");
     expect(html).not.toMatch(/\sstyle=/i);
     expect(html).not.toMatch(/orange|amber/i);
+
+    const customHtml = renderToString(
+      <MyAppointments
+        refreshKey={0}
+        clientName="Andrés"
+        cancellationWindowHours={6}
+        onNewBooking={() => {}}
+      />,
+    );
+    expect(customHtml).toContain("Cancelación hasta 6 h antes");
   });
 });

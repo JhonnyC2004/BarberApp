@@ -104,6 +104,22 @@ describe("App (smoke de componente)", () => {
     expect(mineHtml).toContain("Mis citas");
     expect(mineHtml).toContain("Cancelación hasta 4 h antes");
     expect(mineHtml).not.toContain("style=");
+
+    // I-02 / I-03: ambas vistas siguen montadas con atributo hidden y propagan publicConfig.
+    const customConfigHtml = renderToString(
+      <AppContent
+        auth={{ kind: "client", user: client }}
+        view="mine"
+        refreshKey={0}
+        publicConfig={{ bookingHorizonDays: 45, minLeadMinutes: 90, cancellationWindowHours: 6 }}
+        onViewChange={() => {}}
+        onLogout={() => {}}
+        onAuthenticated={() => {}}
+        onBooked={() => {}}
+      />,
+    );
+    expect(customConfigHtml).toContain("Cancelación hasta 6 h antes");
+    expect(customConfigHtml).toContain("hidden");
   });
 
   it("muestra el panel admin para ADMIN, sin tabs de cliente ni agenda del barbero", () => {

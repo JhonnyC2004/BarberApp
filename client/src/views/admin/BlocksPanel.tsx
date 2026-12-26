@@ -235,7 +235,6 @@ export function BlocksPanel() {
         <ul className="stagger-list m-0 grid list-none gap-3 p-0">
           {visible.map((block) => {
             const name = barberNames[block.barberId] ?? block.barberId.slice(0, 8);
-            const barberIdx = barbers.findIndex((b) => b.id === block.barberId);
             return (
               <li key={block.id}>
                 <Card
@@ -245,8 +244,8 @@ export function BlocksPanel() {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-3">
                       <BarberAvatar
+                        barberId={block.barberId}
                         name={name}
-                        index={barberIdx >= 0 ? barberIdx : undefined}
                         className="size-10 rounded-xl border border-brand-border"
                         fallbackClassName="bg-brand-ink text-xs font-black italic text-brand-white"
                       />

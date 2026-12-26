@@ -2,9 +2,9 @@ import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
 import { GiComb, GiMustache, GiRazor, GiScissors } from "react-icons/gi";
 import { TbRazorElectric } from "react-icons/tb";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AuthUser } from "../../shared/contracts";
+import type { AuthUser, PublicConfigResponse } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
-import { barberInitials, getShopConfig } from "./booking";
+import { barberInitials, DEFAULT_PUBLIC_CONFIG, getShopConfig } from "./booking";
 import { Alert, Button, Spinner } from "./components/ui";
 import { errorMessage } from "./errors";
 import { AdminPanel } from "./views/admin/AdminPanel";
@@ -289,6 +289,7 @@ interface AppContentProps {
   auth: AuthState;
   view: View;
   refreshKey: number;
+  publicConfig?: PublicConfigResponse;
   onViewChange: (view: View) => void;
   onLogout: () => void;
   onAuthenticated: (user: AuthUser) => void;
@@ -301,6 +302,7 @@ export function AppContent({
   auth,
   view,
   refreshKey,
+  publicConfig = DEFAULT_PUBLIC_CONFIG,
   onViewChange,
   onLogout,
   onAuthenticated,
@@ -417,7 +419,7 @@ export function AppContent({
             onLogout={onLogout}
           />
           <main className="mx-auto max-w-3xl px-4 pb-12">
-            <BarberAgenda barberName={auth.user.name} />
+            <BarberAgenda barberId={auth.user.id} barberName={auth.user.name} />
           </main>
         </div>
       </div>
@@ -438,15 +440,24 @@ export function AppContent({
           onLogout={onLogout}
           compactBottom
         />
-        {view === "reserve" ? (
+        {/* I-02: mantiene ambas vistas montadas para preservar borrador/confirmación al alternar */}
+        <div hidden={view !== "reserve"}>
           <Booking
             clientName={auth.user.name}
+            config={publicConfig}
             onBooked={onBooked}
             onGoToAppointments={() => onViewChange("mine")}
           />
-        ) : (
-          <MyAppointments refreshKey={refreshKey} onNewBooking={() => onViewChange("reserve")} />
-        )}
+        </div>
+        <div hidden={view !== "mine"}>
+          <MyAppointments
+            refreshKey={refreshKey}
+            clientName={auth.user.name}
+            cancellationWindowHours={publicConfig.cancellationWindowHours}
+            isActive={view === "mine"}
+            onNewBooking={() => onViewChange("reserve")}
+          />
+        </div>
       </div>
     </div>
   );
@@ -456,7 +467,25 @@ export function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
   const [view, setView] = useState<View>("reserve");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [publicConfig, setPublicConfig] = useState<PublicConfigResponse>(DEFAULT_PUBLIC_CONFIG);
   const bootstrapRequestRef = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .config()
+      .then((response) => {
+        if (active) {
+          setPublicConfig(response);
+        }
+      })
+      .catch(() => {
+        // Conserva defaults seguros si /api/config falla transitoriamente.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const bootstrapSession = useCallback(() => {
     const requestId = ++bootstrapRequestRef.current;
@@ -504,6 +533,7 @@ export function App() {
       auth={auth}
       view={view}
       refreshKey={refreshKey}
+      publicConfig={publicConfig}
       onViewChange={setView}
       onLogout={() => void logout()}
       onAuthenticated={(user) => setAuth(stateForUser(user))}

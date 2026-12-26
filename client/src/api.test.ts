@@ -43,6 +43,28 @@ describe("cliente API de la UI cliente", () => {
     );
   });
 
+  it("consulta GET /api/config para obtener ventana de reserva y cancelación (DC-5)", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        bookingHorizonDays: 45,
+        minLeadMinutes: 90,
+        cancellationWindowHours: 6,
+      }),
+    );
+
+    const cfg = await api.config();
+
+    expect(cfg).toEqual({
+      bookingHorizonDays: 45,
+      minLeadMinutes: 90,
+      cancellationWindowHours: 6,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/config",
+      expect.objectContaining({ credentials: "same-origin" }),
+    );
+  });
+
   it("envia el body JSON de registro/login con Content-Type", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ user: { id: "u1", name: "Ana", role: "CLIENT" } }, 201),

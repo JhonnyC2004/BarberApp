@@ -15,17 +15,19 @@ import type {
   AppointmentDto,
   AvailabilitySlotDto,
   BarberDto,
+  PublicConfigResponse,
   ServiceDto,
 } from "../../../shared/contracts";
 import { api, ApiClientError } from "../api";
 import {
-  buildAppointmentIcs,
   buildBookingDays,
   buildWhatsAppBookingUrl,
   buildWhatsAppHelpUrl,
-  DEFAULT_BOOKING_HORIZON_DAYS,
+  DEFAULT_PUBLIC_CONFIG,
+  downloadAppointmentIcs,
   firstNameOf,
   formatBookingSummaryText,
+  formatCancellationWindow,
   formatLongBusinessDate,
   formatTimeRange,
   formatVisibleDaysMonthLabel,
@@ -50,7 +52,6 @@ export interface IdempotencyAttempt {
 interface ConfirmedBooking {
   appointment: AppointmentDto;
   barberName: string;
-  barberIndex: number;
   serviceName: string;
   durationMin: number;
   priceCents: number;
@@ -58,6 +59,7 @@ interface ConfirmedBooking {
 
 export interface BookingProps {
   clientName: string;
+  config?: PublicConfigResponse;
   onBooked: () => void;
   onGoToAppointments?: () => void;
 }
@@ -316,12 +318,19 @@ function ServiceIcon({
  * `Idempotency-Key` por intento, `M-01`/`M-02` ante 409, sanitización `wa.me`,
  * CSP `style-src 'self'` y compatibilidad Vitest SSR.
  */
-export function Booking({ clientName, onBooked, onGoToAppointments }: BookingProps) {
+export function Booking({
+  clientName,
+  config = DEFAULT_PUBLIC_CONFIG,
+  onBooked,
+  onGoToAppointments,
+}: BookingProps) {
   const shop = useMemo(() => getShopConfig(), []);
   const helpUrl = useMemo(() => buildWhatsAppHelpUrl(shop), [shop]);
+  const horizonDays = config.bookingHorizonDays;
+  const cancellationLabel = formatCancellationWindow(config.cancellationWindowHours);
 
   const [today, setToday] = useState(() => toBusinessDate(new Date()));
-  const maxDate = useMemo(() => shiftBusinessDate(today, DEFAULT_BOOKING_HORIZON_DAYS), [today]);
+  const maxDate = useMemo(() => shiftBusinessDate(today, horizonDays), [today, horizonDays]);
 
   const [step, setStep] = useState<WizardStep>(1);
   const [barbers, setBarbers] = useState<BarberDto[]>([]);
@@ -686,7 +695,6 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       setConfirmed({
         appointment: response.appointment,
         barberName: selectedBarber.name,
-        barberIndex: selectedBarberIndex,
         serviceName: response.appointment.serviceName || selectedService.name,
         durationMin: response.appointment.durationMin,
         priceCents: response.appointment.priceCents,
@@ -777,24 +785,6 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
     }
   }
 
-  function downloadAppointmentIcs(params: Parameters<typeof buildAppointmentIcs>[0]) {
-    if (typeof document === "undefined" || typeof URL === "undefined") {
-      return;
-    }
-    const ics = buildAppointmentIcs(params);
-    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const businessDate = toBusinessDate(new Date(params.startsAt));
-    link.href = url;
-    link.download = `cita-barberia-${businessDate}.ics`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    // P-07: diferir revokeObjectURL para no vaciar la descarga en Safari/iOS y Firefox.
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
   // ---- Pantalla de confirmación tipo pase/ticket (Lovable) ----
   if (step === "confirmed" && confirmed) {
     const referenceCode = shortAppointmentCode(confirmed.appointment.id);
@@ -808,6 +798,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       shopName: shop.shopName,
       shopAddress: shop.shopAddress,
       referenceCode,
+      cancellationWindowHours: config.cancellationWindowHours,
     };
     const summaryText = formatBookingSummaryText(summaryParams);
     const whatsappSummaryUrl = buildWhatsAppBookingUrl(shop, summaryParams);
@@ -854,8 +845,8 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 </div>
               </div>
               <BarberAvatar
+                barberId={confirmed.appointment.barberId}
                 name={confirmed.barberName}
-                index={confirmed.barberIndex}
                 className="size-20 rounded-2xl border border-brand-border"
                 fallbackClassName="bg-brand-ink text-2xl font-black italic text-brand-white"
               />
@@ -902,7 +893,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                 </p>
               )}
               <p className="m-0">
-                Pago en el local. Puedes cancelar sin costo hasta 4 h antes desde Mis citas.
+                {`Pago en el local. Puedes cancelar sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
               </p>
             </div>
           </article>
@@ -1028,7 +1019,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
       </div>
     ) : activeStep === 4 ? (
       <p className="m-0 mb-2 min-h-4 text-center text-xs text-brand-ink/65">
-        Podrás cancelar sin costo hasta 4 h antes desde Mis citas.
+        {`Podrás cancelar sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
       </p>
     ) : (
       <div className="mb-2 min-h-4" aria-hidden="true" />
@@ -1084,8 +1075,8 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
             <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-l-4 border-brand-border border-l-brand-blue bg-brand-white p-2.5 shadow-[var(--shadow-card)]">
               <div className="flex min-w-0 items-center gap-3">
                 <BarberAvatar
+                  barberId={selectedBarber.id}
                   name={selectedBarber.name}
-                  index={selectedBarberIndex}
                   className="size-11 rounded-lg border border-brand-border"
                   fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
                 />
@@ -1164,7 +1155,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                     Elige tu barbero
                   </h2>
                   <p className="m-0 mt-2 text-sm text-brand-ink/65">
-                    Selecciona con quién deseas atenderte en los próximos 30 días.
+                    {`Selecciona con quién deseas atenderte en los próximos ${horizonDays} días.`}
                   </p>
 
                   {barbers.length === 0 ? (
@@ -1214,8 +1205,8 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                               }`}
                             >
                               <BarberAvatar
+                                barberId={barber.id}
                                 name={barber.name}
-                                index={index}
                                 loading="eager"
                                 className="size-full rounded-none transition-transform duration-300 group-hover:scale-105"
                                 fallbackClassName={`text-2xl font-black italic ${
@@ -1715,8 +1706,8 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                           </p>
                         </div>
                         <BarberAvatar
+                          barberId={selectedBarber.id}
                           name={selectedBarber.name}
-                          index={selectedBarberIndex}
                           className="size-24 rounded-xl border border-brand-white/15"
                           fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
                         />
@@ -1815,7 +1806,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
                       </dl>
 
                       <p className="m-0 border-t border-brand-border bg-brand-surface px-4 py-3 text-xs text-brand-ink/75">
-                        Cancela sin costo hasta 4 h antes desde Mis citas.
+                        {`Cancela sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
                       </p>
                     </div>
                   </section>
@@ -1928,7 +1919,7 @@ export function Booking({ clientName, onBooked, onGoToAppointments }: BookingPro
               </Button>
               {activeStep === 4 && (
                 <p className="m-0 mt-2.5 text-center text-xs text-brand-ink/65">
-                  Pago en el local · Cancela hasta 4 h antes.
+                  {`Pago en el local · Cancela hasta ${cancellationLabel} antes.`}
                 </p>
               )}
             </div>

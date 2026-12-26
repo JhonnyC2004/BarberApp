@@ -5,8 +5,10 @@ import {
   buildBookingDays,
   buildWhatsAppBookingUrl,
   buildWhatsAppHelpUrl,
+  canClientCancelAppointment,
   firstNameOf,
   formatBookingSummaryText,
+  formatCancellationWindow,
   formatLongBusinessDate,
   formatVisibleDaysMonthLabel,
   getShopConfig,
@@ -175,5 +177,22 @@ describe("booking helpers (INC-19)", () => {
     expect(ics).toContain("SUMMARY:Cita en BarberApp: Corte\\, Barba\\; Fade\r\n");
     expect(ics).toContain("LOCATION:Av. Principal 123\\, Guayaquil\r\n");
     expect(ics).toContain("END:VCALENDAR\r\n");
+
+    // I-03: ventana de cancelación configurable (ahora <= inicio - ventana).
+    expect(formatCancellationWindow(6)).toBe("6 h");
+    const startIso = "2026-12-20T20:00:00.000Z";
+    expect(canClientCancelAppointment(startIso, Date.parse("2026-12-20T16:00:00.000Z"), 4)).toBe(
+      true,
+    );
+    expect(canClientCancelAppointment(startIso, Date.parse("2026-12-20T16:00:00.001Z"), 4)).toBe(
+      false,
+    );
+    expect(canClientCancelAppointment(startIso, Date.parse("2026-12-20T14:00:00.000Z"), 6)).toBe(
+      true,
+    );
+    expect(canClientCancelAppointment(startIso, Date.parse("2026-12-20T14:01:00.000Z"), 6)).toBe(
+      false,
+    );
+    expect(canClientCancelAppointment("invalid-date", Date.now(), 4)).toBe(false);
   });
 });
