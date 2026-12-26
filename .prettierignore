@@ -1,5 +1,8 @@
 dist
 coverage
 node_modules
+.gemini
+.opencode
+.impeccable
 package-lock.json
 *.md
