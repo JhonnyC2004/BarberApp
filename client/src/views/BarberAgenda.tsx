@@ -340,7 +340,7 @@ export function BarberAgenda({ initialDate, barberId, barberName }: BarberAgenda
                 <Button
                   variant="primary"
                   size="sm"
-                  className="cta-shine rounded-xl shadow-[var(--shadow-cta)]"
+                  className="rounded-xl shadow-[var(--shadow-cta)]"
                   onClick={() => {
                     setOnlyPending(false);
                     if (isToday) {

@@ -1,6 +1,4 @@
 import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
-import { GiComb, GiMustache, GiRazor, GiScissors } from "react-icons/gi";
-import { TbRazorElectric } from "react-icons/tb";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthUser, PublicConfigResponse } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
@@ -66,24 +64,12 @@ const NAV_LINK_ACTIVE = "bg-brand-blue/10 text-brand-blue";
 const NAV_LINK_IDLE =
   "bg-transparent text-brand-ink/65 hover:bg-brand-surface hover:text-brand-ink";
 
-function AmbientBackdrop({ subtle = false }: { subtle?: boolean }) {
+function AmbientBackdrop() {
   return (
     <div aria-hidden="true" className="barber-bg-layer">
       <div className="barber-bg-grid" />
       <div className="barber-bg-glow-blue" />
       <div className="barber-bg-glow-red" />
-      <GiScissors className="barber-fall-item barber-fall-2 size-6 text-brand-blue" />
-      <GiRazor className="barber-fall-item barber-fall-5 size-6 text-brand-ink" />
-      <GiScissors className="barber-fall-item barber-fall-7 size-6 text-brand-ink" />
-      {!subtle && (
-        <>
-          <TbRazorElectric className="barber-fall-item barber-fall-1 size-7 text-brand-ink" />
-          <GiComb className="barber-fall-item barber-fall-3 size-7 text-brand-red" />
-          <TbRazorElectric className="barber-fall-item barber-fall-4 size-6 text-brand-blue" />
-          <GiMustache className="barber-fall-item barber-fall-6 size-7 text-brand-red" />
-          <GiComb className="barber-fall-item barber-fall-8 size-6 text-brand-blue" />
-        </>
-      )}
     </div>
   );
 }
@@ -429,7 +415,7 @@ export function AppContent({
   // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva y Mis citas.
   return (
     <div className="barber-bg min-h-screen text-brand-ink">
-      <AmbientBackdrop subtle={view === "reserve"} />
+      <AmbientBackdrop />
       <div className="relative z-10">
         <TopBar
           shopName={shopName}
@@ -469,6 +455,13 @@ export function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [publicConfig, setPublicConfig] = useState<PublicConfigResponse>(DEFAULT_PUBLIC_CONFIG);
   const bootstrapRequestRef = useRef(0);
+
+  // M-03: sincroniza el <title> de la pestaña con VITE_SHOP_NAME.
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = getShopConfig().shopName;
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;

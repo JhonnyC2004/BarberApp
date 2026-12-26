@@ -23,12 +23,19 @@ desarrollador responsable del mantenimiento.
   estado), INC-11 (consultas por rol), INC-12 (UI cliente), INC-13 (UI
   barbero), INC-14 (UI admin), INC-15 (endurecimiento de seguridad) e INC-16
   (despliegue, backups y documentación) completados. El **MVP está completo**
-  (listo para validar en local y desplegar en VPS con `docs/RUNBOOK.md`); el
-  siguiente incremento es post-MVP: **INC-17** (métricas básicas, pendiente
-  decisión A6). La API tiene auth, hardening, catálogo,
-  calendario, disponibilidad, reserva, control de estados, consultas y
-  gestión admin de staff; la SPA ya cubre el flujo del cliente, la agenda del
-  barbero y el panel de administración.
+  (listo para validar en local y desplegar en VPS con `docs/RUNBOOK.md`);
+  **INC-17** (métricas básicas, A6 cerrada), **INC-18/19/20** (rediseño UI
+  clásico) también están completados, e **INC-25..28** (M10) figuran en curso.
+  El **rol cliente** quedó cerrado el 2026-12-25 (Fases 1–5): integridad
+  multi-servicio (`appointment_services` + idempotencia canónica),
+  `scope`/`order` en `GET /api/appointments`, métricas desglosadas por
+  servicio, `GET /api/config` público, política de avatares `DC-4`,
+  continuidad entre «Reservar» y «Mis citas», correcciones WCAG/HTML5,
+  modularización de `Booking.tsx` en `client/src/views/booking/` y pulido de
+  movimiento `DC-6`. La API tiene auth, hardening, catálogo,
+  calendario, disponibilidad, reserva multi-servicio, config pública, control
+  de estados, consultas y gestión admin de staff; la SPA ya cubre el flujo del
+  cliente, la agenda del barbero y el panel de administración.
 - Fuente de verdad del **qué** y en qué orden: [`docs/BACKLOG.md`](docs/BACKLOG.md).
 - Fuente de verdad del **por qué**: [`docs/adr/`](docs/adr/).
 - Bitácora de avance entre sesiones: [`docs/PROGRESS.md`](docs/PROGRESS.md).
@@ -109,6 +116,16 @@ hechos confirmados.
   posteriores del servicio no la afectan. La bandera `active` del servicio solo
   controla si se ofrece para nuevas reservas.
 - Hosting: **VPS pequeño** + Docker Compose + Caddy + backups nocturnos.
+- Reserva **multi-servicio** (`serviceIds` + tabla `appointment_services`,
+  `serviceId` incluido en `serviceIds` y hash idempotente único sobre la lista
+  ordenada); métricas de servicios desglosadas por `appointment_services` con
+  fallback a `service`. Parámetros públicos de reserva/cancelación servidos en
+  `GET /api/config` (`bookingHorizonDays`, `minLeadMinutes`,
+  `cancellationWindowHours`).
+- Iconografía clásica de barbería apoyada en `react-icons` (`^5.7.0`, además de
+  `lucide-react`). En `BarberAvatar`, las fotos locales de prueba solo se
+  activan en desarrollo con `VITE_ENABLE_DEMO_BARBER_PHOTOS=true` mediante hash
+  estable por `barberId`; en producción se usa monograma clásico.
 - Nota de seguridad: `npm audit` reporta 4 vulnerabilidades altas en
   dependencias del **CLI de Prisma** (dev/build, no incluidas en runtime). El
   arreglo exige Prisma 7 (cambio incompatible); se acepta hasta esa migración.

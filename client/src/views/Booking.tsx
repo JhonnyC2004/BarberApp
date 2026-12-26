@@ -1,18 +1,6 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Calendar,
-  CalendarPlus,
-  Check,
-  Copy,
-  MapPin,
-  MessageCircle,
-} from "lucide-react";
-import { GiBeard, GiEyelashes, GiRazor, GiScissors } from "react-icons/gi";
-import { TbRazorElectric } from "react-icons/tb";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type {
-  AppointmentDto,
   AvailabilitySlotDto,
   BarberDto,
   PublicConfigResponse,
@@ -21,40 +9,32 @@ import type {
 import { api, ApiClientError } from "../api";
 import {
   buildBookingDays,
-  buildWhatsAppBookingUrl,
   buildWhatsAppHelpUrl,
   DEFAULT_PUBLIC_CONFIG,
-  downloadAppointmentIcs,
-  firstNameOf,
-  formatBookingSummaryText,
   formatCancellationWindow,
   formatLongBusinessDate,
   formatTimeRange,
-  formatVisibleDaysMonthLabel,
   getShopConfig,
   groupSlotsByTimeBlocks,
   MAX_BOOKING_SERVICES,
   shiftBookingWeek,
-  shortAppointmentCode,
   windowStartForDate,
 } from "../booking";
-import { Alert, Badge, BarberAvatar, Button, Skeleton } from "../components/ui";
+import { Alert, BarberAvatar, Button, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatMoney, formatTime, shiftBusinessDate, toBusinessDate } from "../format";
+import { BookingConfirmedTicket } from "./booking/BookingConfirmedTicket";
+import { BookingStepBarber } from "./booking/BookingStepBarber";
+import { BookingStepSchedule } from "./booking/BookingStepSchedule";
+import { BookingStepServices } from "./booking/BookingStepServices";
+import { BookingStepSummary } from "./booking/BookingStepSummary";
+import { FOCUS_RING, type ConfirmedBooking } from "./booking/shared";
 
 export type WizardStep = 1 | 2 | 3 | 4 | "confirmed";
 
 export interface IdempotencyAttempt {
   fingerprint: string;
   key: string;
-}
-
-interface ConfirmedBooking {
-  appointment: AppointmentDto;
-  barberName: string;
-  serviceName: string;
-  durationMin: number;
-  priceCents: number;
 }
 
 export interface BookingProps {
@@ -249,74 +229,10 @@ export function resolveMissingResourceTransition(
   };
 }
 
-const FOCUS_RING =
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
-
-function SelectionCheck({ active, disabled = false }: { active: boolean; disabled?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors duration-200 ${
-        active
-          ? "border-brand-blue bg-brand-blue text-brand-white"
-          : disabled
-            ? "border-brand-ink/45 bg-brand-surface"
-            : "border-brand-ink/50 bg-brand-white"
-      }`}
-    >
-      {active && <Check className="size-4" strokeWidth={3} />}
-    </span>
-  );
-}
-
-function ServiceIcon({
-  name,
-  active,
-  disabled = false,
-}: {
-  name: string;
-  active: boolean;
-  disabled?: boolean;
-}) {
-  const normalized = name.toLowerCase();
-  const boxClass = active
-    ? "border border-brand-ink bg-brand-ink text-brand-white"
-    : disabled
-      ? "border border-brand-border bg-brand-surface text-brand-ink/65"
-      : "border border-brand-border bg-brand-surface text-brand-ink";
-
-  const isEyebrow = normalized.includes("ceja");
-  const isBeard = normalized.includes("barba");
-  const isMachine = normalized.includes("máquina") || normalized.includes("maquina");
-  const isRazor =
-    normalized.includes("fade") || normalized.includes("afeit") || normalized.includes("navaja");
-
-  return (
-    <span
-      aria-hidden="true"
-      className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors duration-200 ${boxClass}`}
-    >
-      {isEyebrow ? (
-        <GiEyelashes className="size-6" />
-      ) : isBeard ? (
-        <GiBeard className="size-6" />
-      ) : isMachine ? (
-        <TbRazorElectric className="size-6" />
-      ) : isRazor ? (
-        <GiRazor className="size-6" />
-      ) : (
-        <GiScissors className="size-6" />
-      )}
-    </span>
-  );
-}
-
 /**
- * Flujo de reserva en 4 pasos + pase de confirmación tipo ticket inspirado en
- * el diseño de referencia Lovable (`don-lucho-chairside-bookings`).
- * Preserva: `A8` (cliente desde sesión, sin inputs de nombre/teléfono),
- * `Idempotency-Key` por intento, `M-01`/`M-02` ante 409, sanitización `wa.me`,
- * CSP `style-src 'self'` y compatibilidad Vitest SSR.
+ * Orquestador del flujo de reserva en 4 pasos + ticket de confirmación (M-01).
+ * Preserva: `A8` (cliente desde sesión), `Idempotency-Key` por intento, `M-01`/`M-02`
+ * ante 409, sanitización `wa.me`, CSP `style-src 'self'` y compatibilidad Vitest SSR.
  */
 export function Booking({
   clientName,
@@ -356,6 +272,8 @@ export function Booking({
   const idempotencyRef = useRef<IdempotencyAttempt | null>(null);
   const catalogRequestRef = useRef(0);
   const availabilityRequestRef = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyRequestRef = useRef(0);
   const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const focusTargetRef = useRef<"heading" | "alert" | null>(null);
@@ -378,7 +296,6 @@ export function Booking({
         setBarbers(barberList.barbers);
         setServices(serviceList.services);
         if (!options?.preserveSelection) {
-          // F25: sin preselección silenciosa del primer barbero; se conserva si sigue activo.
           setBarberId((current) =>
             current && barberList.barbers.some((item) => item.id === current) ? current : "",
           );
@@ -401,8 +318,11 @@ export function Booking({
   useEffect(() => {
     void loadCatalog();
     return () => {
-      // Invalida respuestas tardías si el componente se desmonta.
       catalogRequestRef.current += 1;
+      copyRequestRef.current += 1;
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
     };
   }, [loadCatalog]);
 
@@ -540,6 +460,13 @@ export function Booking({
     idempotencyRef.current = null;
   }
 
+  function selectBarber(nextId: string) {
+    if (nextId !== barberId) {
+      setBarberId(nextId);
+      clearSlotSelection();
+    }
+  }
+
   function toggleService(id: string) {
     const next = toggleServiceSelection(serviceIds, id, MAX_BOOKING_SERVICES);
     setServiceLimitHit(next.hitLimit);
@@ -549,6 +476,7 @@ export function Booking({
     setServiceIds(next.serviceIds);
     clearSlotSelection();
   }
+
   const visibleDays = useMemo(
     () => buildBookingDays(windowStart, maxDate, 7),
     [windowStart, maxDate],
@@ -626,10 +554,7 @@ export function Booking({
       return;
     }
     event.preventDefault();
-    if (nextBarber.id !== barberId) {
-      setBarberId(nextBarber.id);
-      clearSlotSelection();
-    }
+    selectBarber(nextBarber.id);
     barberRadioRefs.current[nextIndex]?.focus();
   }
 
@@ -744,7 +669,6 @@ export function Booking({
       focusTargetRef.current = "alert";
       setNotice({ kind: "error", text: errorMessage(error, "No se pudo reservar", "reserve") });
       scrollToTopSafe();
-      // M-02: ante conflicto de slot, refresca disponibilidad y vuelve al Paso 3.
       if (error instanceof ApiClientError && error.code === "SLOT_UNAVAILABLE") {
         setSelected("");
         setStep(3);
@@ -758,6 +682,11 @@ export function Booking({
   }
 
   function startOver() {
+    copyRequestRef.current += 1;
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     const currentToday = toBusinessDate(new Date());
     setToday(currentToday);
     setConfirmed(null);
@@ -773,204 +702,48 @@ export function Booking({
   }
 
   async function copyBookingSummary(text: string) {
+    const requestId = ++copyRequestRef.current;
     if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
       setCopyState("error");
       return;
     }
     try {
       await navigator.clipboard.writeText(text);
+      if (requestId !== copyRequestRef.current) {
+        return;
+      }
       setCopyState("copied");
+      // M-04: restaura automáticamente el estado del botón tras 2.5 s.
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = setTimeout(() => {
+        if (requestId === copyRequestRef.current) {
+          setCopyState("idle");
+          copyTimerRef.current = null;
+        }
+      }, 2500);
     } catch {
-      setCopyState("error");
+      if (requestId === copyRequestRef.current) {
+        setCopyState("error");
+      }
     }
   }
 
-  // ---- Pantalla de confirmación tipo pase/ticket (Lovable) ----
   if (step === "confirmed" && confirmed) {
-    const referenceCode = shortAppointmentCode(confirmed.appointment.id);
-    const summaryParams = {
-      clientName,
-      barberName: confirmed.barberName,
-      serviceName: confirmed.serviceName,
-      durationMin: confirmed.durationMin,
-      priceCents: confirmed.priceCents,
-      startsAt: confirmed.appointment.startsAt,
-      shopName: shop.shopName,
-      shopAddress: shop.shopAddress,
-      referenceCode,
-      cancellationWindowHours: config.cancellationWindowHours,
-    };
-    const summaryText = formatBookingSummaryText(summaryParams);
-    const whatsappSummaryUrl = buildWhatsAppBookingUrl(shop, summaryParams);
-
     return (
-      <div className="min-h-[calc(100vh-3.9375rem)]">
-        <main className="motion-step mx-auto w-full max-w-md px-4 pb-12 pt-8">
-          <div className="text-center">
-            <span className="motion-pop mx-auto grid size-14 -rotate-6 place-items-center rounded-2xl bg-brand-blue text-brand-white shadow-[var(--shadow-cta)]">
-              <Check className="size-7" strokeWidth={3} aria-hidden="true" />
-            </span>
-            <h2
-              ref={stepHeadingRef}
-              tabIndex={-1}
-              className="titular mt-5 text-4xl text-brand-ink outline-none"
-            >
-              {`¡Listo, ${firstNameOf(clientName)}!`}
-            </h2>
-            <p className="mt-2 text-sm text-brand-ink/70">
-              {whatsappSummaryUrl
-                ? "Tu cita quedó agendada. Envíate el resumen por WhatsApp o guárdalo en tu calendario."
-                : "Tu cita quedó agendada. Copia el resumen o agrégala a tu calendario para tenerla a mano."}
-            </p>
-          </div>
-
-          <article className="mt-7 overflow-hidden rounded-3xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
-            <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-5">
-              <div className="min-w-0">
-                <p className="m-0 text-xs font-semibold text-brand-ink/65 first-letter:uppercase">
-                  {formatLongBusinessDate(confirmed.appointment.startsAt)}
-                </p>
-                <p className="titular m-0 mt-1 text-5xl tabular-nums text-brand-ink">
-                  {formatTime(confirmed.appointment.startsAt)}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge variant="blue">
-                    <span className="size-1.5 rounded-full bg-brand-blue" aria-hidden="true" />
-                    Confirmada
-                  </Badge>
-                  <span className="text-xs font-bold tabular-nums text-brand-ink/65">
-                    {`Ref. #${referenceCode}`}
-                  </span>
-                </div>
-              </div>
-              <BarberAvatar
-                barberId={confirmed.appointment.barberId}
-                name={confirmed.barberName}
-                className="size-20 rounded-2xl border border-brand-border"
-                fallbackClassName="bg-brand-ink text-2xl font-black italic text-brand-white"
-              />
-            </div>
-
-            {/* Perforación de ticket */}
-            <div className="relative border-t border-dashed border-brand-border" aria-hidden="true">
-              <span className="absolute -left-3 -top-3 size-6 rounded-full border border-brand-border bg-brand-surface" />
-              <span className="absolute -right-3 -top-3 size-6 rounded-full border border-brand-border bg-brand-surface" />
-            </div>
-
-            <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-4 p-5 text-sm sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-xs text-brand-ink/60">Barbero</dt>
-                <dd className="m-0 mt-0.5 break-words font-bold text-brand-ink">
-                  {confirmed.barberName}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-brand-ink/60">Servicio</dt>
-                <dd className="m-0 mt-0.5 break-words font-bold text-brand-ink">
-                  {confirmed.serviceName}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-brand-ink/60">Duración</dt>
-                <dd className="m-0 mt-0.5 font-bold tabular-nums text-brand-ink">
-                  {`${confirmed.durationMin} min`}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-brand-ink/60">Total a pagar</dt>
-                <dd className="m-0 mt-0.5 text-lg font-black italic tabular-nums text-brand-blue">
-                  {formatMoney(confirmed.priceCents)}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="space-y-1.5 border-t border-brand-border bg-brand-surface px-5 py-3 text-xs text-brand-ink/75">
-              {shop.shopAddress && (
-                <p className="m-0 flex items-center gap-2">
-                  <MapPin className="size-3.5 shrink-0 text-brand-red" aria-hidden="true" />
-                  <span>{shop.shopAddress}</span>
-                </p>
-              )}
-              <p className="m-0">
-                {`Pago en el local. Puedes cancelar sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
-              </p>
-            </div>
-          </article>
-
-          <div className="mt-6 space-y-2">
-            {whatsappSummaryUrl && (
-              <a
-                href={whatsappSummaryUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`tactile-press cta-shine flex h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-brand-blue px-5 text-base font-extrabold text-brand-white no-underline shadow-[var(--shadow-cta)] hover:bg-brand-blue-dark ${FOCUS_RING}`}
-              >
-                <MessageCircle className="size-5" aria-hidden="true" />
-                <span>Enviar resumen por WhatsApp</span>
-                <span className="sr-only"> (se abre en una nueva pestaña)</span>
-              </a>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => void copyBookingSummary(summaryText)}
-                className="min-h-11"
-              >
-                {copyState === "copied" ? (
-                  <Check className="size-4 text-brand-blue" aria-hidden="true" />
-                ) : (
-                  <Copy className="size-4" aria-hidden="true" />
-                )}
-                <span>{copyState === "copied" ? "Copiado" : "Copiar resumen"}</span>
-              </Button>
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() =>
-                  downloadAppointmentIcs({
-                    ...summaryParams,
-                    appointmentId: confirmed.appointment.id,
-                  })
-                }
-                className="min-h-11"
-              >
-                <CalendarPlus className="size-4" aria-hidden="true" />
-                <span>Calendario</span>
-              </Button>
-            </div>
-            <p className="sr-only" aria-live="polite">
-              {copyState === "copied"
-                ? "Resumen de la cita copiado al portapapeles."
-                : copyState === "error"
-                  ? "No se pudo copiar el resumen automáticamente."
-                  : ""}
-            </p>
-            {copyState === "error" && (
-              <p role="alert" className="m-0 text-center text-xs font-medium text-brand-red-dark">
-                No se pudo copiar automáticamente. Usa «Calendario» o revisa Mis citas.
-              </p>
-            )}
-            {onGoToAppointments && (
-              <button
-                type="button"
-                onClick={onGoToAppointments}
-                className={`tactile-press flex h-12 w-full cursor-pointer items-center justify-center rounded-xl border-0 text-sm font-bold ${FOCUS_RING} ${
-                  whatsappSummaryUrl
-                    ? "bg-transparent text-brand-ink underline-offset-4 hover:underline"
-                    : "bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] hover:bg-brand-blue-dark"
-                }`}
-              >
-                Ver mis citas
-              </button>
-            )}
-            <Button variant="secondary" fullWidth onClick={startOver}>
-              Agendar otra cita
-            </Button>
-          </div>
-        </main>
-      </div>
+      <BookingConfirmedTicket
+        headingRef={stepHeadingRef}
+        clientName={clientName}
+        confirmed={confirmed}
+        shop={shop}
+        cancellationWindowHours={config.cancellationWindowHours}
+        cancellationLabel={cancellationLabel}
+        copyState={copyState}
+        onCopySummary={(text) => void copyBookingSummary(text)}
+        onGoToAppointments={onGoToAppointments}
+        onStartOver={startOver}
+      />
     );
   }
 
@@ -1041,7 +814,7 @@ export function Booking({
     <>
       <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 pb-44 pt-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:pb-12 lg:pt-8">
         <div className="mx-auto w-full max-w-xl lg:mx-0">
-          {/* Progreso compacto en 1 fila (Lovable) */}
+          {/* Progreso compacto en 1 fila */}
           <div className="flex items-center gap-3">
             {activeStep > 1 && (
               <button
@@ -1144,701 +917,95 @@ export function Booking({
             </section>
           ) : (
             <div key={step} className="motion-step">
-              {/* PASO 1: Barbero */}
               {step === 1 && (
-                <section className="mt-6">
-                  <h2
-                    ref={stepHeadingRef}
-                    tabIndex={-1}
-                    className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
-                  >
-                    Elige tu barbero
-                  </h2>
-                  <p className="m-0 mt-2 text-sm text-brand-ink/65">
-                    {`Selecciona con quién deseas atenderte en los próximos ${horizonDays} días.`}
-                  </p>
-
-                  {barbers.length === 0 ? (
-                    <div className="mt-5 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
-                      <p className="m-0 text-sm font-bold text-brand-ink">
-                        No hay barberos disponibles en este momento.
-                      </p>
-                      <p className="m-0 text-xs text-brand-ink/70">
-                        Intenta recargar en unos segundos o consulta por WhatsApp si está activo.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2 pt-1">
-                        <Button variant="secondary" size="sm" onClick={() => void loadCatalog()}>
-                          Actualizar barberos
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="stagger-list mt-5 grid gap-3"
-                      role="radiogroup"
-                      aria-label="Barbero"
-                    >
-                      {barbers.map((barber, index) => {
-                        const active = barber.id === barberId;
-                        return (
-                          <button
-                            key={barber.id}
-                            ref={(el) => {
-                              barberRadioRefs.current[index] = el;
-                            }}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            tabIndex={rovingTabIndex(index, selectedBarberIndex)}
-                            onKeyDown={(event) => handleBarberKeyDown(event, index)}
-                            onClick={() => {
-                              if (barber.id !== barberId) {
-                                setBarberId(barber.id);
-                                clearSlotSelection();
-                              }
-                            }}
-                            className={`${bookingCardClasses(active)} group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 p-3`}
-                          >
-                            <span
-                              className={`size-20 shrink-0 overflow-hidden rounded-xl border transition-colors ${
-                                active ? "border-brand-blue" : "border-brand-border"
-                              }`}
-                            >
-                              <BarberAvatar
-                                barberId={barber.id}
-                                name={barber.name}
-                                loading="eager"
-                                className="size-full rounded-none transition-transform duration-300 group-hover:scale-105"
-                                fallbackClassName={`text-2xl font-black italic ${
-                                  active
-                                    ? "bg-brand-blue text-brand-white"
-                                    : "bg-brand-ink text-brand-white"
-                                }`}
-                              />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="titular block truncate pr-1 text-2xl text-brand-ink">
-                                {barber.name}
-                              </span>
-                              <span
-                                className={`mt-1 block text-xs font-semibold ${
-                                  active ? "text-brand-blue" : "text-brand-ink/60"
-                                }`}
-                              >
-                                {active ? "Seleccionado" : "Ver horarios"}
-                              </span>
-                            </span>
-                            <SelectionCheck active={active} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {helpUrl && (
-                    <a
-                      href={helpUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`tactile-press mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-surface px-4 text-sm font-semibold text-brand-ink no-underline hover:bg-brand-white ${FOCUS_RING}`}
-                    >
-                      <MessageCircle className="size-4 text-brand-blue" aria-hidden="true" />
-                      <span>Ayuda por WhatsApp</span>
-                      <span className="sr-only"> (se abre en una nueva pestaña)</span>
-                    </a>
-                  )}
-                </section>
+                <BookingStepBarber
+                  headingRef={stepHeadingRef}
+                  barbers={barbers}
+                  barberId={barberId}
+                  selectedBarberIndex={selectedBarberIndex}
+                  horizonDays={horizonDays}
+                  helpUrl={helpUrl}
+                  radioRefs={barberRadioRefs}
+                  cardClasses={bookingCardClasses}
+                  rovingTabIndex={rovingTabIndex}
+                  onSelectBarber={selectBarber}
+                  onKeyDown={handleBarberKeyDown}
+                  onReload={() => void loadCatalog()}
+                />
               )}
 
-              {/* PASO 2: Servicios (multi-selección) */}
               {step === 2 && (
-                <section className="mt-6">
-                  <div className="flex flex-wrap items-end justify-between gap-2">
-                    <div>
-                      <h2
-                        ref={stepHeadingRef}
-                        tabIndex={-1}
-                        className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
-                      >
-                        Elige tus servicios
-                      </h2>
-                      <p className="m-0 mt-1.5 text-sm text-brand-ink/65">
-                        Puedes seleccionar uno o varios arreglos para tu misma visita.
-                      </p>
-                    </div>
-                    {selectedServices.length > 0 && (
-                      <Badge variant="dark" className="tabular-nums">
-                        {`${selectedServices.length}/${MAX_BOOKING_SERVICES} selec.`}
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="sr-only" aria-live="polite">
-                    {selectedServices.length === 0
-                      ? "Ningún servicio seleccionado."
-                      : `${selectedServices.length} ${selectedServices.length === 1 ? "servicio seleccionado" : "servicios seleccionados"}, ${totalDurationMin} minutos, ${formatMoney(totalPriceCents)}.`}
-                  </p>
-
-                  {atServiceLimit && (
-                    <p
-                      role="status"
-                      aria-live="polite"
-                      className={`m-0 mt-3 rounded-xl border border-brand-blue/30 bg-brand-blue/5 px-3 py-2 text-xs font-semibold text-brand-blue-dark ${
-                        serviceLimitHit ? "ring-1 ring-brand-blue/30" : ""
-                      }`}
-                    >
-                      {serviceLimitHit
-                        ? `Ya alcanzaste el máximo de ${MAX_BOOKING_SERVICES} servicios por visita. Desmarca uno para agregar otro.`
-                        : `Máximo ${MAX_BOOKING_SERVICES} servicios por visita. Puedes desmarcar uno para cambiarlo.`}
-                    </p>
-                  )}
-
-                  {services.length === 0 ? (
-                    <div className="mt-5 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
-                      <p className="m-0 text-sm font-bold text-brand-ink">
-                        No hay servicios activos disponibles.
-                      </p>
-                      <p className="m-0 text-xs text-brand-ink/70">
-                        Actualiza el catálogo o vuelve para cambiar de barbero.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2 pt-1">
-                        <Button variant="secondary" size="sm" onClick={() => void loadCatalog()}>
-                          Actualizar servicios
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => goToStep(1)}>
-                          Cambiar barbero
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="stagger-list mt-5 grid gap-3"
-                      role="group"
-                      aria-label="Servicios"
-                    >
-                      {services.map((service) => {
-                        const active = serviceIds.includes(service.id);
-                        const blocked = atServiceLimit && !active;
-                        return (
-                          <button
-                            key={service.id}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={active}
-                            aria-disabled={blocked || undefined}
-                            onClick={() => toggleService(service.id)}
-                            className={`${bookingCardClasses(active, blocked)} grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 p-4`}
-                          >
-                            <SelectionCheck active={active} disabled={blocked} />
-                            <ServiceIcon name={service.name} active={active} disabled={blocked} />
-                            <span className="min-w-0">
-                              <span
-                                className={`line-clamp-2 block text-base font-extrabold uppercase leading-snug tracking-tight ${
-                                  blocked ? "text-brand-ink/70" : "text-brand-ink"
-                                }`}
-                              >
-                                {service.name}
-                              </span>
-                              <span
-                                className={`mt-0.5 block text-xs tabular-nums ${
-                                  blocked ? "text-brand-ink/65" : "text-brand-ink/60"
-                                }`}
-                              >
-                                {`${service.durationMin} min de atención`}
-                              </span>
-                            </span>
-                            <span className="shrink-0 text-right tabular-nums">
-                              <span
-                                className={`block text-xl font-black italic ${
-                                  active
-                                    ? "text-brand-blue"
-                                    : blocked
-                                      ? "text-brand-ink/70"
-                                      : "text-brand-ink"
-                                }`}
-                              >
-                                {formatMoney(service.priceCents)}
-                              </span>
-                              <span
-                                className={`block text-xs ${
-                                  blocked ? "text-brand-ink/65" : "text-brand-ink/60"
-                                }`}
-                              >
-                                {`${service.durationMin} min`}
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {selectedService && (
-                    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-surface px-4 py-3 text-xs tabular-nums">
-                      <span className="font-bold text-brand-ink/75">
-                        {`${selectedServices.length} ${selectedServices.length === 1 ? "servicio" : "servicios"} · ${totalDurationMin} min en total`}
-                      </span>
-                      <span className="text-base font-black italic text-brand-blue">
-                        {formatMoney(totalPriceCents)}
-                      </span>
-                    </div>
-                  )}
-                </section>
+                <BookingStepServices
+                  headingRef={stepHeadingRef}
+                  services={services}
+                  serviceIds={serviceIds}
+                  selectedServices={selectedServices}
+                  totalDurationMin={totalDurationMin}
+                  totalPriceCents={totalPriceCents}
+                  atServiceLimit={atServiceLimit}
+                  serviceLimitHit={serviceLimitHit}
+                  cardClasses={bookingCardClasses}
+                  onToggleService={toggleService}
+                  onReload={() => void loadCatalog()}
+                  onChangeBarber={() => goToStep(1)}
+                />
               )}
 
-              {/* PASO 3: Fecha y hora */}
               {step === 3 && (
-                <section className="mt-6">
-                  <h2
-                    ref={stepHeadingRef}
-                    tabIndex={-1}
-                    className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
-                  >
-                    ¿Cuándo vienes?
-                  </h2>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <p className="m-0 text-xs font-black italic uppercase tracking-wide text-brand-blue">
-                      {formatVisibleDaysMonthLabel(visibleDays)}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-expanded={showDatePicker}
-                        aria-controls="booking-exact-date"
-                        onClick={() => {
-                          setDateInputError(null);
-                          setShowDatePicker((current) => !current);
-                        }}
-                        className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${FOCUS_RING} ${
-                          showDatePicker
-                            ? "border-brand-blue bg-brand-blue/10 text-brand-blue-dark"
-                            : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
-                        }`}
-                      >
-                        <Calendar className="size-4 shrink-0" aria-hidden="true" />
-                        <span>Otra fecha</span>
-                      </button>
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        aria-label="Semana anterior"
-                        disabled={!canPrevWeek}
-                        onClick={() => shiftWeek(-7)}
-                      >
-                        ‹
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        aria-label="Semana siguiente"
-                        disabled={!canNextWeek}
-                        onClick={() => shiftWeek(7)}
-                      >
-                        ›
-                      </Button>
-                    </div>
-                  </div>
-
-                  {showDatePicker && (
-                    <div className="mt-3 space-y-2 rounded-xl border border-brand-border bg-brand-white p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label
-                          htmlFor="booking-exact-date"
-                          className="text-xs font-semibold text-brand-ink"
-                        >
-                          Elegir fecha exacta
-                        </label>
-                        <input
-                          id="booking-exact-date"
-                          type="date"
-                          value={date}
-                          min={today}
-                          max={maxDate}
-                          aria-invalid={dateInputError !== null || undefined}
-                          aria-describedby={dateInputError ? "booking-exact-date-error" : undefined}
-                          onChange={(event) => handleDateInput(event.target.value)}
-                          className={`min-h-11 flex-1 rounded-lg border border-brand-ink/45 bg-brand-surface px-3 text-sm text-brand-ink ${FOCUS_RING}`}
-                        />
-                      </div>
-                      {dateInputError && (
-                        <p
-                          id="booking-exact-date-error"
-                          role="alert"
-                          className="m-0 text-xs font-medium text-brand-red-dark"
-                        >
-                          {dateInputError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Tira horizontal de días (56×72px) con pista sutil de scroll */}
-                  <div className="relative -mx-4 mt-2.5">
-                    <div
-                      className={`flex gap-2 overflow-x-auto px-4 pb-2 ${
-                        visibleDays.length > 4 ? "pr-10" : ""
-                      }`}
-                      role="radiogroup"
-                      aria-label="Día"
-                    >
-                      {visibleDays.map((day, index) => {
-                        const active = day.date === date;
-                        return (
-                          <button
-                            key={day.date}
-                            ref={(el) => {
-                              dayRadioRefs.current[index] = el;
-                            }}
-                            type="button"
-                            role="radio"
-                            aria-checked={active}
-                            tabIndex={rovingTabIndex(index, selectedDayIndex)}
-                            aria-label={formatLongBusinessDate(day.date)}
-                            onKeyDown={(event) => handleDayKeyDown(event, index)}
-                            onClick={() => selectDate(day.date)}
-                            className={`selectable-tile relative grid h-[72px] w-14 shrink-0 cursor-pointer place-content-center rounded-xl border text-center ${FOCUS_RING} ${
-                              active
-                                ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
-                                : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
-                            }`}
-                          >
-                            {active && (
-                              <Check
-                                className="absolute right-1 top-1 size-3"
-                                strokeWidth={3}
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="text-[10px] font-bold tracking-wider">
-                              {day.weekdayShort}
-                            </span>
-                            <span className="text-2xl font-black italic leading-tight tabular-nums">
-                              {day.dayNumber}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {visibleDays.length > 4 && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-brand-surface to-transparent"
-                      />
-                    )}
-                  </div>
-
-                  <p className="m-0 mt-1 text-xs text-brand-ink/60">
-                    Elige una hora y pulsa Continuar para revisar tu resumen antes de confirmar.
-                  </p>
-                  <p className="sr-only" aria-live="polite">
-                    {!slotsLoading && !slotsError
-                      ? slots.length === 0
-                        ? "No hay horarios disponibles para esa fecha."
-                        : `${slots.length} ${slots.length === 1 ? "horario disponible" : "horarios disponibles"}.`
-                      : ""}
-                  </p>
-
-                  {slotsLoading ? (
-                    <div className="mt-6 space-y-4" role="status" aria-live="polite">
-                      <span className="sr-only">Buscando horarios disponibles...</span>
-                      <Skeleton className="h-3.5 w-24 rounded-full" />
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {Array.from({ length: 8 }).map((_, index) => (
-                          <Skeleton key={index} className="h-12 rounded-xl" />
-                        ))}
-                      </div>
-                    </div>
-                  ) : slotsError ? (
-                    <div className="mt-6 space-y-3">
-                      <Alert variant="error" title="No pudimos cargar los horarios">
-                        {slotsError}
-                      </Alert>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setAvailabilityRetry((current) => current + 1)}
-                        >
-                          Reintentar
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => goToStep(2)}>
-                          Cambiar servicios
-                        </Button>
-                      </div>
-                    </div>
-                  ) : slots.length === 0 ? (
-                    <div className="mt-6 space-y-3 rounded-xl border border-dashed border-brand-border bg-brand-surface p-5 text-center">
-                      <p className="m-0 text-sm font-bold text-brand-ink">
-                        No hay horarios disponibles para esa fecha.
-                      </p>
-                      <p className="m-0 text-xs text-brand-ink/70">
-                        Prueba con el siguiente día, vuelve a hoy o ajusta tu selección.
-                      </p>
-                      <div className="flex flex-wrap justify-center gap-2 pt-1">
-                        {shiftBusinessDate(date, 1) <= maxDate && (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => selectDate(shiftBusinessDate(date, 1))}
-                          >
-                            Ver día siguiente
-                          </Button>
-                        )}
-                        {date !== today && (
-                          <Button variant="secondary" size="sm" onClick={() => selectDate(today)}>
-                            Ir a Hoy
-                          </Button>
-                        )}
-                        {selectedServices.length > 1 && (
-                          <Button variant="secondary" size="sm" onClick={() => goToStep(2)}>
-                            Quitar un servicio
-                          </Button>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={() => goToStep(1)}>
-                          Cambiar barbero
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div role="radiogroup" aria-label="Horarios disponibles">
-                      {(
-                        [
-                          {
-                            id: "slots-morning",
-                            title: "MAÑANA",
-                            blocks: groupedSlotBlocks.morning,
-                          },
-                          {
-                            id: "slots-afternoon",
-                            title: "TARDE",
-                            blocks: groupedSlotBlocks.afternoon,
-                          },
-                        ] as const
-                      )
-                        .filter((period) => period.blocks.length > 0)
-                        .map((period) => (
-                          <div
-                            key={period.title}
-                            role="group"
-                            aria-labelledby={period.id}
-                            className="mt-6"
-                          >
-                            <h3
-                              id={period.id}
-                              className="m-0 flex items-center gap-2 text-xs font-black italic tracking-wider text-brand-ink"
-                            >
-                              <span className="h-0.5 w-4 bg-brand-red" aria-hidden="true" />
-                              <span>{period.title}</span>
-                            </h3>
-                            <div className="mt-3 space-y-4">
-                              {period.blocks.map((block) => (
-                                <div key={block.key}>
-                                  <p className="m-0 mb-2 text-xs font-semibold tabular-nums text-brand-ink/65">
-                                    {block.label}
-                                  </p>
-                                  <div className="stagger-list grid grid-cols-3 gap-2 sm:grid-cols-4">
-                                    {block.items.map((slot) => {
-                                      const active = selected === slot.startsAt;
-                                      const flatIndex = slotIndexByStart.get(slot.startsAt) ?? 0;
-                                      return (
-                                        <button
-                                          key={slot.startsAt}
-                                          ref={(el) => {
-                                            slotRadioRefs.current[flatIndex] = el;
-                                          }}
-                                          type="button"
-                                          role="radio"
-                                          aria-checked={active}
-                                          tabIndex={rovingTabIndex(flatIndex, selectedSlotIndex)}
-                                          onKeyDown={(event) => handleSlotKeyDown(event, flatIndex)}
-                                          onClick={() => setSelected(slot.startsAt)}
-                                          className={`selectable-tile flex h-12 cursor-pointer items-center justify-center gap-1 rounded-xl border text-base font-extrabold tabular-nums ${FOCUS_RING} ${
-                                            active
-                                              ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
-                                              : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
-                                          }`}
-                                        >
-                                          {active && (
-                                            <Check
-                                              className="size-3.5 shrink-0"
-                                              strokeWidth={3}
-                                              aria-hidden="true"
-                                            />
-                                          )}
-                                          <span>{formatTime(slot.startsAt)}</span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </section>
+                <BookingStepSchedule
+                  headingRef={stepHeadingRef}
+                  visibleDays={visibleDays}
+                  date={date}
+                  today={today}
+                  maxDate={maxDate}
+                  selectedDayIndex={selectedDayIndex}
+                  canPrevWeek={canPrevWeek}
+                  canNextWeek={canNextWeek}
+                  showDatePicker={showDatePicker}
+                  dateInputError={dateInputError}
+                  slots={slots}
+                  slotsLoading={slotsLoading}
+                  slotsError={slotsError}
+                  groupedSlotBlocks={groupedSlotBlocks}
+                  slotIndexByStart={slotIndexByStart}
+                  selected={selected}
+                  selectedSlotIndex={selectedSlotIndex}
+                  selectedServicesCount={selectedServices.length}
+                  dayRadioRefs={dayRadioRefs}
+                  slotRadioRefs={slotRadioRefs}
+                  rovingTabIndex={rovingTabIndex}
+                  onToggleDatePicker={() => {
+                    setDateInputError(null);
+                    setShowDatePicker((current) => !current);
+                  }}
+                  onDateInput={handleDateInput}
+                  onShiftWeek={shiftWeek}
+                  onSelectDate={selectDate}
+                  onDayKeyDown={handleDayKeyDown}
+                  onSelectSlot={setSelected}
+                  onSlotKeyDown={handleSlotKeyDown}
+                  onRetryAvailability={() => setAvailabilityRetry((current) => current + 1)}
+                  onGoToStep={goToStep}
+                />
               )}
 
-              {/* PASO 4: Resumen (cliente desde sesión por regla A8) */}
-              {step === 4 &&
-                (selectedBarber && selectedService && selected ? (
-                  <section className="mt-6">
-                    <h2
-                      ref={stepHeadingRef}
-                      tabIndex={-1}
-                      className="titular m-0 text-3xl text-brand-ink outline-none sm:text-4xl"
-                    >
-                      Revisa tu cita
-                    </h2>
-                    <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 bg-brand-ink p-4 text-brand-white">
-                        <div className="min-w-0">
-                          <p className="m-0 text-xs opacity-70">Tu barbero</p>
-                          <p className="titular m-0 mt-0.5 truncate text-2xl">
-                            {selectedBarber.name}
-                          </p>
-                          <p className="titular m-0 mt-4 text-4xl tabular-nums sm:text-5xl">
-                            {formatTime(selected)}
-                          </p>
-                          <p className="m-0 mt-1 text-xs font-semibold tabular-nums text-brand-white/80">
-                            {`${formatTimeRange(selected, selectedService.durationMin)} · ${selectedService.durationMin} min`}
-                          </p>
-                        </div>
-                        <BarberAvatar
-                          barberId={selectedBarber.id}
-                          name={selectedBarber.name}
-                          className="size-24 rounded-xl border border-brand-white/15"
-                          fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
-                        />
-                      </div>
-
-                      {/* A-01: <dl> válido HTML5 (cada <div> contiene solo <dt> y <dd>). */}
-                      <dl className="m-0 divide-y divide-brand-border px-4 text-sm">
-                        <div className="py-2.5">
-                          <dt className="text-xs text-brand-ink/60">Barbero</dt>
-                          <dd className="m-0 flex items-center justify-between gap-3">
-                            <span className="min-w-0 flex-1 font-bold text-brand-ink">
-                              {selectedBarber.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goToStep(1)}
-                              aria-label="Cambiar barbero"
-                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                            >
-                              Cambiar
-                            </button>
-                          </dd>
-                        </div>
-                        <div className="py-2.5">
-                          <dt className="text-xs text-brand-ink/60">Día y hora</dt>
-                          <dd className="m-0 flex items-center justify-between gap-3">
-                            <span className="min-w-0 flex-1">
-                              <span className="block font-bold text-brand-ink first-letter:uppercase">
-                                {formatLongBusinessDate(selected)}
-                              </span>
-                              <span className="block text-xs font-semibold tabular-nums text-brand-ink/70">
-                                {formatTimeRange(selected, selectedService.durationMin)}
-                              </span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goToStep(3)}
-                              aria-label="Cambiar fecha y hora"
-                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                            >
-                              Cambiar
-                            </button>
-                          </dd>
-                        </div>
-                        <div className="py-2.5">
-                          <dt className="text-xs text-brand-ink/60">Servicio</dt>
-                          <dd className="m-0 flex items-center justify-between gap-3">
-                            <span className="min-w-0 flex-1">
-                              <span className="block break-words font-bold text-brand-ink">
-                                {selectedService.name}
-                              </span>
-                              <span className="block text-xs tabular-nums text-brand-ink/70">
-                                {`${selectedService.durationMin} min en total`}
-                              </span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => goToStep(2)}
-                              aria-label="Cambiar servicios"
-                              className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-                            >
-                              Cambiar
-                            </button>
-                          </dd>
-                        </div>
-                        {shop.shopAddress && (
-                          <div className="flex items-start justify-between gap-4 py-3">
-                            <dt className="shrink-0 text-brand-ink/60">Dirección</dt>
-                            <dd className="m-0 flex min-w-0 items-start justify-end gap-1.5 text-right font-semibold text-brand-ink">
-                              <MapPin
-                                className="mt-0.5 size-3.5 shrink-0 text-brand-red"
-                                aria-hidden="true"
-                              />
-                              <span className="break-words">{shop.shopAddress}</span>
-                            </dd>
-                          </div>
-                        )}
-                        <div className="flex justify-between gap-4 py-3">
-                          <dt className="shrink-0 text-brand-ink/60">Pago</dt>
-                          <dd className="m-0 text-right font-bold text-brand-ink">
-                            Pago en el local
-                          </dd>
-                        </div>
-                        <div className="flex justify-between gap-4 py-3">
-                          <dt className="shrink-0 text-brand-ink/60">A nombre de</dt>
-                          <dd className="m-0 min-w-0 break-words text-right font-bold text-brand-ink">
-                            {clientName}
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between gap-4 py-3">
-                          <dt className="shrink-0 font-semibold text-brand-ink">Total</dt>
-                          <dd className="m-0 text-xl font-black italic tabular-nums text-brand-blue">
-                            {formatMoney(selectedService.priceCents)}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      <p className="m-0 border-t border-brand-border bg-brand-surface px-4 py-3 text-xs text-brand-ink/75">
-                        {`Cancela sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
-                      </p>
-                    </div>
-                  </section>
-                ) : (
-                  <section className="mt-6 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
-                    <h2
-                      ref={stepHeadingRef}
-                      tabIndex={-1}
-                      className="titular m-0 text-2xl text-brand-ink outline-none"
-                    >
-                      Falta completar tu reserva
-                    </h2>
-                    <p className="m-0 text-sm text-brand-ink/70">
-                      Vuelve a revisar tu barbero, servicios y horario para continuar.
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-2 pt-1">
-                      <Button
-                        variant="secondary"
-                        size="md"
-                        onClick={() => goToStep(!selectedBarber ? 1 : !selectedService ? 2 : 3)}
-                        className="min-h-11"
-                      >
-                        Volver al paso pendiente
-                      </Button>
-                    </div>
-                  </section>
-                ))}
+              {step === 4 && (
+                <BookingStepSummary
+                  headingRef={stepHeadingRef}
+                  clientName={clientName}
+                  selectedBarber={selectedBarber}
+                  selectedService={selectedService}
+                  selected={selected}
+                  shopAddress={shop.shopAddress}
+                  cancellationLabel={cancellationLabel}
+                  onGoToStep={goToStep}
+                />
+              )}
             </div>
           )}
         </div>
 
-        {/* Resumen lateral sticky en escritorio con CTA alineado (F15, F23) */}
+        {/* Resumen lateral sticky en escritorio */}
         <aside className="hidden lg:block" aria-label="Resumen de reserva">
           <div className="sticky top-24 rounded-2xl border border-brand-border bg-brand-surface p-5">
             <h3 className="m-0 text-xs font-black italic uppercase tracking-wider text-brand-ink/65">
@@ -1927,7 +1094,7 @@ export function Booking({
         </aside>
       </main>
 
-      {/* Barra fija inferior solo en móvil/tablet con safe-area-inset-bottom (F23) */}
+      {/* Barra fija inferior solo en móvil/tablet con safe-area-inset-bottom */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-brand-border bg-brand-white/95 backdrop-blur-sm lg:hidden">
         <div className="mx-auto w-full max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5">
           {footerHint}

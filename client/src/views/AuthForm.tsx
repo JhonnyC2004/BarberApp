@@ -217,7 +217,7 @@ export function AuthForm({ onAuthenticated }: AuthFormProps) {
           elevation="cta"
           fullWidth
           loading={busy}
-          className="cta-shine h-12 italic"
+          className="h-12 italic"
         >
           {busy ? "Espere..." : mode === "register" ? "Crear cuenta" : "Ingresar"}
         </Button>

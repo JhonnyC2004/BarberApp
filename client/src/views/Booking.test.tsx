@@ -74,7 +74,7 @@ describe("Booking hardening (Ronda 1)", () => {
         weight="extrabold"
         elevation="cta"
         fullWidth
-        className="cta-shine h-14 italic"
+        className="h-14 italic"
       >
         Continuar
       </Button>,

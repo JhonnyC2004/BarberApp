@@ -298,7 +298,7 @@ export function ExpensesPanel() {
               variant="primary"
               size="md"
               loading={busy}
-              className="cta-shine w-full rounded-xl shadow-[var(--shadow-cta)] sm:w-auto"
+              className="w-full rounded-xl shadow-[var(--shadow-cta)] sm:w-auto"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               {editingId ? "Guardar cambios" : "Guardar gasto"}

@@ -1185,6 +1185,32 @@ Fase 2 (orden aprobado en **Q5**): **M8** (`18 → 19 → 20`) → **M9** (`21 �
   Tester/Auditor prueba/audita y reporta en `docs/REVIEW_CURRENT.md` →
   Constructor corrige `C-*`/`M-*` → cierre con limpieza del handoff. Agentes y
   comandos en `.opencode/agents/` y `.opencode/commands/`.
+- **Reserva multi-servicio y cierre del rol cliente (2026-12-25, Fases 1–5):**
+  - **Fase 1 (`d7c2e86`):** contrato canónico `serviceId`/`serviceIds`, hash
+    idempotente único sobre lista ordenada, `orderBy` determinista en
+    `APPOINTMENT_NAMES_INCLUDE`, métricas desglosadas por `appointment_services`
+    y soporte `scope=upcoming|past` + `order=asc|desc` en `GET /api/appointments`.
+  - **Fase 2 (`a498519`):** fixes de cascada Tailwind v4 en `AuthForm`, `Card`
+    y `ConfirmDialog`; `noticeFromError` y normalización de `phone` en
+    `AuthForm`; tildes en `errors.ts`; paginación `scope`/`order` y `reload()`
+    aislado post-cancelación en `MyAppointments`; y `resolveMissingResourceTransition`
+    + `.ics` diferido en `Booking`.
+  - **Fase 3 (`55eacba`):** `<dl>` HTML5 válido y fallback en Paso 4, 6
+    contrastes WCAG corregidos, `tablist`/`tabpanel` por teclado con targets
+    `min-h-11`, `visibilitychange`, `"MES 1 / MES 2"`, validación de fecha,
+    «Reintentar» en `App.tsx`, cierre de `<details>` con `Escape`/clic fuera y
+    `width`/`height` + caché de `failedSrc` en `BarberAvatar`.
+  - **Fase 4 (`38141ee`):** política `DC-4` en `BarberAvatar` (bandera dev +
+    hash FNV-1a estable por `barberId`, monograma en prod), `GET /api/config`
+    público (`DC-5`), preservación de borrador/confirmación al alternar vistas,
+    tarjetas próximas enriquecidas (`Ref. #`, rango horario, copiar, `.ics`) y
+    ventana de cancelación dinámica en «Mis citas».
+  - **Fase 5:** `Booking.tsx` dividido en subcomponentes bajo
+    `client/src/views/booking/`, alineación de movimiento `DC-6` según
+    `UI_DESIGN_MOTION_SKILL.md`, eliminación de duración duplicada en Paso 2,
+    sincronización de `document.title` con `VITE_SHOP_NAME`, auto-reset de
+    `copyState` y sincronización documental (`AGENTS.md`, `BACKLOG.md`,
+    `PROGRESS.md`). Dependencia UI registrada: `react-icons`.
 
 ## Alcance diferido a Fase 2 aprobada (M9)
 

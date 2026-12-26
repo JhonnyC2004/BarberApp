@@ -17,7 +17,7 @@
 @keyframes step-enter {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -48,11 +48,7 @@
 @keyframes confirm-pop {
   0% {
     opacity: 0;
-    transform: scale(0.8) rotate(-14deg);
-  }
-  65% {
-    opacity: 1;
-    transform: scale(1.06) rotate(-4deg);
+    transform: scale(0.92) rotate(-6deg);
   }
   100% {
     opacity: 1;
@@ -99,50 +95,6 @@
   }
   to {
     transform: translate3d(48px, 48px, 0);
-  }
-}
-
-@keyframes barber-fall {
-  0% {
-    transform: translate3d(0, -12vh, 0) rotate(-14deg);
-    opacity: 0;
-  }
-  10% {
-    opacity: var(--fall-opacity, 0.09);
-  }
-  88% {
-    opacity: var(--fall-opacity, 0.09);
-  }
-  100% {
-    transform: translate3d(24px, 114vh, 0) rotate(210deg);
-    opacity: 0;
-  }
-}
-
-@keyframes barber-fall-alt {
-  0% {
-    transform: translate3d(0, -14vh, 0) rotate(12deg);
-    opacity: 0;
-  }
-  12% {
-    opacity: var(--fall-opacity, 0.08);
-  }
-  86% {
-    opacity: var(--fall-opacity, 0.08);
-  }
-  100% {
-    transform: translate3d(-22px, 114vh, 0) rotate(-195deg);
-    opacity: 0;
-  }
-}
-
-@keyframes cta-shine-sweep {
-  0%,
-  72% {
-    transform: translate3d(-140%, 0, 0) skewX(-20deg);
-  }
-  100% {
-    transform: translate3d(240%, 0, 0) skewX(-20deg);
   }
 }
 
@@ -303,72 +255,9 @@
     will-change: transform;
   }
 
-  /* Iconos sutiles de barbería cayendo suavemente en el fondo (cero JS, CSP-safe) */
-  .barber-fall-item {
-    position: absolute;
-    top: 0;
-    pointer-events: none;
-    opacity: 0;
-    will-change: transform, opacity;
-    animation: barber-fall 22s linear infinite;
-  }
-
-  .barber-fall-1 {
-    left: 5%;
-    --fall-opacity: 0.1;
-    animation-duration: 21s;
-    animation-delay: -2s;
-  }
-  .barber-fall-2 {
-    left: 17%;
-    --fall-opacity: 0.085;
-    animation-name: barber-fall-alt;
-    animation-duration: 25s;
-    animation-delay: -9s;
-  }
-  .barber-fall-3 {
-    left: 31%;
-    --fall-opacity: 0.09;
-    animation-duration: 19s;
-    animation-delay: -14s;
-  }
-  .barber-fall-4 {
-    left: 46%;
-    --fall-opacity: 0.08;
-    animation-name: barber-fall-alt;
-    animation-duration: 27s;
-    animation-delay: -5s;
-  }
-  .barber-fall-5 {
-    left: 60%;
-    --fall-opacity: 0.1;
-    animation-duration: 23s;
-    animation-delay: -17s;
-  }
-  .barber-fall-6 {
-    left: 74%;
-    --fall-opacity: 0.085;
-    animation-name: barber-fall-alt;
-    animation-duration: 20s;
-    animation-delay: -11s;
-  }
-  .barber-fall-7 {
-    left: 86%;
-    --fall-opacity: 0.095;
-    animation-duration: 24s;
-    animation-delay: -4s;
-  }
-  .barber-fall-8 {
-    left: 93%;
-    --fall-opacity: 0.08;
-    animation-name: barber-fall-alt;
-    animation-duration: 26s;
-    animation-delay: -19s;
-  }
-
-  /* Transición corta de entrada entre pasos del wizard y pestañas */
+  /* Transición corta de entrada entre pasos del wizard y pestañas (UI_DESIGN_MOTION_SKILL §3) */
   .motion-step {
-    animation: step-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: step-enter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Cascada discreta para listas de barberos, servicios, horarios y citas */
@@ -404,42 +293,19 @@
     animation-delay: 295ms;
   }
 
-  /* Énfasis compositado con leve rebote para el check de confirmación */
+  /* Énfasis compositado corto para el check de confirmación (UI_DESIGN_MOTION_SKILL §3) */
   .motion-pop {
-    animation: confirm-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-  }
-
-  /* Destello diagonal suave sobre el CTA principal habilitado */
-  .cta-shine {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .cta-shine:not(:disabled)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 45%;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      rgb(255 255 255 / 0%) 0%,
-      rgb(255 255 255 / 26%) 50%,
-      rgb(255 255 255 / 0%) 100%
-    );
-    transform: translate3d(-140%, 0, 0) skewX(-20deg);
-    animation: cta-shine-sweep 4.8s ease-in-out infinite;
-    will-change: transform;
+    animation: confirm-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   /* Feedback táctil al pulsar controles y tarjetas seleccionables */
   .tactile-press {
     transition:
       transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 160ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease;
+      box-shadow 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
   }
 
   .tactile-press:not(:disabled):active {
@@ -448,11 +314,11 @@
 
   .selectable-tile {
     transition:
-      transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 180ms ease,
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease;
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
   }
 
   .selectable-tile:not(:disabled):hover {
@@ -547,8 +413,6 @@
   .barber-bg-grid,
   .barber-bg-glow-blue,
   .barber-bg-glow-red,
-  .barber-fall-item,
-  .cta-shine::after,
   .motion-step,
   .motion-pop,
   .stagger-list > *,
@@ -560,11 +424,6 @@
     transform: none !important;
   }
 
-  .cta-shine::after,
-  .barber-fall-item {
-    display: none !important;
-  }
-
   .tactile-press:not(:disabled):active,
   .selectable-tile:not(:disabled):hover,
   .selectable-tile:not(:disabled):active {
@@ -573,6 +432,5 @@
 
   .skeleton-shimmer {
     animation: none !important;
-    background-image: none !important;
   }
 }
