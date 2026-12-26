@@ -146,12 +146,13 @@
   }
 }
 
-@keyframes skeleton-wave {
-  0% {
-    background-position: 200% 0;
-  }
+@keyframes skeleton-pulse {
+  0%,
   100% {
-    background-position: -200% 0;
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.45;
   }
 }
 
@@ -463,19 +464,11 @@
     transform: scale(0.98);
   }
 
-  /* Skeleton loader estático compatible con CSP style-src 'self' */
+  /* Skeleton loader compositado (solo opacity) con token de diseño y compatible con CSP */
   .skeleton-shimmer {
     background-color: var(--color-brand-border);
-    background-image: linear-gradient(
-      90deg,
-      #e2e8f0 0%,
-      #f1f5f9 45%,
-      #f8fafc 50%,
-      #f1f5f9 55%,
-      #e2e8f0 100%
-    );
-    background-size: 200% 100%;
-    animation: skeleton-wave 1.5s ease-in-out infinite;
+    animation: skeleton-pulse 1.5s ease-in-out infinite;
+    will-change: opacity;
   }
 
   /* Modal <dialog> nativo con animación corta de apertura y backdrop */

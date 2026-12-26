@@ -1,7 +1,7 @@
 import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
 import { GiComb, GiMustache, GiRazor, GiScissors } from "react-icons/gi";
 import { TbRazorElectric } from "react-icons/tb";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AuthUser } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
 import { barberInitials, getShopConfig } from "./booking";
@@ -61,25 +61,29 @@ interface TopBarProps {
 }
 
 const NAV_LINK_BASE =
-  "tactile-press cursor-pointer rounded-lg border border-transparent px-3 py-2 text-sm font-semibold";
+  "tactile-press cursor-pointer rounded-lg border border-transparent px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
 const NAV_LINK_ACTIVE = "bg-brand-blue/10 text-brand-blue";
 const NAV_LINK_IDLE =
   "bg-transparent text-brand-ink/65 hover:bg-brand-surface hover:text-brand-ink";
 
-function AmbientBackdrop() {
+function AmbientBackdrop({ subtle = false }: { subtle?: boolean }) {
   return (
     <div aria-hidden="true" className="barber-bg-layer">
       <div className="barber-bg-grid" />
       <div className="barber-bg-glow-blue" />
       <div className="barber-bg-glow-red" />
-      <TbRazorElectric className="barber-fall-item barber-fall-1 size-7 text-brand-ink" />
       <GiScissors className="barber-fall-item barber-fall-2 size-6 text-brand-blue" />
-      <GiComb className="barber-fall-item barber-fall-3 size-7 text-brand-red" />
-      <TbRazorElectric className="barber-fall-item barber-fall-4 size-6 text-brand-blue" />
       <GiRazor className="barber-fall-item barber-fall-5 size-6 text-brand-ink" />
-      <GiMustache className="barber-fall-item barber-fall-6 size-7 text-brand-red" />
       <GiScissors className="barber-fall-item barber-fall-7 size-6 text-brand-ink" />
-      <GiComb className="barber-fall-item barber-fall-8 size-6 text-brand-blue" />
+      {!subtle && (
+        <>
+          <TbRazorElectric className="barber-fall-item barber-fall-1 size-7 text-brand-ink" />
+          <GiComb className="barber-fall-item barber-fall-3 size-7 text-brand-red" />
+          <TbRazorElectric className="barber-fall-item barber-fall-4 size-6 text-brand-blue" />
+          <GiMustache className="barber-fall-item barber-fall-6 size-7 text-brand-red" />
+          <GiComb className="barber-fall-item barber-fall-8 size-6 text-brand-blue" />
+        </>
+      )}
     </div>
   );
 }
@@ -100,6 +104,13 @@ function TopBar({
   compactBottom = false,
 }: TopBarProps) {
   const showClientNav = activeView !== undefined && onViewChange !== undefined;
+  const mobileMenuRef = useRef<HTMLDetailsElement | null>(null);
+
+  function closeMobileMenu() {
+    if (mobileMenuRef.current) {
+      mobileMenuRef.current.open = false;
+    }
+  }
 
   return (
     <header
@@ -150,7 +161,7 @@ function TopBar({
         {userName && onLogout && (
           <>
             {/* Menú móvil compacto (360 px) nativo con <details> */}
-            <details className="relative md:hidden">
+            <details ref={mobileMenuRef} className="relative md:hidden">
               <summary
                 aria-label="Abrir menú"
                 className="tactile-press grid size-11 shrink-0 cursor-pointer list-none place-items-center rounded-lg text-brand-ink hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue [&::-webkit-details-marker]:hidden"
@@ -171,9 +182,12 @@ function TopBar({
                   <div className="space-y-0.5 border-b border-brand-border pb-1">
                     <button
                       type="button"
-                      onClick={() => onViewChange("reserve")}
+                      onClick={() => {
+                        closeMobileMenu();
+                        onViewChange("reserve");
+                      }}
                       aria-current={activeView === "reserve" ? "page" : undefined}
-                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium ${
+                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
                         activeView === "reserve"
                           ? "bg-brand-blue/10 text-brand-blue"
                           : "bg-transparent text-brand-ink hover:bg-brand-surface"
@@ -184,9 +198,12 @@ function TopBar({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onViewChange("mine")}
+                      onClick={() => {
+                        closeMobileMenu();
+                        onViewChange("mine");
+                      }}
                       aria-current={activeView === "mine" ? "page" : undefined}
-                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium ${
+                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
                         activeView === "mine"
                           ? "bg-brand-blue/10 text-brand-blue"
                           : "bg-transparent text-brand-ink hover:bg-brand-surface"
@@ -199,7 +216,16 @@ function TopBar({
                 )}
 
                 <div className="pt-1">
-                  <Button variant="secondary" size="sm" fullWidth onClick={onLogout}>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    fullWidth
+                    onClick={() => {
+                      closeMobileMenu();
+                      onLogout();
+                    }}
+                    className="min-h-11"
+                  >
                     <LogOut className="size-4" aria-hidden="true" />
                     <span>Cerrar sesión</span>
                   </Button>
@@ -362,7 +388,7 @@ export function AppContent({
   // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva y Mis citas.
   return (
     <div className="barber-bg min-h-screen text-brand-ink">
-      <AmbientBackdrop />
+      <AmbientBackdrop subtle={view === "reserve"} />
       <div className="relative z-10">
         <TopBar
           shopName={shopName}
