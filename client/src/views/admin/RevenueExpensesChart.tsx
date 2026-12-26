@@ -86,7 +86,7 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
         <div
           aria-hidden="true"
           className={`flex flex-col justify-between pt-1 text-right text-[11px] font-medium leading-none tabular-nums text-brand-ink/60 ${
-            needsHorizontalScroll ? "pb-11" : "pb-10"
+            needsHorizontalScroll ? "pb-12" : "pb-11"
           }`}
         >
           <span>{formatAxisMoney(axisMax)}</span>
@@ -172,7 +172,7 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
             <div
               role="group"
               aria-label="Seleccionar tramo del periodo"
-              className={`mt-1.5 grid h-8 items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}
+              className={`mt-1.5 grid h-9 items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}
             >
               {series.map((point, index) => {
                 const isSelected = activeIdx === index;
@@ -181,8 +181,9 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
                     key={`${point.label}-${index}`}
                     type="button"
                     aria-pressed={isSelected}
+                    aria-label={`${point.label}: ingresos ${formatMoney(point.revenueCents)}, gastos ${formatMoney(point.expensesCents)}`}
                     onClick={() => setSelectedIdx(isSelected ? null : index)}
-                    className={`tactile-press mx-0.5 flex h-8 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold ${FOCUS_RING} ${
+                    className={`tactile-press mx-0.5 flex h-9 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold ${FOCUS_RING} ${
                       isSelected
                         ? "bg-brand-ink text-brand-white"
                         : "bg-transparent text-brand-ink/70 hover:bg-brand-surface hover:text-brand-ink"
@@ -229,6 +230,9 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
           </>
         ) : (
           <span className="text-brand-ink/65">
+            {needsHorizontalScroll && (
+              <span className="sm:hidden">Desliza para ver los 12 meses · </span>
+            )}
             Toca o selecciona un tramo del gráfico para ver sus cifras exactas.
           </span>
         )}

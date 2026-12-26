@@ -269,6 +269,8 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(html).toContain("min-w-[440px]");
     expect(html).toContain("chart-delay-11");
     expect(html).toContain("vs. año ant.");
+    expect(html).toContain("Desliza para ver los 12 meses");
+    expect(html).toContain('aria-label="Ene: ingresos');
   });
 
   it("muestra estados vacíos consistentes sin ingresos futuros ni ver todos duplicado", () => {

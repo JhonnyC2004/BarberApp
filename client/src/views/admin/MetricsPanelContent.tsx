@@ -371,16 +371,24 @@ export function MetricsPanelContent({
               label="Utilidad neta"
               adornment={
                 isLoss ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-red px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-white">
-                    <TrendingDown className="h-3 w-3" aria-hidden="true" />
-                    Pérdida
-                  </span>
+                  <TrendingDown
+                    className="h-4 w-4 shrink-0 text-brand-white/80"
+                    aria-hidden="true"
+                  />
                 ) : (
                   <TrendingUp className="h-4 w-4 shrink-0 text-brand-white/80" aria-hidden="true" />
                 )
               }
               value={formatMoney(metrics.netProfitCents)}
               valueClassName="text-brand-white"
+              meta={
+                isLoss ? (
+                  <span className="inline-flex w-fit items-center gap-1 rounded-full bg-brand-red px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-white">
+                    <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                    Pérdida
+                  </span>
+                ) : undefined
+              }
               footnote={
                 metrics.profitMarginPercent !== null
                   ? `Margen neto ${formatPercent(metrics.profitMarginPercent)}`
