@@ -1,6 +1,17 @@
 import { z } from "zod";
-import { APPOINTMENT_STATUSES } from "../../shared/contracts.js";
+import {
+  APPOINTMENT_SCOPES,
+  APPOINTMENT_SORT_ORDERS,
+  APPOINTMENT_STATUSES,
+} from "../../shared/contracts.js";
 import { isBusinessDate } from "../calendar/calendar.js";
+
+const identifierSchema = z
+  .string({ error: "Requerido" })
+  .trim()
+  .min(1, "Requerido")
+  .max(100, "Maximo 100 caracteres")
+  .regex(/^[A-Za-z0-9_-]+$/, "Identificador invalido");
 
 const instantSchema = z
   .string({ error: "Requerido" })
@@ -15,16 +26,20 @@ const instantSchema = z
 
 export const createAppointmentSchema = z
   .object({
-    barberId: z.string({ error: "Requerido" }).trim().min(1, "Requerido"),
-    serviceId: z.string({ error: "Requerido" }).trim().min(1, "Requerido"),
+    barberId: identifierSchema,
+    serviceId: identifierSchema,
     serviceIds: z
-      .array(z.string().trim().min(1, "Requerido"))
+      .array(identifierSchema)
       .min(1, "Minimo 1 servicio")
       .max(6, "Maximo 6 servicios")
       .optional(),
     startsAt: instantSchema,
   })
-  .strict();
+  .strict()
+  .refine((value) => value.serviceIds === undefined || value.serviceIds.includes(value.serviceId), {
+    message: "serviceId debe estar incluido en serviceIds",
+    path: ["serviceIds"],
+  });
 
 export const idempotencyKeySchema = z
   .string({ error: "Requerido" })
@@ -71,12 +86,18 @@ export const appointmentQuerySchema = z
       .enum(["true", "false"])
       .optional()
       .transform((value) => (value === undefined ? undefined : value === "true")),
+    scope: z.enum(APPOINTMENT_SCOPES).optional(),
+    order: z.enum(APPOINTMENT_SORT_ORDERS).default("asc"),
     limit: z.coerce.number().int().min(1, "Minimo 1").max(100, "Maximo 100").default(50),
     offset: z.coerce.number().int().min(0, "Minimo 0").default(0),
   })
   .strict()
   .refine((value) => !value.pendingClose || value.status === undefined, {
     message: "pendingClose no se puede combinar con status",
+    path: ["pendingClose"],
+  })
+  .refine((value) => !value.pendingClose || value.scope === undefined, {
+    message: "pendingClose no se puede combinar con scope",
     path: ["pendingClose"],
   });
 

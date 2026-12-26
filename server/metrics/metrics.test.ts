@@ -118,4 +118,56 @@ describe("computeMetrics (A6 / INC-17)", () => {
     expect(capped.occupiedMinutes).toBe(90);
     expect(capped.occupancyPercent).toBe(100);
   });
+
+  it("desglosa appointment_services en topServices con fallback a service principal (DC-3 / P-03)", () => {
+    const range = resolveMetricsRange("week", "2026-12-16", TZ);
+    const metrics = computeMetrics({
+      range,
+      businessHours: BASE_HOURS,
+      exceptions: [],
+      activeBarbersCount: 1,
+      appointments: [
+        // Combo de dos servicios: ingreso total de la cita = 1300 (800 + 500)
+        {
+          clientId: "c1",
+          serviceId: "svc-a",
+          serviceName: "Corte",
+          status: "COMPLETED",
+          durationMin: 45,
+          priceCents: 1300,
+          items: [
+            { serviceId: "svc-a", serviceName: "Corte", durationMin: 30, priceCents: 800 },
+            { serviceId: "svc-b", serviceName: "Barba", durationMin: 15, priceCents: 500 },
+          ],
+        },
+        // Cita heredada sin filas en appointment_services -> fallback a serviceId/priceCents
+        {
+          clientId: "c2",
+          serviceId: "svc-a",
+          serviceName: "Corte",
+          status: "COMPLETED",
+          durationMin: 30,
+          priceCents: 1000,
+          items: [],
+        },
+        // Cita cancelada con items no debe sumar en topServices
+        {
+          clientId: "c3",
+          serviceId: "svc-b",
+          serviceName: "Barba",
+          status: "CANCELLED",
+          durationMin: 15,
+          priceCents: 500,
+          items: [{ serviceId: "svc-b", serviceName: "Barba", durationMin: 15, priceCents: 500 }],
+        },
+      ],
+    });
+
+    expect(metrics.completedCount).toBe(2);
+    expect(metrics.estimatedRevenueCents).toBe(2300);
+    expect(metrics.topServices).toEqual([
+      { serviceId: "svc-a", serviceName: "Corte", count: 2, revenueCents: 1800 },
+      { serviceId: "svc-b", serviceName: "Barba", count: 1, revenueCents: 500 },
+    ]);
+  });
 });

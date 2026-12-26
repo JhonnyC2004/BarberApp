@@ -35,6 +35,7 @@ let barberTwoId = "";
 let clientOneId = "";
 let clientTwoId = "";
 let serviceId = "";
+let secondServiceId = "";
 let clientOne: Agent;
 let clientTwo: Agent;
 let barberOne: Agent;
@@ -221,7 +222,12 @@ beforeAll(async () => {
 
   serviceId = `${PREFIX}service_${uniqueSuffix()}`;
   await prisma.service.create({
-    data: { id: serviceId, name: `Servicio ${serviceId}`, durationMin: 30, priceCents: 1250 },
+    data: { id: serviceId, name: "Alfa Corte", durationMin: 30, priceCents: 1250 },
+  });
+
+  secondServiceId = `${PREFIX}service_z_${uniqueSuffix()}`;
+  await prisma.service.create({
+    data: { id: secondServiceId, name: "Zeta Barba", durationMin: 15, priceCents: 750 },
   });
 });
 
@@ -284,7 +290,8 @@ describe("GET /api/appointments", () => {
       fixtures.otherBarber.id,
     ]);
 
-    const asAdmin = await list(admin);
+    // Con datos demo (>50 citas), orden=desc garantiza ver las fixtures recien creadas.
+    const asAdmin = await list(admin, "?order=desc&limit=100");
     expect(asAdmin.body.appointments.map((item: { id: string }) => item.id)).toEqual(
       expect.arrayContaining([
         fixtures.ownFuture.id,
@@ -304,7 +311,7 @@ describe("GET /api/appointments", () => {
     const inactiveBarber = await list(barberTwo);
     expect(inactiveBarber.status).toBe(401);
 
-    const asAdmin = await list(admin);
+    const asAdmin = await list(admin, `?date=${businessDate(3)}&order=desc&limit=100`);
     expect(asAdmin.status).toBe(200);
     expect(asAdmin.body.appointments.map((item: { id: string }) => item.id)).toContain(
       fixtures.otherBarber.id,
@@ -351,18 +358,29 @@ describe("GET /api/appointments", () => {
   it("pagina con limit/offset y devuelve total", async () => {
     const dayStart = at(1, "00:00");
     const dayEnd = at(2, "00:00");
-    const expectedTotal = await prisma.appointment.count({
-      where: { startsAt: { gte: dayStart, lt: dayEnd } },
-    });
+    const orderedDayIds = (
+      await prisma.appointment.findMany({
+        where: { startsAt: { gte: dayStart, lt: dayEnd } },
+        select: { id: true },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      })
+    ).map((row) => row.id);
+    const expectedTotal = orderedDayIds.length;
+    const foreignOffset = orderedDayIds.indexOf(fixtures.foreignFuture.id);
+    expect(foreignOffset).toBeGreaterThanOrEqual(0);
 
-    const response = await list(admin, `?date=${businessDate(1)}&limit=1&offset=1`);
+    const response = await list(admin, `?date=${businessDate(1)}&limit=1&offset=${foreignOffset}`);
 
     expect(response.status).toBe(200);
     expect(response.body.appointments).toHaveLength(1);
     expect(response.body.appointments[0].id).toBe(fixtures.foreignFuture.id);
-    expect(response.body.pagination).toEqual({ limit: 1, offset: 1, total: expectedTotal });
+    expect(response.body.pagination).toEqual({
+      limit: 1,
+      offset: foreignOffset,
+      total: expectedTotal,
+    });
 
-    const beyond = await list(admin, `?date=${businessDate(1)}&offset=100`);
+    const beyond = await list(admin, `?date=${businessDate(1)}&offset=${expectedTotal + 100}`);
     expect(beyond.body.appointments).toEqual([]);
     expect(beyond.body.pagination.total).toBe(expectedTotal);
   });
@@ -611,5 +629,101 @@ describe("auditoria INC-11: contrato, bordes y seguridad", () => {
     expect(String(dto.serviceName).length).toBeGreaterThan(0);
     expect(dto).not.toHaveProperty("email");
     expect(dto).not.toHaveProperty("phone");
+  });
+
+  it("no pierde citas futuras tras >50 citas historicas, ordena desc y mantiene anti-IDOR (DC-1 / P-01)", async () => {
+    const basePastMs = Date.now() - 10 * 24 * 60 * 60_000;
+    const bulkData = Array.from({ length: 55 }, (_, index) => {
+      const startsAt = new Date(basePastMs - index * 60 * 60_000);
+      const endsAt = new Date(startsAt.getTime() + 30 * 60_000);
+      return {
+        clientId: clientOneId,
+        barberId: barberOneId,
+        serviceId,
+        startsAt,
+        endsAt,
+        blockedUntil: new Date(endsAt.getTime() + 5 * 60_000),
+        durationMin: 30,
+        priceCents: 1250,
+        status: AppointmentStatus.COMPLETED,
+      };
+    });
+    await prisma.appointment.createMany({ data: bulkData });
+
+    // Cita en curso (startsAt < now < endsAt) debe aparecer en upcoming.
+    const inProgress = await createAppointment({
+      startsAt: new Date(Date.now() - 10 * 60_000),
+      clientId: clientOneId,
+      barberId: barberOneId,
+      status: AppointmentStatus.CONFIRMED,
+    });
+
+    const upcomingRes = await list(clientOne, "?scope=upcoming&order=asc&limit=50");
+    expect(upcomingRes.status).toBe(200);
+    const upcomingIds = idsOf(upcomingRes);
+    expect(upcomingRes.body.pagination.total).toBe(4); // ownFuture, ownLater, otherBarber, inProgress
+    expect(upcomingIds).toContain(fixtures.ownFuture.id);
+    expect(upcomingIds).toContain(fixtures.ownLater.id);
+    expect(upcomingIds).toContain(fixtures.otherBarber.id);
+    expect(upcomingIds).toContain(inProgress.id);
+    expect(upcomingIds).not.toContain(fixtures.foreignFuture.id);
+    expect(upcomingIds).not.toContain(fixtures.pendingClose.id);
+
+    // Past paginado en desc devuelve primero las mas recientes y cubre el total sin perdidas.
+    const pastPage1 = await list(clientOne, "?scope=past&order=desc&limit=50&offset=0");
+    const pastPage2 = await list(clientOne, "?scope=past&order=desc&limit=50&offset=50");
+    expect(pastPage1.status).toBe(200);
+    expect(pastPage2.status).toBe(200);
+    expect(pastPage1.body.pagination.total).toBe(58); // 55 bulk + pendingClose + completed + cancelled
+    expect(pastPage1.body.appointments).toHaveLength(50);
+    expect(pastPage2.body.appointments).toHaveLength(8);
+    const allPastIds = [...idsOf(pastPage1), ...idsOf(pastPage2)];
+    expect(new Set(allPastIds).size).toBe(58);
+
+    // Verificar orden descendente estricto
+    const page1Starts = (pastPage1.body.appointments as Array<{ startsAt: string }>).map((item) =>
+      Date.parse(item.startsAt),
+    );
+    for (let i = 1; i < page1Starts.length; i += 1) {
+      expect(page1Starts[i - 1]!).toBeGreaterThanOrEqual(page1Starts[i]!);
+    }
+
+    // Anti-IDOR: clientTwo solo ve su propia cita futura
+    const otherClientUpcoming = await list(clientTwo, "?scope=upcoming&order=asc&limit=50");
+    expect(otherClientUpcoming.status).toBe(200);
+    expect(idsOf(otherClientUpcoming)).toEqual([fixtures.foreignFuture.id]);
+
+    // Combinacion invalida pendingClose + scope -> 400
+    const badCombo = await list(admin, "?pendingClose=true&scope=upcoming");
+    expect(badCombo.status).toBe(400);
+    expect(badCombo.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("ordena appointment_services de forma determinista por nombre al leer citas multi-servicio (P-03)", async () => {
+    const startsAt = at(6, "10:00");
+    const endsAt = new Date(startsAt.getTime() + 45 * 60_000);
+    const appointment = await prisma.appointment.create({
+      data: {
+        clientId: clientOneId,
+        barberId: barberOneId,
+        serviceId: secondServiceId,
+        startsAt,
+        endsAt,
+        blockedUntil: new Date(endsAt.getTime() + 5 * 60_000),
+        durationMin: 45,
+        priceCents: 2000,
+        status: AppointmentStatus.CONFIRMED,
+        items: {
+          create: [
+            { serviceId: secondServiceId, durationMin: 15, priceCents: 750 },
+            { serviceId, durationMin: 30, priceCents: 1250 },
+          ],
+        },
+      },
+    });
+
+    const response = await detail(clientOne, appointment.id);
+    expect(response.status).toBe(200);
+    expect(response.body.appointment.serviceName).toBe("Alfa Corte + Zeta Barba");
   });
 });

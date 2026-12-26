@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { AvailabilityResponse, AvailabilitySlotDto } from "../../shared/contracts.js";
+import { resolveRequestedServiceIds } from "../appointments/idempotency.js";
 import { findOccupyingAppointmentsForBarber } from "../appointments/queries.js";
 import { findBarberBlocksInRange } from "../blocks/queries.js";
 import { businessDayRange } from "../calendar/calendar.js";
@@ -28,7 +29,7 @@ export function createAvailabilityRouter(options: AvailabilityRouterOptions): Ro
     validateQuery(availabilityQuerySchema),
     async (_req, res) => {
       const { barberId, serviceId, serviceIds, date } = res.locals.query as AvailabilityQuery;
-      const requestedServiceIds = serviceIds && serviceIds.length > 0 ? serviceIds : [serviceId];
+      const requestedServiceIds = resolveRequestedServiceIds({ serviceId, serviceIds });
 
       const [barber, services] = await Promise.all([
         findActiveBarber(barberId),
@@ -39,7 +40,7 @@ export function createAvailabilityRouter(options: AvailabilityRouterOptions): Ro
         throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
       }
 
-      if (services.length !== [...new Set(requestedServiceIds)].length) {
+      if (services.length !== requestedServiceIds.length) {
         throw new ApiError(404, "NOT_FOUND", "Servicio no encontrado");
       }
 

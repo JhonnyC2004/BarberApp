@@ -72,30 +72,42 @@ describe("appointmentQuerySchema (INC-11)", () => {
       expect(parsed.data).toEqual({
         limit: 50,
         offset: 0,
+        order: "asc",
+        scope: undefined,
         date: undefined,
         status: undefined,
         pendingClose: undefined,
       });
     }
 
-    const explicit = appointmentQuerySchema.safeParse({ limit: "100", offset: "7" });
+    const explicit = appointmentQuerySchema.safeParse({
+      limit: "100",
+      offset: "7",
+      order: "desc",
+      scope: "past",
+    });
     expect(explicit.success).toBe(true);
     if (explicit.success) {
       expect(explicit.data.limit).toBe(100);
       expect(explicit.data.offset).toBe(7);
+      expect(explicit.data.order).toBe("desc");
+      expect(explicit.data.scope).toBe("past");
     }
   });
 
-  it("transforma pendingClose y rechaza combinarlo con status", () => {
+  it("transforma pendingClose y rechaza combinarlo con status o scope", () => {
     expect(appointmentQuerySchema.parse({ pendingClose: "true" }).pendingClose).toBe(true);
     expect(appointmentQuerySchema.parse({ pendingClose: "false" }).pendingClose).toBe(false);
 
     expect(
       appointmentQuerySchema.safeParse({ pendingClose: "true", status: "CONFIRMED" }).success,
     ).toBe(false);
+    expect(
+      appointmentQuerySchema.safeParse({ pendingClose: "true", scope: "upcoming" }).success,
+    ).toBe(false);
   });
 
-  it("rechaza limites, fechas, estados y campos desconocidos", () => {
+  it("rechaza limites, fechas, estados, orden, scope y campos desconocidos", () => {
     for (const bad of [
       { limit: "0" },
       { limit: "101" },
@@ -105,6 +117,8 @@ describe("appointmentQuerySchema (INC-11)", () => {
       { date: "10/12/2026" },
       { status: "PENDING" },
       { pendingClose: "yes" },
+      { order: "random" },
+      { scope: "all" },
       { unexpected: "1" },
     ]) {
       expect(appointmentQuerySchema.safeParse(bad).success).toBe(false);

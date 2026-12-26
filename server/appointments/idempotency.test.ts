@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingFingerprintHash } from "./idempotency.js";
+import { bookingFingerprintHash, resolveRequestedServiceIds } from "./idempotency.js";
 import { createAppointmentSchema, idempotencyKeySchema } from "./schemas.js";
 
 const BARBER_ID = "barber-1";
@@ -59,6 +59,55 @@ describe("bookingFingerprintHash", () => {
       }),
     ).not.toBe(base);
   });
+
+  it("resuelve serviceIds de forma canonica sin duplicados y mantiene el mismo hash (DC-2 / P-02)", () => {
+    expect(resolveRequestedServiceIds({ serviceId: "svc-b" })).toEqual(["svc-b"]);
+    expect(
+      resolveRequestedServiceIds({ serviceId: "svc-b", serviceIds: ["svc-b", "svc-a", "svc-a"] }),
+    ).toEqual(["svc-a", "svc-b"]);
+
+    const single = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-a",
+      startsAt: STARTS_AT,
+    });
+    const singleArray = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-a",
+      serviceIds: ["svc-a"],
+      startsAt: STARTS_AT,
+    });
+    const singleDup = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-a",
+      serviceIds: ["svc-a", "svc-a"],
+      startsAt: STARTS_AT,
+    });
+    expect(singleArray).toBe(single);
+    expect(singleDup).toBe(single);
+
+    const comboAB = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-a",
+      serviceIds: ["svc-a", "svc-b"],
+      startsAt: STARTS_AT,
+    });
+    const comboBA = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-b",
+      serviceIds: ["svc-b", "svc-a"],
+      startsAt: STARTS_AT,
+    });
+    const comboMixed = bookingFingerprintHash({
+      barberId: BARBER_ID,
+      serviceId: "svc-a",
+      serviceIds: ["svc-b", "svc-a"],
+      startsAt: STARTS_AT,
+    });
+    expect(comboBA).toBe(comboAB);
+    expect(comboMixed).toBe(comboAB);
+    expect(comboAB).not.toBe(single);
+  });
 });
 
 describe("createAppointmentSchema", () => {
@@ -117,6 +166,56 @@ describe("createAppointmentSchema", () => {
         startsAt,
       });
       expect(result.success).toBe(false);
+    }
+  });
+
+  it("valida coherencia entre serviceId y serviceIds y formato de identificadores (P-02)", () => {
+    expect(
+      createAppointmentSchema.safeParse({
+        barberId: BARBER_ID,
+        serviceId: "svc-a",
+        serviceIds: ["svc-b", "svc-a"],
+        startsAt: "2027-01-01T14:00:00Z",
+      }).success,
+    ).toBe(true);
+
+    // Incoherentes
+    expect(
+      createAppointmentSchema.safeParse({
+        barberId: BARBER_ID,
+        serviceId: "svc-a",
+        serviceIds: ["svc-b"],
+        startsAt: "2027-01-01T14:00:00Z",
+      }).success,
+    ).toBe(false);
+    expect(
+      createAppointmentSchema.safeParse({
+        barberId: BARBER_ID,
+        serviceId: "svc-c",
+        serviceIds: ["svc-a", "svc-b"],
+        startsAt: "2027-01-01T14:00:00Z",
+      }).success,
+    ).toBe(false);
+
+    // Formato invalido o exceso de servicios
+    for (const bad of [
+      { barberId: "barber/bad", serviceId: "svc-a", startsAt: "2027-01-01T14:00:00Z" },
+      { barberId: BARBER_ID, serviceId: "a\0b", startsAt: "2027-01-01T14:00:00Z" },
+      {
+        barberId: BARBER_ID,
+        serviceId: "svc-a",
+        serviceIds: ["svc-a", "svc/bad"],
+        startsAt: "2027-01-01T14:00:00Z",
+      },
+      {
+        barberId: BARBER_ID,
+        serviceId: "s1",
+        serviceIds: ["s1", "s2", "s3", "s4", "s5", "s6", "s7"],
+        startsAt: "2027-01-01T14:00:00Z",
+      },
+      { barberId: BARBER_ID, serviceId: "x".repeat(101), startsAt: "2027-01-01T14:00:00Z" },
+    ]) {
+      expect(createAppointmentSchema.safeParse(bad).success).toBe(false);
     }
   });
 });

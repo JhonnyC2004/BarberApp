@@ -32,6 +32,7 @@ let clientOneId = "";
 let clientTwoId = "";
 let clientCancelledOnlyId = "";
 let serviceId = "";
+let secondServiceId = "";
 
 function uniqueSuffix(): string {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -155,6 +156,11 @@ beforeAll(async () => {
   serviceId = `${PREFIX}svc_${uniqueSuffix()}`;
   await prisma.service.create({
     data: { id: serviceId, name: "Corte Metrics", durationMin: 30, priceCents: 1000 },
+  });
+
+  secondServiceId = `${PREFIX}svc2_${uniqueSuffix()}`;
+  await prisma.service.create({
+    data: { id: secondServiceId, name: "Barba Metrics", durationMin: 15, priceCents: 500 },
   });
 });
 
@@ -283,5 +289,51 @@ describe("GET /api/admin/metrics (INC-17)", () => {
     expect(monthResponse.body.metrics.totalAppointments).toBe(5);
     expect(monthResponse.body.metrics.completedCount).toBe(3);
     expect(monthResponse.body.metrics.estimatedRevenueCents).toBe(7050);
+  });
+
+  it("desglosa combos en topServices usando appointment_services con fallback a service principal (DC-3 / P-03)", async () => {
+    // Combo: Corte (1000) + Barba (500) = 1500
+    const comboStart = zonedDateTimeToUtc("2031-01-07", "09:00", TZ);
+    const comboEnd = new Date(comboStart.getTime() + 45 * 60_000);
+    await prisma.appointment.create({
+      data: {
+        clientId: clientOneId,
+        barberId,
+        serviceId,
+        startsAt: comboStart,
+        endsAt: comboEnd,
+        blockedUntil: new Date(comboEnd.getTime() + 5 * 60_000),
+        durationMin: 45,
+        priceCents: 1500,
+        status: AppointmentStatus.COMPLETED,
+        items: {
+          create: [
+            { serviceId, durationMin: 30, priceCents: 1000 },
+            { serviceId: secondServiceId, durationMin: 15, priceCents: 500 },
+          ],
+        },
+      },
+    });
+
+    // Cita heredada sin filas en appointment_services (1000)
+    await insertAppointment({
+      startsAt: zonedDateTimeToUtc("2031-01-08", "10:00", TZ),
+      clientId: clientTwoId,
+      status: AppointmentStatus.COMPLETED,
+      priceCents: 1000,
+    });
+
+    const response = await adminAgent
+      .get("/api/admin/metrics?period=week&anchorDate=2031-01-08")
+      .set("Origin", ORIGIN);
+
+    expect(response.status).toBe(200);
+    const { metrics } = response.body;
+    expect(metrics.completedCount).toBe(2);
+    expect(metrics.estimatedRevenueCents).toBe(2500);
+    expect(metrics.topServices).toEqual([
+      { serviceId, serviceName: "Corte Metrics", count: 2, revenueCents: 2000 },
+      { serviceId: secondServiceId, serviceName: "Barba Metrics", count: 1, revenueCents: 500 },
+    ]);
   });
 });

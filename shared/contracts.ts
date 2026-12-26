@@ -102,6 +102,12 @@ export const APPOINTMENT_STATUSES = ["CONFIRMED", "CANCELLED", "COMPLETED", "NO_
 
 export type AppointmentStatusDto = (typeof APPOINTMENT_STATUSES)[number];
 
+export const APPOINTMENT_SORT_ORDERS = ["asc", "desc"] as const;
+export type AppointmentSortOrder = (typeof APPOINTMENT_SORT_ORDERS)[number];
+
+export const APPOINTMENT_SCOPES = ["upcoming", "past"] as const;
+export type AppointmentScope = (typeof APPOINTMENT_SCOPES)[number];
+
 export interface AppointmentDto {
   id: string;
   clientId: string;
@@ -406,7 +412,10 @@ export interface AdminAppointmentQuery {
   date?: string;
   status?: AppointmentStatusDto;
   pendingClose?: boolean;
+  scope?: AppointmentScope;
+  order?: AppointmentSortOrder;
   limit?: number;
+  offset?: number;
 }
 
 export interface ApiErrorDetail {

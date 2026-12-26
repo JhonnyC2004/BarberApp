@@ -53,6 +53,13 @@ export interface MetricsRange {
   endsAt: Date;
 }
 
+export interface MetricsAppointmentItemInput {
+  serviceId: string;
+  serviceName?: string;
+  durationMin: number;
+  priceCents: number;
+}
+
 export interface MetricsAppointmentInput {
   clientId: string;
   clientName?: string;
@@ -60,6 +67,7 @@ export interface MetricsAppointmentInput {
   barberName?: string;
   serviceId?: string;
   serviceName?: string;
+  items?: readonly MetricsAppointmentItemInput[];
   startsAt?: Date;
   status: AppointmentStatusDto;
   durationMin: number;
@@ -300,7 +308,21 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
         }
       }
 
-      if (appointment.serviceId) {
+      if (appointment.items && appointment.items.length > 0) {
+        // DC-3 (P-03): cada servicio del combo recibe su snapshot `priceCents` y +1 conteo.
+        for (const item of appointment.items) {
+          const svc = serviceMap.get(item.serviceId) ?? {
+            serviceId: item.serviceId,
+            serviceName: item.serviceName ?? "Servicio",
+            count: 0,
+            revenueCents: 0,
+          };
+          svc.count += 1;
+          svc.revenueCents += item.priceCents;
+          serviceMap.set(item.serviceId, svc);
+        }
+      } else if (appointment.serviceId) {
+        // Fallback para citas previas a la migración sin filas en `appointment_services`.
         const svc = serviceMap.get(appointment.serviceId) ?? {
           serviceId: appointment.serviceId,
           serviceName: appointment.serviceName ?? "Servicio",

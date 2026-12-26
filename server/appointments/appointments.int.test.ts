@@ -36,6 +36,7 @@ let inactiveBarberId = "";
 let clientOneId = "";
 let clientTwoId = "";
 let serviceId = "";
+let secondServiceId = "";
 let inactiveServiceId = "";
 let clientOne: ReturnType<typeof request.agent>;
 let clientTwo: ReturnType<typeof request.agent>;
@@ -96,7 +97,7 @@ async function cleanup(): Promise<void> {
     select: { id: true },
   });
   const userIds = users.map((user) => user.id);
-  const serviceIds = [serviceId, inactiveServiceId].filter(Boolean);
+  const serviceIds = [serviceId, secondServiceId, inactiveServiceId].filter(Boolean);
 
   if (userIds.length > 0 || serviceIds.length > 0) {
     await prisma.appointment.deleteMany({
@@ -159,9 +160,19 @@ beforeAll(async () => {
   await prisma.service.create({
     data: {
       id: serviceId,
-      name: `Servicio ${serviceId}`,
+      name: "Alfa Corte",
       durationMin: 30,
       priceCents: 1250,
+    },
+  });
+
+  secondServiceId = `${PREFIX}service_b_${uniqueSuffix()}`;
+  await prisma.service.create({
+    data: {
+      id: secondServiceId,
+      name: "Zeta Barba",
+      durationMin: 15,
+      priceCents: 750,
     },
   });
 
@@ -181,10 +192,8 @@ beforeEach(async () => {
   await prisma.appointment.deleteMany({
     where: {
       OR: [
-        { barberId },
-        { barberId: inactiveBarberId },
-        { serviceId },
-        { serviceId: inactiveServiceId },
+        { barberId: { in: [barberId, inactiveBarberId] } },
+        { serviceId: { in: [serviceId, secondServiceId, inactiveServiceId].filter(Boolean) } },
         { clientId: { in: [clientOneId, clientTwoId] } },
       ],
     },
@@ -198,6 +207,10 @@ beforeEach(async () => {
   await prisma.service.update({
     where: { id: serviceId },
     data: { durationMin: 30, priceCents: 1250, active: true },
+  });
+  await prisma.service.update({
+    where: { id: secondServiceId },
+    data: { durationMin: 15, priceCents: 750, active: true },
   });
   await prisma.user.update({
     where: { id: clientOneId },
@@ -559,5 +572,103 @@ describe("POST /api/appointments", () => {
     const conflict = first.status === 409 ? first : second;
     expect(conflict.body.error.code).toBe("IDEMPOTENCY_CONFLICT");
     expect(await prisma.appointment.count({ where: { clientId: clientOneId } })).toBe(1);
+  });
+
+  it("crea reserva multi-servicio con snapshots en appointment_services y nombre determinista (P-02, P-03, T-01)", async () => {
+    const key = `multi_${uniqueSuffix()}`;
+    const created = await book(
+      clientOne,
+      {
+        barberId,
+        serviceId: secondServiceId,
+        serviceIds: [secondServiceId, serviceId],
+        startsAt: at("09:00").toISOString(),
+      },
+      key,
+    );
+
+    expect(created.status).toBe(201);
+    expect(created.body.appointment).toMatchObject({
+      durationMin: 45,
+      priceCents: 2000,
+      serviceName: "Alfa Corte + Zeta Barba",
+    });
+
+    const items = await prisma.appointmentService.findMany({
+      where: { appointmentId: created.body.appointment.id as string },
+      orderBy: { priceCents: "asc" },
+    });
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({
+      serviceId: secondServiceId,
+      durationMin: 15,
+      priceCents: 750,
+    });
+    expect(items[1]).toMatchObject({ serviceId, durationMin: 30, priceCents: 1250 });
+
+    // Replay idempotente con el mismo conjunto en orden inverso -> 200 (no falso 409)
+    const replayReversed = await book(
+      clientOne,
+      {
+        barberId,
+        serviceId,
+        serviceIds: [serviceId, secondServiceId],
+        startsAt: at("09:00").toISOString(),
+      },
+      key,
+    );
+    expect(replayReversed.status).toBe(200);
+    expect(replayReversed.body.appointment.id).toBe(created.body.appointment.id);
+    expect(replayReversed.body.appointment.serviceName).toBe("Alfa Corte + Zeta Barba");
+  });
+
+  it("unifica hash de 1 servicio (serviceId vs serviceIds) y rechaza payload incoherente o servicio inactivo (DC-2)", async () => {
+    const key = `single_${uniqueSuffix()}`;
+    const created = await book(clientOne, payload("10:00"), key);
+    expect(created.status).toBe(201);
+
+    const replayAsArray = await book(
+      clientOne,
+      {
+        barberId,
+        serviceId,
+        serviceIds: [serviceId],
+        startsAt: at("10:00").toISOString(),
+      },
+      key,
+    );
+    expect(replayAsArray.status).toBe(200);
+    expect(replayAsArray.body.appointment.id).toBe(created.body.appointment.id);
+
+    const incoherentKey = `inc_${uniqueSuffix()}`;
+    const incoherent = await book(
+      clientOne,
+      {
+        barberId,
+        serviceId,
+        serviceIds: [secondServiceId],
+        startsAt: at("12:00").toISOString(),
+      },
+      incoherentKey,
+    );
+    expect(incoherent.status).toBe(400);
+    expect(incoherent.body.error.code).toBe("VALIDATION_ERROR");
+
+    const inactiveInCombo = await book(
+      clientOne,
+      {
+        barberId,
+        serviceId,
+        serviceIds: [serviceId, inactiveServiceId],
+        startsAt: at("12:00").toISOString(),
+      },
+      incoherentKey,
+    );
+    expect(inactiveInCombo.status).toBe(404);
+    expect(inactiveInCombo.body.error.code).toBe("NOT_FOUND");
+
+    // Ninguno de los intentos rechazados consumio la clave
+    const ok = await book(clientOne, payload("12:00"), incoherentKey);
+    expect(ok.status).toBe(201);
   });
 });

@@ -102,4 +102,29 @@ describe("buildAppointmentWhere (INC-11)", () => {
     expect(where.status).toBe(AppointmentStatus.CONFIRMED);
     expect(where.endsAt).toEqual({ lte: NOW });
   });
+
+  it("construye particion upcoming/past preservando el filtro de propietario (DC-1 / P-01)", () => {
+    const upcoming = buildAppointmentWhere(
+      { role: "CLIENT", clientId: "c-1" },
+      filters({ scope: "upcoming" }),
+    );
+    expect(upcoming).toEqual({
+      clientId: "c-1",
+      AND: [{ status: AppointmentStatus.CONFIRMED, endsAt: { gt: NOW } }],
+    });
+
+    const past = buildAppointmentWhere(
+      { role: "CLIENT", clientId: "c-1" },
+      filters({ scope: "past", status: AppointmentStatus.CANCELLED }),
+    );
+    expect(past).toEqual({
+      clientId: "c-1",
+      AND: [
+        { status: AppointmentStatus.CANCELLED },
+        {
+          OR: [{ status: { not: AppointmentStatus.CONFIRMED } }, { endsAt: { lte: NOW } }],
+        },
+      ],
+    });
+  });
 });

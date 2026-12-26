@@ -19,7 +19,7 @@ import { ApiError } from "../shared/errors.js";
 import { lockBarber, lockDate } from "../shared/locks.js";
 import { validateBody, validateParams, validateQuery } from "../shared/validation.js";
 import { findBarberAccount } from "../users/queries.js";
-import { bookingFingerprintHash } from "./idempotency.js";
+import { bookingFingerprintHash, resolveRequestedServiceIds } from "./idempotency.js";
 import {
   APPOINTMENT_NAMES_INCLUDE,
   cancelConfirmedAppointment,
@@ -248,11 +248,7 @@ async function bookAppointment(
       throw new ApiError(404, "NOT_FOUND", "Barbero no encontrado");
     }
 
-    const requestedServiceIds = [
-      ...new Set(
-        input.serviceIds && input.serviceIds.length > 0 ? input.serviceIds : [input.serviceId],
-      ),
-    ];
+    const requestedServiceIds = resolveRequestedServiceIds(input);
     const services = await findActiveServicesByIds(requestedServiceIds, tx);
     if (services.length !== requestedServiceIds.length) {
       throw new ApiError(404, "NOT_FOUND", "Servicio no encontrado");
@@ -363,6 +359,8 @@ export function createAppointmentsRouter(options: AppointmentsRouterOptions): Ro
         date: query.date,
         status: query.status,
         pendingClose: query.pendingClose,
+        scope: query.scope,
+        order: query.order,
         now: new Date(),
         timeZone: config.timezone,
         limit: query.limit,

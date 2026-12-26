@@ -44,6 +44,7 @@ let barber2Id = "";
 let inactiveBarberId = "";
 let clientId = "";
 let activeServiceId = "";
+let secondServiceId = "";
 let inactiveServiceId = "";
 
 function nextPhone(): string {
@@ -118,7 +119,7 @@ async function cleanup(): Promise<void> {
     select: { id: true },
   });
   const ids = users.map((user) => user.id);
-  const serviceIds = [activeServiceId, inactiveServiceId].filter(Boolean);
+  const serviceIds = [activeServiceId, secondServiceId, inactiveServiceId].filter(Boolean);
 
   if (ids.length > 0 || serviceIds.length > 0) {
     await prisma.appointment.deleteMany({
@@ -180,6 +181,16 @@ beforeAll(async () => {
       name: `Servicio ${activeServiceId}`,
       durationMin: 30,
       priceCents: 800,
+    },
+  });
+
+  secondServiceId = `${PREFIX}service_second_${uniqueSuffix()}`;
+  await prisma.service.create({
+    data: {
+      id: secondServiceId,
+      name: `Servicio B ${secondServiceId}`,
+      durationMin: 30,
+      priceCents: 600,
     },
   });
 
@@ -484,5 +495,60 @@ describe("GET /api/availability", () => {
     expect(second.status).toBe(429);
     expect(second.body.error.code).toBe("RATE_LIMITED");
     expect(second.headers["retry-after"]).toBeDefined();
+  });
+
+  it("suma duraciones en consultas multi-servicio, es independiente del orden y valida coherencia (DC-2 / T-01)", async () => {
+    const single = await availability({
+      barberId: barber1Id,
+      serviceId: activeServiceId,
+      date: DATE_OPEN,
+    });
+    expect(single.status).toBe(200);
+    const singleTimes = (single.body.slots as Array<{ startsAt: string }>).map((slot) =>
+      localTime(slot.startsAt),
+    );
+    expect(singleTimes).toContain("16:15");
+
+    const comboAB = await availability({
+      barberId: barber1Id,
+      serviceId: activeServiceId,
+      serviceIds: `${activeServiceId},${secondServiceId}`,
+      date: DATE_OPEN,
+    });
+    expect(comboAB.status).toBe(200);
+    const comboABTimes = (comboAB.body.slots as Array<{ startsAt: string }>).map((slot) =>
+      localTime(slot.startsAt),
+    );
+    // Con 30 + 30 = 60 min (+ 5 buffer = 65), 16:15 no cabe antes de las 17:00; 15:45 si.
+    expect(comboABTimes).not.toContain("16:15");
+    expect(comboABTimes).not.toContain("16:00");
+    expect(comboABTimes).toContain("15:45");
+
+    const comboBA = await availability({
+      barberId: barber1Id,
+      serviceId: secondServiceId,
+      serviceIds: `${secondServiceId},${activeServiceId}`,
+      date: DATE_OPEN,
+    });
+    expect(comboBA.status).toBe(200);
+    expect(comboBA.body.slots).toEqual(comboAB.body.slots);
+
+    const incoherent = await availability({
+      barberId: barber1Id,
+      serviceId: activeServiceId,
+      serviceIds: `${secondServiceId}`,
+      date: DATE_OPEN,
+    });
+    expect(incoherent.status).toBe(400);
+    expect(incoherent.body.error.code).toBe("VALIDATION_ERROR");
+
+    const withInactive = await availability({
+      barberId: barber1Id,
+      serviceId: activeServiceId,
+      serviceIds: `${activeServiceId},${inactiveServiceId}`,
+      date: DATE_OPEN,
+    });
+    expect(withInactive.status).toBe(404);
+    expect(withInactive.body.error.code).toBe("NOT_FOUND");
   });
 });

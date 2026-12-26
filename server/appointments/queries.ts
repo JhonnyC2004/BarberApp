@@ -1,17 +1,21 @@
 import { AppointmentStatus, type Prisma } from "@prisma/client";
+import type { AppointmentScope, AppointmentSortOrder } from "../../shared/contracts.js";
 import { businessDayRange } from "../calendar/calendar.js";
 import { prisma } from "../db/prisma.js";
 import type { CloseStatus } from "./status.js";
 
 /**
- * Q2 (INC-20): incluye unicamente los nombres de cliente, barbero y servicio
- * (nunca email, telefono ni credenciales) para poblar `AppointmentDto`.
+ * Q2 (INC-20) / P-03: incluye unicamente nombres de cliente, barbero y servicio
+ * (nunca email, telefono ni credenciales) y ordena `items` de forma determinista.
  */
 export const APPOINTMENT_NAMES_INCLUDE = {
   client: { select: { name: true } },
   barber: { select: { name: true } },
   service: { select: { name: true } },
-  items: { include: { service: { select: { name: true } } } },
+  items: {
+    include: { service: { select: { name: true } } },
+    orderBy: [{ service: { name: "asc" } }, { serviceId: "asc" }],
+  },
 } as const satisfies Prisma.AppointmentInclude;
 
 export type AppointmentWithNames = Prisma.AppointmentGetPayload<{
@@ -151,6 +155,10 @@ export interface AppointmentListFilters {
   status?: AppointmentStatus;
   /** B8: `CONFIRMED` con `ends_at <= now` (sin hueco por buffer). Solo ADMIN. */
   pendingClose?: boolean;
+  /** DC-1 (P-01): particion exacta `upcoming` vs `past` respecto a `now`. */
+  scope?: AppointmentScope;
+  /** DC-1 (P-01): orden por `startsAt` + desempate por `id`. Por defecto `asc`. */
+  order?: AppointmentSortOrder;
   now: Date;
   timeZone: string;
   limit: number;
@@ -183,6 +191,17 @@ export function buildAppointmentWhere(
   if (filters.pendingClose) {
     where.status = AppointmentStatus.CONFIRMED;
     where.endsAt = { lte: filters.now };
+  } else if (filters.scope === "upcoming") {
+    const scopeWhere: Prisma.AppointmentWhereInput = {
+      status: AppointmentStatus.CONFIRMED,
+      endsAt: { gt: filters.now },
+    };
+    where.AND = [...(filters.status ? [{ status: filters.status }] : []), scopeWhere];
+  } else if (filters.scope === "past") {
+    const scopeWhere: Prisma.AppointmentWhereInput = {
+      OR: [{ status: { not: AppointmentStatus.CONFIRMED } }, { endsAt: { lte: filters.now } }],
+    };
+    where.AND = [...(filters.status ? [{ status: filters.status }] : []), scopeWhere];
   } else if (filters.status) {
     where.status = filters.status;
   }
@@ -196,12 +215,13 @@ async function findPage(
   client: Prisma.TransactionClient,
 ): Promise<AppointmentPage> {
   const where = buildAppointmentWhere(reader, filters);
+  const direction = filters.order ?? "asc";
   const [items, total] = await Promise.all([
     client.appointment.findMany({
       where,
       include: APPOINTMENT_NAMES_INCLUDE,
-      // M-01: desempate por id para que LIMIT/OFFSET sea determinista en empates.
-      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      // M-01 / P-01: desempate por id para que LIMIT/OFFSET sea determinista en empates.
+      orderBy: [{ startsAt: direction }, { id: direction }],
       take: filters.limit,
       skip: filters.offset,
     }),
@@ -260,6 +280,13 @@ export async function findAppointmentForActor(
   return client.appointment.findUnique({ where: { id }, include: APPOINTMENT_NAMES_INCLUDE });
 }
 
+export interface AppointmentMetricsItemRecord {
+  serviceId: string;
+  serviceName: string;
+  durationMin: number;
+  priceCents: number;
+}
+
 export interface AppointmentMetricsRecord {
   id: string;
   clientId: string;
@@ -268,6 +295,7 @@ export interface AppointmentMetricsRecord {
   barberName: string;
   serviceId: string;
   serviceName: string;
+  items?: AppointmentMetricsItemRecord[];
   startsAt: Date;
   status: AppointmentStatus;
   durationMin: number;
@@ -275,7 +303,7 @@ export interface AppointmentMetricsRecord {
 }
 
 /**
- * Interfaz publica de solo lectura para metricas agregadas (INC-17 / M10).
+ * Interfaz publica de solo lectura para metricas agregadas (INC-17 / M10 / P-03).
  * Filtra sobre `startsAt` en `[rangeStart, rangeEnd)` sin exponer email/telefono.
  */
 export async function findAppointmentsForMetrics(
@@ -299,6 +327,15 @@ export async function findAppointmentsForMetrics(
       client: { select: { name: true } },
       barber: { select: { name: true } },
       service: { select: { name: true } },
+      items: {
+        select: {
+          serviceId: true,
+          durationMin: true,
+          priceCents: true,
+          service: { select: { name: true } },
+        },
+        orderBy: [{ service: { name: "asc" } }, { serviceId: "asc" }],
+      },
     },
   });
   return rows.map((row) => ({
@@ -309,6 +346,12 @@ export async function findAppointmentsForMetrics(
     barberName: row.barber.name,
     serviceId: row.serviceId,
     serviceName: row.service.name,
+    items: row.items.map((item) => ({
+      serviceId: item.serviceId,
+      serviceName: item.service.name,
+      durationMin: item.durationMin,
+      priceCents: item.priceCents,
+    })),
     startsAt: row.startsAt,
     status: row.status,
     durationMin: row.durationMin,

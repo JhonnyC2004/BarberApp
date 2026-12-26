@@ -55,4 +55,43 @@ describe("availabilityQuerySchema", () => {
     expect(fieldsOf({ ...VALID, barberId: ["a", "b"] })).toContain("barberId");
     expect(fieldsOf({ ...VALID, date: ["2026-12-11"] })).toContain("date");
   });
+
+  it("valida serviceIds CSV, deduplica y exige coherencia con serviceId (DC-2 / P-02)", () => {
+    const valid = availabilityQuerySchema.safeParse({
+      ...VALID,
+      serviceIds: "service_2, service_1, service_1",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.serviceIds).toEqual(["service_2", "service_1"]);
+    }
+
+    expect(
+      fieldsOf({
+        ...VALID,
+        serviceIds: "service_2,service_3",
+      }),
+    ).toContain("serviceIds");
+
+    expect(
+      fieldsOf({
+        ...VALID,
+        serviceIds: "service_1,s2,s3,s4,s5,s6,s7",
+      }),
+    ).toContain("serviceIds");
+
+    expect(
+      fieldsOf({
+        ...VALID,
+        serviceIds: `service_1,${"x".repeat(101)}`,
+      }),
+    ).toContain("serviceIds");
+
+    expect(
+      fieldsOf({
+        ...VALID,
+        serviceIds: "service_1,svc/bad",
+      }),
+    ).toContain("serviceIds");
+  });
 });
