@@ -1,5 +1,6 @@
 import type {
   AdminMetricsDto,
+  AppRole,
   AppointmentStatusDto,
   ExpenseCategory,
   MetricsAtRiskClientDto,
@@ -9,11 +10,13 @@ import type {
   MetricsSeriesPointDto,
   MetricsTopClientDto,
   MetricsTopServiceDto,
+  UserStatusDto,
 } from "../../shared/contracts.js";
 import {
   addBusinessDays,
   businessDateFromUtcDate,
   businessDateInTimeZone,
+  businessDateToUtcDate,
   resolveBusinessDay,
   timeToMinutes,
   zonedDateTimeToUtc,
@@ -21,7 +24,9 @@ import {
   type CalendarExceptionLike,
 } from "../calendar/calendar.js";
 
-const AT_RISK_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const AT_RISK_DAYS_MS = 30 * DAY_MS;
+
 const DAY_SHORT_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const;
 const MONTH_SHORT_LABELS = [
   "Ene",
@@ -37,6 +42,45 @@ const MONTH_SHORT_LABELS = [
   "Nov",
   "Dic",
 ] as const;
+const MONTH_SHORT_LOWER = [
+  "ene",
+  "feb",
+  "mar",
+  "abr",
+  "may",
+  "jun",
+  "jul",
+  "ago",
+  "sep",
+  "oct",
+  "nov",
+  "dic",
+] as const;
+
+export interface IsAtRiskClientInput {
+  status: UserStatusDto;
+  role: AppRole;
+  hasCompleted: boolean;
+  lastCompletedMs: number | null;
+  hasUpcoming: boolean;
+  nowMs: number;
+}
+
+/**
+ * Regla única compartida con `ClientsPanel` (`F2`):
+ * solo cuentas `ACTIVE` con rol `CLIENT`, al menos una cita `COMPLETED` hace > 30 días
+ * y sin cita `CONFIRMED` futura califican como `AT_RISK`.
+ */
+export function isAtRiskClient(input: IsAtRiskClientInput): boolean {
+  return (
+    input.status === "ACTIVE" &&
+    input.role === "CLIENT" &&
+    input.hasCompleted &&
+    !input.hasUpcoming &&
+    input.lastCompletedMs !== null &&
+    input.nowMs - input.lastCompletedMs > AT_RISK_DAYS_MS
+  );
+}
 
 export interface MetricsRange {
   period: MetricsPeriod;
@@ -51,6 +95,16 @@ export interface MetricsRange {
   startsAt: Date;
   /** Limite superior exclusivo UTC (`timestamptz`) convertido desde `endDateExclusive 00:00`. */
   endsAt: Date;
+}
+
+export interface PreviousComparisonRange {
+  isPartialPeriod: boolean;
+  startDate: string;
+  endDate: string;
+  endDateExclusive: string;
+  startsAt: Date;
+  endsAt: Date;
+  compareLabel: string | undefined;
 }
 
 export interface MetricsAppointmentItemInput {
@@ -69,6 +123,7 @@ export interface MetricsAppointmentInput {
   serviceName?: string;
   items?: readonly MetricsAppointmentItemInput[];
   startsAt?: Date;
+  endsAt?: Date;
   status: AppointmentStatusDto;
   durationMin: number;
   priceCents: number;
@@ -84,8 +139,22 @@ export interface MetricsExpenseInput {
 export interface MetricsClientHistoryInput {
   clientId: string;
   clientName: string;
+  clientStatus?: UserStatusDto;
+  clientRole?: AppRole;
+  clientPhone?: string | null;
   status: AppointmentStatusDto;
   startsAt: Date;
+}
+
+export interface MetricsActiveBarberInput {
+  id: string;
+  name: string;
+}
+
+export interface MetricsBarberBlockInput {
+  barberId: string;
+  startsAt: Date;
+  endsAt: Date;
 }
 
 export interface MetricsCalendarExceptionInput extends CalendarExceptionLike {
@@ -99,10 +168,13 @@ export interface ComputeMetricsInput {
   exceptions: readonly MetricsCalendarExceptionInput[];
   appointments: readonly MetricsAppointmentInput[];
   activeBarbersCount: number;
-  // Extensiones M10 (opcionales para retrocompatibilidad con tests U de INC-17).
+  // Extensiones M10 y Clarify (opcionales para retrocompatibilidad con tests U de INC-17).
+  activeBarbers?: readonly MetricsActiveBarberInput[];
+  barberBlocks?: readonly MetricsBarberBlockInput[];
   timeZone?: string;
   now?: Date;
   previousRevenueCents?: number;
+  previousCompareLabel?: string;
   expenses?: readonly MetricsExpenseInput[];
   allClientHistory?: readonly MetricsClientHistoryInput[];
 }
@@ -160,6 +232,87 @@ export function resolvePreviousMetricsRange(range: MetricsRange, timeZone: strin
   return resolveMetricsRange(range.period, prevAnchor, timeZone);
 }
 
+function diffBusinessDays(startDate: string, endDate: string): number {
+  const startUtc = businessDateToUtcDate(startDate).getTime();
+  const endUtc = businessDateToUtcDate(endDate).getTime();
+  return Math.round((endUtc - startUtc) / DAY_MS);
+}
+
+function formatPartialCompareLabel(
+  period: MetricsPeriod,
+  startDate: string,
+  endDate: string,
+): string {
+  const [startYear, startMonth, startDay] = startDate.split("-").map(Number);
+  const [endYear, endMonth, endDay] = endDate.split("-").map(Number);
+  const sm = MONTH_SHORT_LOWER[(startMonth ?? 1) - 1] ?? "";
+  const em = MONTH_SHORT_LOWER[(endMonth ?? 1) - 1] ?? "";
+  const sd = startDay ?? 1;
+  const ed = endDay ?? 1;
+
+  if (period === "month") {
+    return sd === ed ? `vs. ${sd} ${sm}` : `vs. ${sd}–${ed} ${sm}`;
+  }
+  if (period === "week") {
+    if (startMonth === endMonth) {
+      return sd === ed ? `vs. ${sd} ${sm}` : `vs. ${sd}–${ed} ${sm}`;
+    }
+    return `vs. ${sd} ${sm}–${ed} ${em}`;
+  }
+  if (startMonth === endMonth) {
+    return sd === ed ? `vs. ${sd} ${sm} ${startYear}` : `vs. ${sd}–${ed} ${sm} ${startYear}`;
+  }
+  return `vs. ${sd} ${sm}–${ed} ${em} ${endYear}`;
+}
+
+/**
+ * Resuelve la ventana de comparación del periodo anterior (`F7`):
+ * - Si el periodo actual está en curso (`startDate <= today < endDate`), recorta el periodo
+ *   anterior al mismo número de días transcurridos (acotado al fin del periodo anterior)
+ *   y genera una etiqueta concisa en español (`es-EC`).
+ * - En periodos cerrados o futuros, usa el periodo anterior completo (`compareLabel: undefined`).
+ */
+export function resolvePreviousComparisonRange(
+  range: MetricsRange,
+  now: Date,
+  timeZone: string,
+): PreviousComparisonRange {
+  const todayDate = businessDateInTimeZone(now, timeZone);
+  const isPartialPeriod =
+    todayDate >= range.startDate && todayDate <= range.endDate && todayDate < range.endDate;
+  const prevFull = resolvePreviousMetricsRange(range, timeZone);
+
+  if (!isPartialPeriod) {
+    return {
+      isPartialPeriod: false,
+      startDate: prevFull.startDate,
+      endDate: prevFull.endDate,
+      endDateExclusive: prevFull.endDateExclusive,
+      startsAt: prevFull.startsAt,
+      endsAt: prevFull.endsAt,
+      compareLabel: undefined,
+    };
+  }
+
+  const elapsedDays = diffBusinessDays(range.startDate, todayDate) + 1;
+  const candidateEndExclusive = addBusinessDays(prevFull.startDate, elapsedDays);
+  const endDateExclusive =
+    candidateEndExclusive < prevFull.endDateExclusive
+      ? candidateEndExclusive
+      : prevFull.endDateExclusive;
+  const endDate = addBusinessDays(endDateExclusive, -1);
+
+  return {
+    isPartialPeriod: true,
+    startDate: prevFull.startDate,
+    endDate,
+    endDateExclusive,
+    startsAt: prevFull.startsAt,
+    endsAt: zonedDateTimeToUtc(endDateExclusive, "00:00", timeZone),
+    compareLabel: formatPartialCompareLabel(range.period, prevFull.startDate, endDate),
+  };
+}
+
 /**
  * Calcula los minutos disponibles estimados en el rango `[startDate, endDateExclusive)`:
  * suma los minutos abiertos de cada dia de negocio (aplicando `CalendarException`)
@@ -198,6 +351,75 @@ export function computeAvailableMinutes(
   return totalOpenMinutes * activeBarbersCount;
 }
 
+/**
+ * Calcula minutos bloqueados por barbero dentro de `[rangeStartMs, effectiveEndsAtMs)`
+ * intersecando cada bloqueo (tras fusionar solapes) con las ventanas abiertas del negocio (`F3`).
+ */
+function computeBlockedMinutesByBarber(
+  blocks: readonly MetricsBarberBlockInput[],
+  rangeStartMs: number,
+  effectiveEndsAtMs: number,
+  businessHours: BusinessHours,
+  exceptionsByDate: ReadonlyMap<string, CalendarExceptionLike>,
+  timeZone: string,
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (blocks.length === 0 || effectiveEndsAtMs <= rangeStartMs) {
+    return result;
+  }
+
+  const intervalsByBarber = new Map<string, Array<{ startMs: number; endMs: number }>>();
+  for (const block of blocks) {
+    const startMs = Math.max(block.startsAt.getTime(), rangeStartMs);
+    const endMs = Math.min(block.endsAt.getTime(), effectiveEndsAtMs);
+    if (endMs <= startMs) {
+      continue;
+    }
+    const list = intervalsByBarber.get(block.barberId) ?? [];
+    list.push({ startMs, endMs });
+    intervalsByBarber.set(block.barberId, list);
+  }
+
+  for (const [barberId, intervals] of intervalsByBarber.entries()) {
+    intervals.sort((a, b) => a.startMs - b.startMs);
+    const merged: Array<{ startMs: number; endMs: number }> = [];
+    for (const current of intervals) {
+      const prev = merged[merged.length - 1];
+      if (prev && current.startMs <= prev.endMs) {
+        prev.endMs = Math.max(prev.endMs, current.endMs);
+      } else {
+        merged.push({ ...current });
+      }
+    }
+
+    let blockedMinutes = 0;
+    for (const interval of merged) {
+      const firstDate = businessDateInTimeZone(new Date(interval.startMs), timeZone);
+      const lastDate = businessDateInTimeZone(new Date(interval.endMs - 1), timeZone);
+      let cursor = firstDate;
+      while (cursor <= lastDate) {
+        const resolved = resolveBusinessDay(businessHours, exceptionsByDate.get(cursor) ?? null);
+        if (!resolved.closed) {
+          const openMs = zonedDateTimeToUtc(cursor, resolved.openTime, timeZone).getTime();
+          const closeMs = zonedDateTimeToUtc(cursor, resolved.closeTime, timeZone).getTime();
+          const overlapStart = Math.max(interval.startMs, openMs);
+          const overlapEnd = Math.min(interval.endMs, closeMs);
+          if (overlapEnd > overlapStart) {
+            blockedMinutes += (overlapEnd - overlapStart) / 60_000;
+          }
+        }
+        cursor = addBusinessDays(cursor, 1);
+      }
+    }
+
+    if (blockedMinutes > 0) {
+      result.set(barberId, Math.round(blockedMinutes));
+    }
+  }
+
+  return result;
+}
+
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -217,7 +439,10 @@ function bucketForDate(period: MetricsPeriod, dateStr: string): { key: string; l
   return { key: String(monthIdx).padStart(2, "0"), label: MONTH_SHORT_LABELS[monthIdx] ?? "" };
 }
 
-function buildInitialSeries(range: MetricsRange): {
+function buildInitialSeries(
+  range: MetricsRange,
+  todayDate: string,
+): {
   order: string[];
   map: Map<string, MetricsSeriesPointDto>;
 } {
@@ -229,23 +454,46 @@ function buildInitialSeries(range: MetricsRange): {
     while (cursor < range.endDateExclusive) {
       const { key, label } = bucketForDate("week", cursor);
       order.push(key);
-      map.set(key, { label, revenueCents: 0, expensesCents: 0 });
+      map.set(key, {
+        label,
+        revenueCents: 0,
+        expensesCents: 0,
+        isFuture: cursor > todayDate,
+      });
       cursor = addBusinessDays(cursor, 1);
     }
   } else if (range.period === "month") {
+    const yearMonth = range.startDate.slice(0, 7);
+    const lastDay = Number(range.endDate.slice(8, 10));
     for (let w = 1; w <= 5; w += 1) {
-      const key = `w${w}`;
-      if (w === 5 && Number(range.endDate.slice(8, 10)) <= 28) {
+      const startDay = (w - 1) * 7 + 1;
+      if (startDay > lastDay) {
         continue;
       }
+      const endDay = Math.min(lastDay, w * 7);
+      const label = startDay === endDay ? String(startDay) : `${startDay}–${endDay}`;
+      const bucketStartDate = `${yearMonth}-${String(startDay).padStart(2, "0")}`;
+      const key = `w${w}`;
       order.push(key);
-      map.set(key, { label: `Sem ${w}`, revenueCents: 0, expensesCents: 0 });
+      map.set(key, {
+        label,
+        revenueCents: 0,
+        expensesCents: 0,
+        isFuture: bucketStartDate > todayDate,
+      });
     }
   } else {
+    const yearStr = range.startDate.slice(0, 4);
     for (let m = 0; m < 12; m += 1) {
       const key = String(m).padStart(2, "0");
+      const bucketStartDate = `${yearStr}-${String(m + 1).padStart(2, "0")}-01`;
       order.push(key);
-      map.set(key, { label: MONTH_SHORT_LABELS[m] ?? key, revenueCents: 0, expensesCents: 0 });
+      map.set(key, {
+        label: MONTH_SHORT_LABELS[m] ?? key,
+        revenueCents: 0,
+        expensesCents: 0,
+        isFuture: bucketStartDate > todayDate,
+      });
     }
   }
 
@@ -253,17 +501,25 @@ function buildInitialSeries(range: MetricsRange): {
 }
 
 /**
- * Calcula metricas agregadas de solo lectura segun A6 (INC-17) y M10 (INC-27/28):
+ * Calcula metricas agregadas de solo lectura segun A6 (INC-17), M10 (INC-27/28)
+ * y mejoras de claridad analitica (`F2`, `F3`, `F5`, `F6`, `F7`, `F11`):
  * - Clientes distintos: `clientId` unicos en citas con `status <> 'CANCELLED'`.
  * - Recaudacion estimada: suma de `priceCents` (snapshot) solo de `COMPLETED`.
  * - Utilidad neta: `estimatedRevenueCents - totalExpensesCents`.
- * - Ocupacion: `clamp(0, 100, round1(occupiedMinutes / availableMinutes * 100))`.
+ * - Ocupacion: `clamp(0, 100, round1(occupiedMinutes / availableMinutes * 100))`,
+ *   acotada al tiempo transcurrido, restando bloqueos y excluyendo `NO_SHOW`/`CANCELLED`.
  */
 export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
   const timeZone = input.timeZone ?? "America/Guayaquil";
-  const nowMs = (input.now ?? new Date()).getTime();
+  const nowDate = input.now ?? new Date();
+  const nowMs = nowDate.getTime();
+  const todayDate = businessDateInTimeZone(nowDate, timeZone);
   const expenses = input.expenses ?? [];
   const previousRevenueCents = input.previousRevenueCents ?? 0;
+
+  const prevComparison = resolvePreviousComparisonRange(input.range, nowDate, timeZone);
+  const isPartialPeriod = prevComparison.isPartialPeriod;
+  const previousCompareLabel = input.previousCompareLabel ?? prevComparison.compareLabel;
 
   let confirmedCount = 0;
   let completedCount = 0;
@@ -271,11 +527,15 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
   let noShowCount = 0;
   let estimatedRevenueCents = 0;
   let projectedRevenueCents = 0;
+  let pendingCloseCount = 0;
+  let pendingCloseRevenueCents = 0;
   let occupiedMinutes = 0;
   const distinctClientIds = new Set<string>();
+  const inRangeAppointmentsCount = new Map<string, number>();
 
-  const { order: seriesOrder, map: seriesMap } = buildInitialSeries(input.range);
+  const { order: seriesOrder, map: seriesMap } = buildInitialSeries(input.range, todayDate);
   const serviceMap = new Map<string, MetricsTopServiceDto>();
+  const activeBarberIds = new Set((input.activeBarbers ?? []).map((barber) => barber.id));
   const barberMap = new Map<
     string,
     {
@@ -285,13 +545,33 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
       noShowCount: number;
       revenueCents: number;
       occupiedMinutes: number;
+      active: boolean;
     }
   >();
+
+  // F3: sembrar todos los barberos activos aunque tengan 0 citas en el periodo.
+  for (const barber of input.activeBarbers ?? []) {
+    barberMap.set(barber.id, {
+      barberId: barber.id,
+      barberName: barber.name,
+      completedCount: 0,
+      noShowCount: 0,
+      revenueCents: 0,
+      occupiedMinutes: 0,
+      active: true,
+    });
+  }
+
   const clientAggMap = new Map<string, MetricsTopClientDto>();
 
   for (const appointment of input.appointments) {
     if (appointment.status === "CONFIRMED") {
       confirmedCount += 1;
+      const endsAtMs = appointment.endsAt?.getTime() ?? appointment.startsAt?.getTime();
+      if (endsAtMs !== undefined && endsAtMs <= nowMs) {
+        pendingCloseCount += 1;
+        pendingCloseRevenueCents += appointment.priceCents;
+      }
       if (appointment.startsAt && appointment.startsAt.getTime() >= nowMs) {
         projectedRevenueCents += appointment.priceCents;
       }
@@ -351,6 +631,15 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
 
     if (appointment.status !== "CANCELLED") {
       distinctClientIds.add(appointment.clientId);
+      inRangeAppointmentsCount.set(
+        appointment.clientId,
+        (inRangeAppointmentsCount.get(appointment.clientId) ?? 0) + 1,
+      );
+    }
+
+    const occupiesProductiveChairTime =
+      appointment.status === "CONFIRMED" || appointment.status === "COMPLETED";
+    if (occupiesProductiveChairTime) {
       occupiedMinutes += appointment.durationMin;
     }
 
@@ -362,6 +651,7 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
         noShowCount: 0,
         revenueCents: 0,
         occupiedMinutes: 0,
+        active: input.activeBarbers ? activeBarberIds.has(appointment.barberId) : true,
       };
       if (appointment.status === "COMPLETED") {
         b.completedCount += 1;
@@ -369,7 +659,7 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
       } else if (appointment.status === "NO_SHOW") {
         b.noShowCount += 1;
       }
-      if (appointment.status !== "CANCELLED") {
+      if (occupiesProductiveChairTime) {
         b.occupiedMinutes += appointment.durationMin;
       }
       barberMap.set(appointment.barberId, b);
@@ -389,15 +679,57 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     }
   }
 
+  // F3: acotar disponibilidad al tiempo transcurrido cuando `now` cae dentro del periodo
+  // y descontar bloqueos de barberos solapados con el horario abierto.
+  const isNowInsideRange = todayDate >= input.range.startDate && todayDate <= input.range.endDate;
+  const effectiveEndDateExclusive = isNowInsideRange
+    ? addBusinessDays(todayDate, 1)
+    : input.range.endDateExclusive;
+  const effectiveEndsAtMs = isNowInsideRange
+    ? zonedDateTimeToUtc(effectiveEndDateExclusive, "00:00", timeZone).getTime()
+    : input.range.endsAt.getTime();
+
+  const exceptionsByDate = new Map<string, CalendarExceptionLike>();
+  for (const item of input.exceptions) {
+    exceptionsByDate.set(item.date, item);
+  }
+
   const activeBarbersCount = Math.max(0, input.activeBarbersCount);
   const openMinutesPerBarber = computeAvailableMinutes(
     input.range.startDate,
-    input.range.endDateExclusive,
+    effectiveEndDateExclusive,
     input.businessHours,
     input.exceptions,
     1,
   );
-  const availableMinutes = openMinutesPerBarber * activeBarbersCount;
+  const blockedMinutesByBarber = computeBlockedMinutesByBarber(
+    input.barberBlocks ?? [],
+    input.range.startsAt.getTime(),
+    effectiveEndsAtMs,
+    input.businessHours,
+    exceptionsByDate,
+    timeZone,
+  );
+
+  let totalBlockedMinutes = 0;
+  if (activeBarbersCount > 0) {
+    if (input.activeBarbers !== undefined) {
+      for (const barber of input.activeBarbers) {
+        totalBlockedMinutes += Math.min(
+          openMinutesPerBarber,
+          blockedMinutesByBarber.get(barber.id) ?? 0,
+        );
+      }
+    } else {
+      for (const mins of blockedMinutesByBarber.values()) {
+        totalBlockedMinutes += Math.min(openMinutesPerBarber, mins);
+      }
+    }
+  }
+  const availableMinutes = Math.max(
+    0,
+    openMinutesPerBarber * activeBarbersCount - totalBlockedMinutes,
+  );
 
   const rawPercent = availableMinutes > 0 ? (occupiedMinutes / availableMinutes) * 100 : 0;
   const occupancyPercent = Math.min(100, Math.max(0, round1(rawPercent)));
@@ -417,22 +749,39 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
   const cancellationRatePercent =
     input.appointments.length > 0 ? round1((cancelledCount / input.appointments.length) * 100) : 0;
 
-  // Analítica de clientes (nuevos vs recurrentes y en riesgo > 30 días sin venir)
+  // Analítica de clientes (F2 paridad `AT_RISK` + F6 nuevos vs recurrentes en periodos largos)
   let newClientsCount = 0;
   let returningClientsCount = 0;
   const atRiskClients: MetricsAtRiskClientDto[] = [];
 
   if (input.allClientHistory && input.allClientHistory.length > 0) {
+    const rangeStartMs = input.range.startsAt.getTime();
+    const rangeEndMs = input.range.endsAt.getTime();
     const firstNonCancelled = new Map<string, number>();
+    const inRangeHistoryCount = new Map<string, number>();
     const lastCompleted = new Map<string, { name: string; ms: number }>();
     const upcomingClients = new Set<string>();
+    const clientMeta = new Map<
+      string,
+      { status: UserStatusDto; role: AppRole; phone: string | null }
+    >();
 
     for (const row of input.allClientHistory) {
+      if (!clientMeta.has(row.clientId)) {
+        clientMeta.set(row.clientId, {
+          status: row.clientStatus ?? "ACTIVE",
+          role: row.clientRole ?? "CLIENT",
+          phone: row.clientPhone ?? null,
+        });
+      }
       const ms = row.startsAt.getTime();
       if (row.status !== "CANCELLED") {
         const prev = firstNonCancelled.get(row.clientId);
         if (prev === undefined || ms < prev) {
           firstNonCancelled.set(row.clientId, ms);
+        }
+        if (ms >= rangeStartMs && ms < rangeEndMs) {
+          inRangeHistoryCount.set(row.clientId, (inRangeHistoryCount.get(row.clientId) ?? 0) + 1);
         }
       }
       if (row.status === "COMPLETED") {
@@ -445,11 +794,15 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
       }
     }
 
-    const rangeStartMs = input.range.startsAt.getTime();
-    const rangeEndMs = input.range.endsAt.getTime();
     for (const clientId of distinctClientIds) {
       const firstMs = firstNonCancelled.get(clientId);
-      if (firstMs !== undefined && firstMs >= rangeStartMs && firstMs < rangeEndMs) {
+      const visitsInRange = Math.max(
+        inRangeHistoryCount.get(clientId) ?? 0,
+        inRangeAppointmentsCount.get(clientId) ?? 0,
+      );
+      const isFirstInRange =
+        firstMs !== undefined && firstMs >= rangeStartMs && firstMs < rangeEndMs;
+      if (isFirstInRange && visitsInRange < 2) {
         newClientsCount += 1;
       } else {
         returningClientsCount += 1;
@@ -457,11 +810,22 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     }
 
     for (const [clientId, info] of lastCompleted.entries()) {
-      if (!upcomingClients.has(clientId) && nowMs - info.ms > AT_RISK_DAYS_MS) {
+      const meta = clientMeta.get(clientId);
+      if (
+        isAtRiskClient({
+          status: meta?.status ?? "ACTIVE",
+          role: meta?.role ?? "CLIENT",
+          hasCompleted: true,
+          lastCompletedMs: info.ms,
+          hasUpcoming: upcomingClients.has(clientId),
+          nowMs,
+        })
+      ) {
         atRiskClients.push({
           clientId,
           clientName: info.name,
           lastVisitAt: new Date(info.ms).toISOString(),
+          clientPhone: meta?.phone ?? null,
         });
       }
     }
@@ -477,18 +841,30 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     .slice(0, 5);
 
   const barberPerformance: MetricsBarberPerformanceDto[] = Array.from(barberMap.values())
-    .map((b) => ({
-      barberId: b.barberId,
-      barberName: b.barberName,
-      completedCount: b.completedCount,
-      noShowCount: b.noShowCount,
-      revenueCents: b.revenueCents,
-      occupancyPercent:
-        openMinutesPerBarber > 0
-          ? Math.min(100, Math.max(0, round1((b.occupiedMinutes / openMinutesPerBarber) * 100)))
-          : 0,
-    }))
-    .sort((a, b) => b.revenueCents - a.revenueCents || a.barberName.localeCompare(b.barberName));
+    .map((b) => {
+      const barberAvailableMinutes = Math.max(
+        0,
+        openMinutesPerBarber - (blockedMinutesByBarber.get(b.barberId) ?? 0),
+      );
+      return {
+        barberId: b.barberId,
+        barberName: b.barberName,
+        completedCount: b.completedCount,
+        noShowCount: b.noShowCount,
+        revenueCents: b.revenueCents,
+        occupancyPercent:
+          barberAvailableMinutes > 0
+            ? Math.min(100, Math.max(0, round1((b.occupiedMinutes / barberAvailableMinutes) * 100)))
+            : 0,
+        active: b.active,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.revenueCents - a.revenueCents ||
+        Number(b.active ?? false) - Number(a.active ?? false) ||
+        a.barberName.localeCompare(b.barberName),
+    );
 
   const topClients = Array.from(clientAggMap.values())
     .sort((a, b) => b.totalSpentCents - a.totalSpentCents || b.visitsCount - a.visitsCount)
@@ -534,5 +910,9 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     topServices,
     barberPerformance,
     series,
+    pendingCloseCount,
+    pendingCloseRevenueCents,
+    isPartialPeriod,
+    ...(previousCompareLabel !== undefined ? { previousCompareLabel } : {}),
   };
 }

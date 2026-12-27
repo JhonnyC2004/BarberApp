@@ -1,4 +1,4 @@
-import { AppointmentStatus, type Prisma } from "@prisma/client";
+import { AppointmentStatus, type Prisma, type Role, type UserStatus } from "@prisma/client";
 import type { AppointmentScope, AppointmentSortOrder } from "../../shared/contracts.js";
 import { businessDayRange } from "../calendar/calendar.js";
 import { prisma } from "../db/prisma.js";
@@ -297,6 +297,7 @@ export interface AppointmentMetricsRecord {
   serviceName: string;
   items?: AppointmentMetricsItemRecord[];
   startsAt: Date;
+  endsAt: Date;
   status: AppointmentStatus;
   durationMin: number;
   priceCents: number;
@@ -321,6 +322,7 @@ export async function findAppointmentsForMetrics(
       barberId: true,
       serviceId: true,
       startsAt: true,
+      endsAt: true,
       status: true,
       durationMin: true,
       priceCents: true,
@@ -353,16 +355,20 @@ export async function findAppointmentsForMetrics(
       priceCents: item.priceCents,
     })),
     startsAt: row.startsAt,
+    endsAt: row.endsAt,
     status: row.status,
     durationMin: row.durationMin,
     priceCents: row.priceCents,
   }));
 }
 
-/** Resumen de citas por cliente para `ClientsPanel` y analítica de retención (INC-25/28). */
+/** Resumen de citas por cliente para `ClientsPanel` y analítica de retención (INC-25/28 / F2). */
 export interface ClientAppointmentAggregateRow {
   clientId: string;
   clientName: string;
+  clientStatus?: UserStatus;
+  clientRole?: Role;
+  clientPhone?: string | null;
   status: AppointmentStatus;
   startsAt: Date;
   priceCents: number;
@@ -379,12 +385,15 @@ export async function findAllAppointmentsForClientStats(
       status: true,
       startsAt: true,
       priceCents: true,
-      client: { select: { name: true } },
+      client: { select: { name: true, status: true, role: true, phone: true } },
     },
   });
   return rows.map((row) => ({
     clientId: row.clientId,
     clientName: row.client.name,
+    clientStatus: row.client.status,
+    clientRole: row.client.role,
+    clientPhone: row.client.phone ?? null,
     status: row.status,
     startsAt: row.startsAt,
     priceCents: row.priceCents,

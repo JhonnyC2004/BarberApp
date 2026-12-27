@@ -18,6 +18,7 @@ import {
 } from "../appointments/queries.js";
 import { auth } from "../auth/auth.js";
 import { requireRole } from "../auth/session.js";
+import { isAtRiskClient } from "../metrics/metrics.js";
 import { ApiError } from "../shared/errors.js";
 import { validateBody, validateParams, validateQuery } from "../shared/validation.js";
 import {
@@ -39,8 +40,6 @@ import {
   type UpdateUserStatusInput,
 } from "./schemas.js";
 
-const AT_RISK_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
 function computeClientTag(
   client: AdminClientRecord,
   stats: {
@@ -54,10 +53,14 @@ function computeClientTag(
     return "INACTIVE";
   }
   if (
-    stats.completedCount > 0 &&
-    !stats.hasUpcoming &&
-    stats.lastVisitMs !== null &&
-    nowMs - stats.lastVisitMs > AT_RISK_DAYS_MS
+    isAtRiskClient({
+      status: client.status,
+      role: "CLIENT",
+      hasCompleted: stats.completedCount > 0,
+      lastCompletedMs: stats.lastVisitMs,
+      hasUpcoming: stats.hasUpcoming,
+      nowMs,
+    })
   ) {
     return "AT_RISK";
   }

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MetricsSeriesPointDto } from "../../../../shared/contracts";
 import { formatMoney } from "../../format";
 import {
   delayClass,
   FOCUS_RING,
   formatAxisMoney,
+  fullBucketLabel,
   niceAxisMaxCents,
   topRoundedBarPath,
 } from "./metricsFormat";
@@ -56,50 +57,104 @@ export function AnimatedBar({
 
 /**
  * Gráfico SVG comparativo Ingresos (azul) vs. Gastos (rojo), 100 % CSP-safe:
- * - Eje Y fijo a la izquierda con marcas `0`, punto medio y máximo redondeado.
- * - Barras con tope redondeado y base plana (escala uniforme sin deformación).
- * - Scroll horizontal suave solo en vista anual (`> 7` puntos) en móvil.
- * - Selección táctil y por teclado por tramo + tabla `sr-only` para lectores de pantalla.
+ * - Rejilla 2×2 que alinea el eje Y exclusivamente con la altura del SVG (`F12`).
+ * - Barras con tope redondeado y base plana, sin scroll horizontal en ningún viewport (`F1`).
+ * - Selección táctil y por teclado (`Escape` limpia) + tabla `sr-only` para lectores de pantalla.
  */
 export function RevenueExpensesChart({ series }: { series: ReadonlyArray<MetricsSeriesPointDto> }) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const rawMax = Math.max(...series.flatMap((d) => [d.revenueCents, d.expensesCents]), 1);
   const axisMax = niceAxisMaxCents(rawMax);
   const count = Math.max(series.length, 1);
-  const needsHorizontalScroll = series.length > 7;
-  const width = needsHorizontalScroll ? 560 : 460;
-  const height = needsHorizontalScroll ? 196 : 172;
-  const padTop = 6;
-  const baselineY = height - 1;
+  const isAnnual = series.length > 7;
+  const svgWidth = isAnnual ? 560 : 460;
+  const svgHeight = isAnnual ? 196 : 172;
+  const padTop = 8;
+  const baselineY = svgHeight - 8;
   const plotH = baselineY - padTop;
-  const groupW = width / count;
+  const groupW = svgWidth / count;
   const barW = Math.min(26, groupW * 0.3);
   const gap = Math.min(4, Math.max(2, groupW * 0.05));
+
+  // Auto-scroll en móvil anual hacia el último mes con movimiento para evitar abrir en blanco (`F17` + `F1`).
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!isAnnual || !el) {
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) {
+      return;
+    }
+    let lastActiveIdx = -1;
+    for (let i = series.length - 1; i >= 0; i -= 1) {
+      const point = series[i];
+      if (point && (point.revenueCents > 0 || point.expensesCents > 0)) {
+        lastActiveIdx = i;
+        break;
+      }
+    }
+    if (lastActiveIdx >= 0) {
+      const targetCenter = ((lastActiveIdx + 0.5) / Math.max(series.length, 1)) * el.scrollWidth;
+      el.scrollLeft = Math.max(0, Math.min(maxScroll, targetCenter - el.clientWidth * 0.72));
+    }
+  }, [isAnnual, series]);
 
   const activeIdx = selectedIdx !== null && selectedIdx < series.length ? selectedIdx : null;
   const activePoint = activeIdx !== null ? (series[activeIdx] ?? null) : null;
   const activeNet = activePoint ? activePoint.revenueCents - activePoint.expensesCents : 0;
 
   return (
-    <figure className="m-0 space-y-2.5">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-stretch gap-2.5">
-        <div
-          aria-hidden="true"
-          className={`flex flex-col justify-between pt-1 text-right text-[11px] font-medium leading-none tabular-nums text-brand-ink/60 ${
-            needsHorizontalScroll ? "pb-12" : "pb-11"
-          }`}
-        >
-          <span>{formatAxisMoney(axisMax)}</span>
-          <span>{formatAxisMoney(Math.round(axisMax / 2))}</span>
-          <span>$0</span>
-        </div>
+    <figure
+      className="m-0 space-y-2.5"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && activeIdx !== null) {
+          setSelectedIdx(null);
+        }
+      }}
+    >
+      <figcaption className="sr-only">
+        Gráfico comparativo de ingresos y gastos por tramo del periodo en dólares estadounidenses.
+      </figcaption>
 
-        <div className={needsHorizontalScroll ? "overflow-x-auto pb-1" : "min-w-0"}>
-          <div className={needsHorizontalScroll ? "min-w-[440px]" : "w-full"}>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5">
+        {/* Eje Y en SVG con altura fija acoplada al área de trazado (`F18`: alineación al píxel) */}
+        <svg
+          viewBox={`0 0 56 ${svgHeight}`}
+          aria-hidden="true"
+          className={`block w-12 shrink-0 sm:w-14 ${isAnnual ? "h-[196px]" : "h-[172px]"}`}
+        >
+          {[0, 0.5, 1].map((tick) => {
+            const y = padTop + plotH * tick;
+            const value = tick === 1 ? 0 : Math.round(axisMax * (1 - tick));
+            return (
+              <text
+                key={tick}
+                x="52"
+                y={y}
+                textAnchor="end"
+                dominantBaseline="middle"
+                fontSize={isAnnual ? "12" : "11"}
+                fontWeight="600"
+                className="fill-brand-ink/60 tabular-nums"
+              >
+                {formatAxisMoney(value)}
+              </text>
+            );
+          })}
+        </svg>
+
+        <div
+          ref={scrollContainerRef}
+          className={isAnnual ? "overflow-x-auto pb-1 sm:overflow-visible sm:pb-0" : "min-w-0"}
+        >
+          <div className={isAnnual ? "min-w-[432px] sm:min-w-0" : "w-full"}>
             <svg
-              viewBox={`0 0 ${width} ${height}`}
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              preserveAspectRatio="none"
               aria-hidden="true"
-              className="block h-auto w-full"
+              className={`block w-full ${isAnnual ? "h-[196px]" : "h-[172px]"}`}
             >
               {[0, 0.5].map((tick) => {
                 const y = padTop + plotH * tick;
@@ -108,9 +163,10 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
                     key={tick}
                     x1="0"
                     y1={y}
-                    x2={width}
+                    x2={svgWidth}
                     y2={y}
                     strokeDasharray="4 4"
+                    vectorEffect="non-scaling-stroke"
                     className="stroke-brand-border"
                   />
                 );
@@ -118,9 +174,10 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
               <line
                 x1="0"
                 y1={baselineY}
-                x2={width}
+                x2={svgWidth}
                 y2={baselineY}
-                className="stroke-brand-ink/20"
+                vectorEffect="non-scaling-stroke"
+                className="stroke-brand-ink/45"
               />
               {series.map((point, index) => {
                 const cx = index * groupW + groupW / 2;
@@ -129,12 +186,15 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
                 const dc = delayClass(index);
                 const isSelected = activeIdx === index;
                 const isDimmed = activeIdx !== null && !isSelected;
+                const fullLabel = fullBucketLabel(point.label, isAnnual);
 
                 return (
                   <g
                     key={`${point.label}-${index}`}
                     onClick={() => setSelectedIdx(isSelected ? null : index)}
-                    className="cursor-pointer"
+                    className={`cursor-pointer transition-opacity duration-150 ${
+                      isDimmed ? "opacity-55" : ""
+                    }`}
                   >
                     <rect
                       x={index * groupW + 2}
@@ -142,26 +202,26 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
                       width={Math.max(0, groupW - 4)}
                       height={baselineY}
                       rx="6"
-                      className={isSelected ? "fill-brand-blue/8" : "fill-transparent"}
+                      className={
+                        isSelected
+                          ? "fill-brand-blue/10"
+                          : "fill-transparent transition-colors duration-150 hover:fill-brand-blue/5"
+                      }
                     />
                     {point.revenueCents > 0 && (
                       <path
                         d={topRoundedBarPath(cx - barW - gap / 2, baselineY - revH, barW, revH, 4)}
-                        className={`chart-bar-y fill-brand-blue transition-opacity duration-150 ${dc} ${
-                          isDimmed ? "opacity-40" : ""
-                        }`}
+                        className={`chart-bar-y fill-brand-blue ${dc}`}
                       >
-                        <title>{`${point.label} · Ingresos ${formatMoney(point.revenueCents)}`}</title>
+                        <title>{`${fullLabel} · Ingresos ${formatMoney(point.revenueCents)}`}</title>
                       </path>
                     )}
                     {point.expensesCents > 0 && (
                       <path
                         d={topRoundedBarPath(cx + gap / 2, baselineY - expH, barW, expH, 4)}
-                        className={`chart-bar-y fill-brand-red transition-opacity duration-150 ${dc} ${
-                          isDimmed ? "opacity-40" : ""
-                        }`}
+                        className={`chart-bar-y fill-brand-red ${dc}`}
                       >
-                        <title>{`${point.label} · Gastos ${formatMoney(point.expensesCents)}`}</title>
+                        <title>{`${fullLabel} · Gastos ${formatMoney(point.expensesCents)}`}</title>
                       </path>
                     )}
                   </g>
@@ -172,21 +232,26 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
             <div
               role="group"
               aria-label="Seleccionar tramo del periodo"
-              className={`mt-1.5 grid h-9 items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}
+              className={`mt-1.5 grid items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}
             >
               {series.map((point, index) => {
                 const isSelected = activeIdx === index;
+                const fullLabel = fullBucketLabel(point.label, isAnnual);
+                const netCents = point.revenueCents - point.expensesCents;
+
                 return (
                   <button
                     key={`${point.label}-${index}`}
                     type="button"
                     aria-pressed={isSelected}
-                    aria-label={`${point.label}: ingresos ${formatMoney(point.revenueCents)}, gastos ${formatMoney(point.expensesCents)}`}
+                    aria-label={`${fullLabel}: ingresos ${formatMoney(point.revenueCents)}, gastos ${formatMoney(point.expensesCents)}, balance ${formatMoney(netCents)}${point.isFuture ? " (tramo futuro)" : ""}`}
                     onClick={() => setSelectedIdx(isSelected ? null : index)}
-                    className={`tactile-press mx-0.5 flex h-9 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold ${FOCUS_RING} ${
+                    className={`tactile-press mx-0.5 flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold sm:min-h-9 ${FOCUS_RING} ${
                       isSelected
                         ? "bg-brand-ink text-brand-white"
-                        : "bg-transparent text-brand-ink/70 hover:bg-brand-surface hover:text-brand-ink"
+                        : point.isFuture
+                          ? "bg-transparent text-brand-ink opacity-60 hover:bg-brand-surface hover:opacity-85"
+                          : "bg-transparent text-brand-ink/70 hover:bg-brand-surface hover:text-brand-ink"
                     }`}
                   >
                     <span className="truncate">{point.label}</span>
@@ -200,12 +265,17 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
 
       <div
         aria-live="polite"
-        className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-brand-border bg-brand-surface px-3 py-2 text-xs"
+        className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl border border-brand-border bg-brand-surface px-3 py-2 text-xs"
       >
         {activePoint ? (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-              <strong className="font-extrabold text-brand-ink">{activePoint.label}</strong>
+              <strong className="font-extrabold text-brand-ink">
+                {fullBucketLabel(activePoint.label, isAnnual)}
+              </strong>
+              {activePoint.isFuture && (
+                <span className="font-medium text-brand-ink/65">· Próximo</span>
+              )}
               <span className="font-semibold text-brand-blue">
                 {`Ingresos ${formatMoney(activePoint.revenueCents)}`}
               </span>
@@ -223,16 +293,13 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
             <button
               type="button"
               onClick={() => setSelectedIdx(null)}
-              className={`cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 text-xs font-bold text-brand-ink/65 hover:text-brand-ink ${FOCUS_RING}`}
+              className={`tactile-press min-h-11 cursor-pointer rounded-lg border border-brand-control-border bg-brand-white px-3 py-1.5 text-xs font-bold text-brand-ink hover:border-brand-ink/60 sm:min-h-8 ${FOCUS_RING}`}
             >
               Limpiar
             </button>
           </>
         ) : (
           <span className="text-brand-ink/65">
-            {needsHorizontalScroll && (
-              <span className="sm:hidden">Desliza para ver los 12 meses · </span>
-            )}
             Toca o selecciona un tramo del gráfico para ver sus cifras exactas.
           </span>
         )}
@@ -245,14 +312,16 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
             <th scope="col">Tramo</th>
             <th scope="col">Ingresos</th>
             <th scope="col">Gastos</th>
+            <th scope="col">Balance</th>
           </tr>
         </thead>
         <tbody>
           {series.map((point, index) => (
             <tr key={`${point.label}-${index}`}>
-              <th scope="row">{point.label}</th>
+              <th scope="row">{fullBucketLabel(point.label, isAnnual)}</th>
               <td>{formatMoney(point.revenueCents)}</td>
               <td>{formatMoney(point.expensesCents)}</td>
+              <td>{formatMoney(point.revenueCents - point.expensesCents)}</td>
             </tr>
           ))}
         </tbody>

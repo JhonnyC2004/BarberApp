@@ -36,12 +36,21 @@ export const EXPENSE_CATEGORY_META: Record<
 };
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "w-full rounded-xl border border-brand-ink/45 bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
-export function ExpensesPanel() {
+export interface ExpensesPanelProps {
+  /** Mes inicial `YYYY-MM` al navegar desde el dashboard de métricas. */
+  initialMonth?: string;
+  /** Categoría inicial para prefiltrar el listado de gastos. */
+  initialCategory?: ExpenseCategory | "ALL";
+}
+
+export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelProps) {
   const initialDate = toBusinessDate(new Date());
-  const [month, setMonth] = useState<string>(() => initialDate.slice(0, 7));
-  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "ALL">("ALL");
+  const [month, setMonth] = useState<string>(() => initialMonth || initialDate.slice(0, 7));
+  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "ALL">(
+    () => initialCategory ?? "ALL",
+  );
   const [expenses, setExpenses] = useState<ExpenseDto[]>([]);
   const [totalAmountCents, setTotalAmountCents] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -70,6 +79,18 @@ export function ExpensesPanel() {
       setLoading(false);
     }
   }, [month, categoryFilter]);
+
+  useEffect(() => {
+    if (initialMonth) {
+      setMonth(initialMonth);
+    }
+  }, [initialMonth]);
+
+  useEffect(() => {
+    if (initialCategory !== undefined) {
+      setCategoryFilter(initialCategory);
+    }
+  }, [initialCategory]);
 
   useEffect(() => {
     reload().catch((error: unknown) => {
@@ -322,10 +343,10 @@ export function ExpensesPanel() {
           type="button"
           aria-pressed={categoryFilter === "ALL"}
           onClick={() => setCategoryFilter("ALL")}
-          className={`tactile-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+          className={`tactile-press inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
             categoryFilter === "ALL"
               ? "border-brand-ink bg-brand-ink text-brand-white"
-              : "border-brand-border bg-brand-white text-brand-ink/70 hover:text-brand-ink"
+              : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
           }`}
         >
           Todas
@@ -336,10 +357,10 @@ export function ExpensesPanel() {
             type="button"
             aria-pressed={categoryFilter === item}
             onClick={() => setCategoryFilter(item)}
-            className={`tactile-press cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold ${
+            className={`tactile-press inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
               categoryFilter === item
                 ? "border-brand-ink bg-brand-ink text-brand-white"
-                : "border-brand-border bg-brand-white text-brand-ink/70 hover:text-brand-ink"
+                : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
             }`}
           >
             {EXPENSE_CATEGORY_META[item].label}

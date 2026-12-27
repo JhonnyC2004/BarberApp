@@ -5,13 +5,14 @@ import {
   findAppointmentsForMetrics,
 } from "../appointments/queries.js";
 import { requireRole } from "../auth/session.js";
+import { findAllBarberBlocksInRange } from "../blocks/queries.js";
 import { businessDateFromUtcDate, businessDateInTimeZone } from "../calendar/calendar.js";
 import { findCalendarExceptionsInRange } from "../calendar/queries.js";
 import { findExpensesInRange } from "../expenses/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { validateQuery } from "../shared/validation.js";
 import { listActiveBarbers } from "../users/queries.js";
-import { computeMetrics, resolveMetricsRange, resolvePreviousMetricsRange } from "./metrics.js";
+import { computeMetrics, resolveMetricsRange, resolvePreviousComparisonRange } from "./metrics.js";
 import { metricsQuerySchema, type MetricsQuery } from "./schemas.js";
 
 export interface AdminMetricsRouterOptions {
@@ -35,17 +36,25 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
       const now = new Date();
       const anchorDate = query.anchorDate ?? businessDateInTimeZone(now, config.timezone);
       const range = resolveMetricsRange(query.period, anchorDate, config.timezone);
-      const prevRange = resolvePreviousMetricsRange(range, config.timezone);
+      const prevComparison = resolvePreviousComparisonRange(range, now, config.timezone);
 
-      const [appointments, prevAppointments, exceptions, activeBarbers, expenses, clientHistory] =
-        await Promise.all([
-          findAppointmentsForMetrics(range.startsAt, range.endsAt),
-          findAppointmentsForMetrics(prevRange.startsAt, prevRange.endsAt),
-          findCalendarExceptionsInRange(range.startDate, range.endDateExclusive),
-          listActiveBarbers(),
-          findExpensesInRange(range.startDate, range.endDateExclusive),
-          findAllAppointmentsForClientStats(),
-        ]);
+      const [
+        appointments,
+        prevAppointments,
+        exceptions,
+        activeBarbers,
+        barberBlocks,
+        expenses,
+        clientHistory,
+      ] = await Promise.all([
+        findAppointmentsForMetrics(range.startsAt, range.endsAt),
+        findAppointmentsForMetrics(prevComparison.startsAt, prevComparison.endsAt),
+        findCalendarExceptionsInRange(range.startDate, range.endDateExclusive),
+        listActiveBarbers(),
+        findAllBarberBlocksInRange(range.startsAt, range.endsAt),
+        findExpensesInRange(range.startDate, range.endDateExclusive),
+        findAllAppointmentsForClientStats(),
+      ]);
 
       const previousRevenueCents = prevAppointments.reduce(
         (sum, item) => (item.status === "COMPLETED" ? sum + item.priceCents : sum),
@@ -63,9 +72,12 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
         })),
         appointments,
         activeBarbersCount: activeBarbers.length,
+        activeBarbers: activeBarbers.map((barber) => ({ id: barber.id, name: barber.name })),
+        barberBlocks,
         timeZone: config.timezone,
         now,
         previousRevenueCents,
+        previousCompareLabel: prevComparison.compareLabel,
         expenses,
         allClientHistory: clientHistory,
       });

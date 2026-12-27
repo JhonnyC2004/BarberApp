@@ -30,6 +30,23 @@ const TAG_META: Record<ClientSegmentTag, { label: string; variant: BadgeVariant 
   REGULAR: { label: "Regular", variant: "neutral" },
 };
 
+const USER_STATUS_LABELS: Record<UserStatusDto, string> = {
+  ACTIVE: "Activo",
+  INACTIVE: "Inactivo",
+};
+
+const SEGMENT_FILTER_CHIPS: ReadonlyArray<{
+  id: ClientSegmentTag | "ALL";
+  label: string;
+}> = [
+  { id: "ALL", label: "Todos" },
+  { id: "AT_RISK", label: "En riesgo" },
+  { id: "VIP", label: "VIP" },
+  { id: "FREQUENT", label: "Frecuentes" },
+  { id: "NEW", label: "Nuevos" },
+  { id: "REGULAR", label: "Regulares" },
+];
+
 const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CONFIRMED: "Confirmada",
   COMPLETED: "Completada",
@@ -40,9 +57,17 @@ const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
 export interface ClientsPanelProps {
   /** Filtro de segmento inicial (p. ej. `"AT_RISK"` al navegar desde el dashboard). */
   initialTag?: ClientSegmentTag | "ALL";
+  /** ID de cliente cuya ficha debe abrirse automáticamente al entrar desde otra vista. */
+  initialClientId?: string | null;
+  /** Callback opcional invocado una vez que `initialClientId` fue atendido. */
+  onInitialClientHandled?: () => void;
 }
 
-export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
+export function ClientsPanel({
+  initialTag = "ALL",
+  initialClientId = null,
+  onInitialClientHandled,
+}: ClientsPanelProps) {
   const [clients, setClients] = useState<AdminClientSummaryDto[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusDto | "ALL">("ALL");
@@ -51,9 +76,15 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminClientDetailDto | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<AdminClientSummaryDto | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const handledClientIdRef = useRef<string | null>(null);
+  const onInitialClientHandledRef = useRef(onInitialClientHandled);
+
+  useEffect(() => {
+    onInitialClientHandledRef.current = onInitialClientHandled;
+  }, [onInitialClientHandled]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -90,8 +121,8 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
     }
   }, [detail]);
 
-  async function openDetail(id: string) {
-    setDetailLoading(true);
+  const openDetail = useCallback(async (id: string) => {
+    setDetailLoadingId(id);
     setNotice(null);
     try {
       const response = await api.adminClientDetail(id);
@@ -99,9 +130,22 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
     } catch (error) {
       setNotice(noticeFromError(error, "No se pudo cargar la ficha del cliente"));
     } finally {
-      setDetailLoading(false);
+      setDetailLoadingId((current) => (current === id ? null : current));
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!initialClientId) {
+      handledClientIdRef.current = null;
+      return;
+    }
+    if (handledClientIdRef.current === initialClientId) {
+      return;
+    }
+    handledClientIdRef.current = initialClientId;
+    void openDetail(initialClientId);
+    onInitialClientHandledRef.current?.();
+  }, [initialClientId, openDetail]);
 
   async function executeToggleStatus(client: AdminClientSummaryDto) {
     const next: UserStatusDto = client.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
@@ -154,7 +198,7 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
         <div className="flex flex-col gap-2 sm:flex-row">
           <div className="relative flex flex-1 items-center">
             <Search
-              className="pointer-events-none absolute left-3 h-4 w-4 text-brand-ink/50"
+              className="pointer-events-none absolute left-3 h-4 w-4 text-brand-ink/60"
               aria-hidden="true"
             />
             <input
@@ -162,15 +206,15 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
               aria-label="Buscar clientes"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar por nombre, @usuario o teléfono..."
-              className="w-full rounded-xl border border-brand-border bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/45 focus:border-brand-blue focus:bg-brand-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+              placeholder="Nombre, @usuario o teléfono"
+              className="min-h-11 w-full rounded-xl border border-brand-ink/45 bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:bg-brand-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20 sm:min-h-9"
             />
           </div>
 
           <div
             role="group"
             aria-label="Filtrar clientes por estado"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-brand-ink/45 bg-brand-surface p-1"
           >
             {(
               [
@@ -184,16 +228,41 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
                 type="button"
                 aria-pressed={statusFilter === opt.id}
                 onClick={() => setStatusFilter(opt.id)}
-                className={`tactile-press cursor-pointer rounded-lg border-0 px-3 py-1.5 text-xs font-bold ${
+                className={`tactile-press min-h-11 cursor-pointer rounded-lg border-0 px-3 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-9 ${
                   statusFilter === opt.id
                     ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
-                    : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
+                    : "bg-transparent text-brand-ink/70 hover:text-brand-ink"
                 }`}
               >
                 {opt.label}
               </button>
             ))}
           </div>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filtrar clientes por segmento"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {SEGMENT_FILTER_CHIPS.map((chip) => {
+            const active = tagFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setTagFilter(chip.id)}
+                className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+                  active
+                    ? "border-brand-ink bg-brand-ink text-brand-white"
+                    : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
 
         {tagFilter !== "ALL" && (
@@ -215,7 +284,24 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
 
       {notice && (
         <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
-          {notice.text}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{notice.text}</span>
+            {notice.kind === "error" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setNotice(null);
+                  reload().catch((error: unknown) => {
+                    setNotice(noticeFromError(error, "No se pudo cargar el listado de clientes"));
+                  });
+                }}
+                className="rounded-lg"
+              >
+                Reintentar
+              </Button>
+            )}
+          </div>
         </Alert>
       )}
 
@@ -263,7 +349,7 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
                           </strong>
                           <Badge variant={tag.variant}>{tag.label}</Badge>
                           <Badge variant={client.status === "ACTIVE" ? "blue" : "red"}>
-                            {client.status}
+                            {USER_STATUS_LABELS[client.status]}
                           </Badge>
                         </div>
                         <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-brand-ink/65">
@@ -296,9 +382,9 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
                         <Button
                           variant="secondary"
                           size="sm"
-                          loading={detailLoading}
+                          loading={detailLoadingId === client.id}
                           onClick={() => void openDetail(client.id)}
-                          className="rounded-xl"
+                          className="min-h-11 rounded-xl sm:min-h-9"
                         >
                           Ver ficha
                         </Button>
@@ -308,16 +394,14 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
                           loading={isBusy}
                           disabled={busyId !== null}
                           onClick={() => setConfirmToggle(client)}
-                          className="rounded-xl"
+                          className="min-h-11 rounded-xl sm:min-h-9"
                         >
                           {client.status === "ACTIVE" ? (
                             <UserX className="h-3.5 w-3.5" aria-hidden="true" />
                           ) : (
                             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                           )}
-                          <span className="sr-only">
-                            {client.status === "ACTIVE" ? "Desactivar" : "Activar"}
-                          </span>
+                          <span>{client.status === "ACTIVE" ? "Desactivar" : "Activar"}</span>
                         </Button>
                       </div>
                     </div>
@@ -339,8 +423,9 @@ export function ClientsPanel({ initialTag = "ALL" }: ClientsPanelProps) {
               setDetail(null);
             }
           }}
-          className="dialog-surface w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-3xl border border-t-4 border-brand-border border-t-brand-blue bg-brand-white p-0 text-brand-ink shadow-2xl"
+          className="dialog-surface m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-3xl border border-brand-border bg-brand-white p-0 text-brand-ink shadow-2xl"
         >
+          <div className="h-1 w-full bg-brand-blue" aria-hidden="true" />
           <div className="space-y-4 p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">

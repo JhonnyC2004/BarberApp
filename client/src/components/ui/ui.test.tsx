@@ -27,7 +27,8 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(primary).not.toContain("style=");
 
     const secondary = renderToString(<Button variant="secondary">Volver</Button>);
-    expect(secondary).toContain("border-brand-border");
+    expect(secondary).toContain("border-brand-control-border");
+    expect(secondary).toContain("hover:border-brand-ink/60");
 
     const danger = renderToString(<Button variant="danger">Eliminar</Button>);
     expect(danger).toContain("bg-brand-red");

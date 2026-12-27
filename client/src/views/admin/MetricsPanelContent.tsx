@@ -3,10 +3,13 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   BarChart3,
-  Calendar,
+  ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Clock,
   DollarSign,
   Gauge,
+  MessageCircle,
   Minus,
   ReceiptText,
   RefreshCw,
@@ -16,7 +19,10 @@ import {
 import { useId, type ReactNode } from "react";
 import type {
   AdminMetricsDto,
+  AppointmentStatusDto,
   ClientSegmentTag,
+  ExpenseCategory,
+  MetricsExpenseCategoryDto,
   MetricsPeriod,
 } from "../../../../shared/contracts";
 import { Alert, Badge, BarberAvatar, Button, Card, Skeleton } from "../../components/ui";
@@ -26,14 +32,41 @@ import { EXPENSE_CATEGORY_META } from "./ExpensesPanel";
 import {
   FOCUS_RING,
   formatPercent,
+  formatPeriodTitle,
   formatRange,
   PERIOD_OPTIONS,
   plural,
   PREV_PERIOD_LABEL,
+  shiftAnchorByPeriod,
 } from "./metricsFormat";
 import { AnimatedBar, RevenueExpensesChart } from "./RevenueExpensesChart";
 
-/** Enlace de sección hacia otra pestaña del panel, con alineación óptica y tono por superficie. */
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Título legible mientras no existen métricas cargadas para la selección actual. */
+function fallbackPeriodTitle(period: MetricsPeriod, anchorDate: string): string {
+  if (period !== "week") {
+    return formatPeriodTitle(period, anchorDate, anchorDate);
+  }
+  const match = ISO_DATE_RE.exec(anchorDate);
+  if (!match) {
+    return anchorDate;
+  }
+  const anchor = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (Number.isNaN(anchor.getTime())) {
+    return anchorDate;
+  }
+  const dayFromMonday = (anchor.getUTCDay() + 6) % 7;
+  const monday = new Date(anchor.getTime());
+  monday.setUTCDate(anchor.getUTCDate() - dayFromMonday);
+  const sunday = new Date(monday.getTime());
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  const toIso = (date: Date) =>
+    `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  return formatPeriodTitle("week", toIso(monday), toIso(sunday));
+}
+
+/** Enlace de sección hacia otra pestaña del panel, con área táctil >= 44px en móvil (`F13`) y contraste WCAG (`F27`). */
 function SectionLink({
   onClick,
   align = "right",
@@ -48,14 +81,14 @@ function SectionLink({
   const alignClass = align === "right" ? "-mr-2" : align === "left" ? "-ml-2" : "";
   const toneClass =
     tone === "red"
-      ? "text-brand-red-dark hover:bg-brand-red/10 hover:text-brand-red"
+      ? "text-brand-red-dark hover:bg-brand-red/10 hover:text-brand-red-dark"
       : "text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark";
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`tactile-press -my-1 inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs font-bold ${alignClass} ${toneClass} ${FOCUS_RING}`}
+      className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-0.5 rounded-lg border-0 bg-transparent px-2 text-xs font-bold sm:min-h-8 ${alignClass} ${toneClass} ${FOCUS_RING}`}
     >
       {children}
       <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -73,7 +106,7 @@ function SectionHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <div className="min-w-0">
         <h4 className="titular m-0 text-lg text-brand-ink">{title}</h4>
         {description && <p className="m-0 mt-1 text-xs text-brand-ink/65">{description}</p>}
@@ -103,7 +136,7 @@ function KpiCard({
   dark = false,
 }: {
   label: string;
-  adornment: ReactNode;
+  adornment?: ReactNode;
   value: string;
   valueClassName: string;
   meta?: ReactNode;
@@ -130,21 +163,20 @@ function KpiCard({
       </div>
       <p className={`titular m-0 text-2xl tabular-nums xl:text-3xl ${valueClassName}`}>{value}</p>
       {meta}
-      <p
-        className={`m-0 mt-auto text-xs tabular-nums ${
-          dark ? "text-brand-white/75" : "text-brand-ink/70"
+      <div
+        className={`mt-auto text-xs tabular-nums ${
+          dark ? "text-brand-white/80" : "text-brand-ink/70"
         }`}
       >
         {footnote}
-      </p>
+      </div>
     </Card>
   );
 }
 
 function MetricsSkeleton() {
   return (
-    <div className="space-y-4" role="status" aria-live="polite">
-      <span className="sr-only">Cargando métricas...</span>
+    <div className="space-y-4" aria-hidden="true">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
           <Card key={index} padding="md" radius="2xl" elevation="card" className="space-y-3">
@@ -184,8 +216,12 @@ export interface MetricsPanelContentProps {
   onAnchorDateChange: (date: string) => void;
   onSelectToday: () => void;
   onRefresh: () => void;
-  onOpenClients?: (initialTag?: ClientSegmentTag) => void;
-  onOpenExpenses?: () => void;
+  onOpenClients?: (initialTag?: ClientSegmentTag, clientId?: string) => void;
+  onOpenExpenses?: (month?: string, category?: ExpenseCategory) => void;
+  onOpenAppointments?: (options?: {
+    pendingClose?: boolean;
+    status?: AppointmentStatusDto;
+  }) => void;
 }
 
 /** Presentacional: permite probar cada estado del dashboard por SSR sin ejecutar efectos. */
@@ -202,6 +238,7 @@ export function MetricsPanelContent({
   onRefresh,
   onOpenClients,
   onOpenExpenses,
+  onOpenAppointments,
 }: MetricsPanelContentProps) {
   const periodLabelId = useId();
   const totalClientsActive = metrics ? metrics.newClientsCount + metrics.returningClientsCount : 0;
@@ -215,9 +252,21 @@ export function MetricsPanelContent({
   const totalSeriesExpenses = metrics?.series.reduce((sum, p) => sum + p.expensesCents, 0) ?? 0;
   const hasSeriesData = totalSeriesRevenue > 0 || totalSeriesExpenses > 0;
   const isLoss = (metrics?.netProfitCents ?? 0) < 0;
+
+  const pendingCloseCount = metrics?.pendingCloseCount ?? 0;
+  const pendingCloseRevenueCents = metrics?.pendingCloseRevenueCents ?? 0;
+  const hasPendingClose = pendingCloseCount > 0;
+  const atRiskClientsPreview = metrics ? metrics.atRiskClients.slice(0, 5) : [];
+  const hasAtRisk = (metrics?.atRiskClientsCount ?? 0) > 0;
+  const showAttentionToday = hasPendingClose || hasAtRisk;
   const hiddenAtRisk = metrics
-    ? Math.max(0, metrics.atRiskClientsCount - metrics.atRiskClients.length)
+    ? Math.max(0, metrics.atRiskClientsCount - atRiskClientsPreview.length)
     : 0;
+
+  const topExpenses = metrics ? metrics.expensesByCategory.slice(0, 4) : [];
+  const restExpenses = metrics ? metrics.expensesByCategory.slice(4) : [];
+  const restExpensesSum = restExpenses.reduce((sum, item) => sum + item.amountCents, 0);
+  const activeMonth = anchorDate.slice(0, 7);
 
   // Comprueba si los datos en pantalla corresponden al periodo y fecha actualmente seleccionados.
   const metricsMatchSelection = Boolean(
@@ -236,34 +285,98 @@ export function MetricsPanelContent({
   // Detecta si tras un error los datos visibles corresponden a otro periodo o fecha.
   const isStaleRangeError = Boolean(notice?.kind === "error" && metrics && !metricsMatchSelection);
 
+  const periodTitle =
+    metrics && metricsMatchSelection
+      ? formatPeriodTitle(period, metrics.startDate, metrics.endDate)
+      : fallbackPeriodTitle(period, anchorDate);
+
+  const todayYear = Number(today.slice(0, 4)) || 2026;
+  const selectedYear = Number(anchorDate.slice(0, 4)) || todayYear;
+  const yearOptions = Array.from(
+    new Set([todayYear - 2, todayYear - 1, todayYear, todayYear + 1, selectedYear]),
+  ).sort((a, b) => a - b);
+
+  function renderExpenseRow(item: MetricsExpenseCategoryDto, idx: number) {
+    const label = EXPENSE_CATEGORY_META[item.category].label;
+    const inner = (
+      <>
+        <div className="flex items-baseline justify-between gap-2 text-xs">
+          <span className="min-w-0 font-bold text-brand-ink">{label}</span>
+          <span className="shrink-0 font-black italic tabular-nums text-brand-red">
+            {formatMoney(item.amountCents)}
+          </span>
+        </div>
+        <AnimatedBar
+          percent={(item.amountCents / maxExpenseCat) * 100}
+          fillClass="fill-brand-red"
+          delayIdx={idx}
+        />
+      </>
+    );
+
+    if (onOpenExpenses) {
+      return (
+        <li key={item.category}>
+          <button
+            type="button"
+            onClick={() => onOpenExpenses(activeMonth, item.category)}
+            aria-label={`Ver gastos de ${label}: ${formatMoney(item.amountCents)}`}
+            className={`tactile-press -mx-1.5 block w-[calc(100%+0.75rem)] cursor-pointer space-y-1.5 rounded-lg border-0 bg-transparent p-1.5 text-left transition-colors hover:bg-brand-surface ${FOCUS_RING}`}
+          >
+            {inner}
+          </button>
+        </li>
+      );
+    }
+
+    return (
+      <li key={item.category} className="space-y-1.5">
+        {inner}
+      </li>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 shrink-0 text-brand-blue" aria-hidden="true" />
-              <h3 className="titular m-0 text-xl text-brand-ink">Métricas del negocio</h3>
-            </div>
-            <p className="m-0 mt-1.5 text-xs text-brand-ink/70">
-              Ingresos, gastos, utilidad neta y clientes (hora de Guayaquil).
-            </p>
+      {/* Región persistente para lectores de pantalla (`F16`) */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {loading
+          ? "Actualizando métricas del negocio..."
+          : metrics
+            ? `Métricas actualizadas para ${formatRange(metrics.startDate, metrics.endDate)}.`
+            : ""}
+      </p>
+
+      {/* Cabecera compacta sin tarjeta envolvente para subir KPIs al primer pantallazo (`F1`, `F2`, `F3`, `F9`, `F27`) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <BarChart3 className="h-5 w-5 shrink-0 text-brand-blue" aria-hidden="true" />
+            <h3 className="titular m-0 text-lg text-brand-ink sm:text-xl">Métricas del negocio</h3>
           </div>
-          <Button variant="secondary" size="sm" shape="xl" loading={loading} onClick={onRefresh}>
-            {!loading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-            Actualizar
+          <Button
+            variant="secondary"
+            size="sm"
+            shape="xl"
+            loading={loading}
+            onClick={onRefresh}
+            aria-label="Actualizar métricas"
+            className="min-h-11 min-w-11 shrink-0 px-0 sm:min-h-9 sm:w-auto sm:px-3"
+          >
+            {!loading && <RefreshCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />}
+            <span className="sr-only sm:not-sr-only">Actualizar</span>
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="grid gap-1">
-            <span id={periodLabelId} className="text-sm font-medium text-brand-ink">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span id={periodLabelId} className="sr-only">
               Periodo
             </span>
             <div
               role="group"
               aria-labelledby={periodLabelId}
-              className="inline-flex h-10 items-center rounded-xl border border-brand-border bg-brand-surface p-1"
+              className="inline-flex items-center rounded-xl border border-brand-control-border bg-brand-white p-1"
             >
               {PERIOD_OPTIONS.map((option) => {
                 const active = period === option.value;
@@ -273,10 +386,10 @@ export function MetricsPanelContent({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onPeriodChange(option.value)}
-                    className={`tactile-press h-full cursor-pointer rounded-lg border-0 px-3.5 text-sm font-bold ${FOCUS_RING} ${
+                    className={`tactile-press min-h-11 cursor-pointer rounded-lg border-0 px-3 text-sm font-bold sm:min-h-9 ${FOCUS_RING} ${
                       active
-                        ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
-                        : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
+                        ? "bg-brand-ink text-brand-white shadow-xs"
+                        : "bg-transparent text-brand-ink/75 hover:bg-brand-surface hover:text-brand-ink"
                     }`}
                   >
                     {option.label}
@@ -284,55 +397,98 @@ export function MetricsPanelContent({
                 );
               })}
             </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Periodo anterior"
+                onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, -1))}
+                className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-control-border bg-brand-white text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <div
+                className={`tactile-press relative inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl border border-brand-control-border bg-brand-white px-3 text-sm font-extrabold tabular-nums text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 sm:min-h-9`}
+              >
+                <span className="truncate">{periodTitle}</span>
+                {metricsMatchSelection && metrics?.isPartialPeriod && (
+                  <Badge variant="blue" className="shrink-0">
+                    En curso
+                  </Badge>
+                )}
+                <ChevronDown
+                  className="h-3.5 w-3.5 shrink-0 text-brand-ink/65"
+                  aria-hidden="true"
+                />
+                {period === "week" ? (
+                  <input
+                    type="date"
+                    aria-label="Fecha de referencia"
+                    value={anchorDate}
+                    onChange={(event) => {
+                      if (event.target.value) {
+                        onAnchorDateChange(event.target.value);
+                      }
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
+                ) : period === "month" ? (
+                  <input
+                    type="month"
+                    aria-label="Mes de referencia"
+                    value={activeMonth}
+                    onChange={(event) => {
+                      if (event.target.value) {
+                        onAnchorDateChange(`${event.target.value}-01`);
+                      }
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
+                ) : (
+                  <select
+                    aria-label="Año de referencia"
+                    value={String(selectedYear)}
+                    onChange={(event) => {
+                      if (event.target.value) {
+                        onAnchorDateChange(`${event.target.value}-01-01`);
+                      }
+                    }}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  >
+                    {yearOptions.map((year) => (
+                      <option key={year} value={String(year)}>
+                        {year}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Periodo siguiente"
+                onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, 1))}
+                className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-control-border bg-brand-white text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          <label className="grid gap-1 text-sm font-medium text-brand-ink">
-            <span>Fecha de referencia</span>
-            <span className="relative flex items-center">
-              <Calendar
-                className="pointer-events-none absolute left-3 h-4 w-4 text-brand-ink/60"
-                aria-hidden="true"
-              />
-              <input
-                type="date"
-                value={anchorDate}
-                onChange={(event) => {
-                  if (event.target.value) {
-                    onAnchorDateChange(event.target.value);
-                  }
-                }}
-                className="h-10 rounded-xl border border-brand-border bg-brand-white pl-9 pr-3 text-sm font-medium tabular-nums text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
-              />
-            </span>
-          </label>
-
-          <Button
-            variant="secondary"
-            size="sm"
-            shape="xl"
-            disabled={isShowingTodayRange}
-            onClick={onSelectToday}
-            className="h-10"
-          >
-            Hoy
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isShowingTodayRange && (
+              <Button
+                variant="secondary"
+                size="sm"
+                shape="xl"
+                onClick={onSelectToday}
+                className="min-h-11 sm:min-h-9"
+              >
+                Ir a hoy
+              </Button>
+            )}
+          </div>
         </div>
-
-        {metrics && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-brand-border pt-3 text-xs text-brand-ink/70">
-            <span className="inline-flex items-center gap-1.5 font-bold tabular-nums text-brand-ink">
-              <Calendar className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
-              {formatRange(metrics.startDate, metrics.endDate)}
-            </span>
-            <span className="tabular-nums">
-              {plural(metrics.activeBarbersCount, "barbero activo", "barberos activos")}
-            </span>
-            <span className="tabular-nums">
-              {`Ocupación global ${formatPercent(metrics.occupancyPercent)}`}
-            </span>
-          </div>
-        )}
-      </Card>
+      </div>
 
       {notice && (
         <Alert variant={notice.kind === "error" ? "error" : "success"} details={notice.details}>
@@ -352,6 +508,7 @@ export function MetricsPanelContent({
                 shape="xl"
                 loading={loading}
                 onClick={onRefresh}
+                className="min-h-11 sm:min-h-9"
               >
                 {!loading && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                 Reintentar
@@ -365,24 +522,157 @@ export function MetricsPanelContent({
         <MetricsSkeleton />
       ) : metrics ? (
         <div
-          key={`${metrics.period}-${metrics.startDate}`}
           aria-busy={loading || undefined}
           className={`space-y-4 transition-opacity duration-150 ${loading ? "opacity-60" : ""}`}
         >
+          {/* Bloque operativo independiente del filtro de periodo: «Atención hoy» (`F5`, `F2`, `F15`, `F22`) */}
+          {showAttentionToday && (
+            <Card
+              padding="md"
+              radius="2xl"
+              elevation="none"
+              className="space-y-3 border-brand-control-border bg-brand-white"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="m-0 text-sm font-extrabold uppercase tracking-wider text-brand-ink">
+                  Atención hoy
+                </h4>
+                <Badge variant="neutral">Estado actual (hoy)</Badge>
+              </div>
+
+              <div className={`grid gap-3 ${hasPendingClose && hasAtRisk ? "md:grid-cols-2" : ""}`}>
+                {hasPendingClose && (
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-brand-blue/65 bg-brand-blue/5 p-3">
+                    <div className="space-y-1">
+                      <p className="m-0 flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-brand-blue-dark">
+                        <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>
+                          {plural(
+                            pendingCloseCount,
+                            "cita vencida sin cerrar",
+                            "citas vencidas sin cerrar",
+                          )}
+                        </span>
+                        <span className="font-black italic tabular-nums text-brand-ink">
+                          ({formatMoney(pendingCloseRevenueCents)})
+                        </span>
+                      </p>
+                      <p className="m-0 text-xs text-brand-ink/75">
+                        Cierra estas citas para reflejarlas en tus ingresos.
+                      </p>
+                    </div>
+                    {onOpenAppointments && (
+                      <div>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          shape="xl"
+                          onClick={() => onOpenAppointments({ pendingClose: true })}
+                          className="min-h-11 sm:min-h-9"
+                        >
+                          Cerrar en Agenda
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {hasAtRisk && (
+                  <div className="flex flex-col justify-between gap-2 rounded-xl border border-brand-red/65 bg-brand-red/5 p-3">
+                    <div className="space-y-2">
+                      <div className="space-y-0.5">
+                        <p className="m-0 flex items-center gap-1.5 text-sm font-extrabold text-brand-red-dark">
+                          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            {`${plural(metrics.atRiskClientsCount, "cliente", "clientes")} en riesgo`}
+                          </span>
+                        </p>
+                        <p className="m-0 text-xs text-brand-ink/75">
+                          Más de 30 días sin volver y sin cita próxima.
+                        </p>
+                      </div>
+
+                      <ul className="m-0 grid list-none gap-1.5 p-0">
+                        {atRiskClientsPreview.map((client) => {
+                          const phoneDigits = client.clientPhone
+                            ? client.clientPhone.replace(/\D/g, "")
+                            : "";
+                          return (
+                            <li
+                              key={client.clientId}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-white/75 px-2 py-1.5 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <span className="block truncate font-bold text-brand-ink">
+                                  {client.clientName}
+                                </span>
+                                <span className="tabular-nums text-brand-ink/65">
+                                  {`Última visita: ${formatDate(client.lastVisitAt)}`}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                {phoneDigits.length > 0 && (
+                                  <a
+                                    href={`https://wa.me/${phoneDigits}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Escribir por WhatsApp a ${client.clientName}`}
+                                    className={`tactile-press inline-flex min-h-11 items-center gap-1 rounded-lg border border-brand-control-border bg-brand-white px-2.5 text-xs font-bold text-brand-ink no-underline hover:border-brand-blue hover:text-brand-blue-dark sm:min-h-8 ${FOCUS_RING}`}
+                                  >
+                                    <MessageCircle
+                                      className="h-3.5 w-3.5 shrink-0 text-brand-blue"
+                                      aria-hidden="true"
+                                    />
+                                    WhatsApp
+                                  </a>
+                                )}
+                                {onOpenClients && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenClients("AT_RISK", client.clientId)}
+                                    aria-label={`Ver ficha de ${client.clientName}`}
+                                    className={`tactile-press inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-brand-control-border bg-brand-white px-2.5 text-xs font-bold text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface sm:min-h-8 ${FOCUS_RING}`}
+                                  >
+                                    Ficha
+                                  </button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    {onOpenClients ? (
+                      <div>
+                        <SectionLink
+                          align="left"
+                          tone="red"
+                          onClick={() => onOpenClients("AT_RISK")}
+                        >
+                          {hiddenAtRisk > 0 ? `Ver ${hiddenAtRisk} más` : "Ver en Clientes"}
+                        </SectionLink>
+                      </div>
+                    ) : (
+                      hiddenAtRisk > 0 && (
+                        <p className="m-0 text-xs text-brand-ink/70">{`y ${hiddenAtRisk} más`}</p>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
           {/* 4 KPIs financieros principales */}
           <div className="stagger-list grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               dark
               label="Utilidad neta"
               adornment={
-                isLoss ? (
-                  <TrendingDown
-                    className="h-4 w-4 shrink-0 text-brand-white/80"
-                    aria-hidden="true"
-                  />
-                ) : (
+                !isLoss ? (
                   <TrendingUp className="h-4 w-4 shrink-0 text-brand-white/80" aria-hidden="true" />
-                )
+                ) : undefined
               }
               value={formatMoney(metrics.netProfitCents)}
               valueClassName="text-brand-white"
@@ -395,9 +685,30 @@ export function MetricsPanelContent({
                 ) : undefined
               }
               footnote={
-                metrics.profitMarginPercent !== null
-                  ? `Margen neto ${formatPercent(metrics.profitMarginPercent)}`
-                  : "Sin ingresos cerrados aún"
+                isLoss ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <span>
+                      {`Faltan ${formatMoney(Math.abs(metrics.netProfitCents))} para equilibrar gastos${
+                        metrics.projectedRevenueCents > 0
+                          ? ` · +${formatMoney(metrics.projectedRevenueCents)} proyectados`
+                          : ""
+                      }`}
+                    </span>
+                    {onOpenExpenses && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenExpenses(activeMonth)}
+                        className={`tactile-press inline-flex min-h-11 cursor-pointer items-center rounded border-0 bg-transparent p-0 text-xs font-bold text-brand-white underline underline-offset-2 hover:text-brand-white/80 sm:min-h-8 ${FOCUS_RING}`}
+                      >
+                        Revisar gastos →
+                      </button>
+                    )}
+                  </div>
+                ) : metrics.profitMarginPercent !== null ? (
+                  `Margen neto ${formatPercent(metrics.profitMarginPercent)}`
+                ) : (
+                  "Sin ingresos cerrados aún"
+                )
               }
             />
 
@@ -435,7 +746,7 @@ export function MetricsPanelContent({
                       </Badge>
                     )}
                     <span className="text-xs text-brand-ink/70">
-                      {PREV_PERIOD_LABEL[metrics.period]}
+                      {metrics.previousCompareLabel ?? PREV_PERIOD_LABEL[metrics.period]}
                     </span>
                   </div>
                 ) : undefined
@@ -502,7 +813,10 @@ export function MetricsPanelContent({
                 }
               />
               {hasSeriesData ? (
-                <RevenueExpensesChart series={metrics.series} />
+                <RevenueExpensesChart
+                  key={`${metrics.period}-${metrics.startDate}`}
+                  series={metrics.series}
+                />
               ) : (
                 <EmptyNote>
                   Aún no hay ingresos cerrados ni gastos en este rango. Prueba con otro periodo o
@@ -516,7 +830,9 @@ export function MetricsPanelContent({
                 title="En qué se gasta"
                 action={
                   onOpenExpenses && metrics.expensesByCategory.length > 0 ? (
-                    <SectionLink onClick={onOpenExpenses}>Ver gastos</SectionLink>
+                    <SectionLink onClick={() => onOpenExpenses(activeMonth)}>
+                      Ver gastos
+                    </SectionLink>
                   ) : undefined
                 }
               />
@@ -524,7 +840,7 @@ export function MetricsPanelContent({
                 <EmptyNote
                   action={
                     onOpenExpenses && (
-                      <SectionLink align="center" onClick={onOpenExpenses}>
+                      <SectionLink align="center" onClick={() => onOpenExpenses(activeMonth)}>
                         Registrar gasto
                       </SectionLink>
                     )
@@ -533,32 +849,36 @@ export function MetricsPanelContent({
                   Sin gastos registrados en este periodo.
                 </EmptyNote>
               ) : (
-                <ul className="m-0 grid list-none gap-3 p-0">
-                  {metrics.expensesByCategory.map((item, idx) => (
-                    <li key={item.category} className="space-y-1.5">
-                      <div className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className="min-w-0 font-bold text-brand-ink">
-                          {EXPENSE_CATEGORY_META[item.category].label}
+                <div className="space-y-2.5">
+                  <ul className="m-0 grid list-none gap-2 p-0">
+                    {topExpenses.map((item, idx) => renderExpenseRow(item, idx))}
+                  </ul>
+                  {restExpenses.length > 0 && (
+                    <details className="group border-t border-brand-border pt-2">
+                      <summary
+                        className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1.5 text-xs font-bold text-brand-blue-dark hover:bg-brand-surface sm:min-h-9 ${FOCUS_RING}`}
+                      >
+                        <span className="tabular-nums">
+                          {`Ver ${plural(restExpenses.length, "categoría más", "categorías más")} (${formatMoney(restExpensesSum)})`}
                         </span>
-                        <span className="shrink-0 font-black italic tabular-nums text-brand-red">
-                          {formatMoney(item.amountCents)}
-                        </span>
-                      </div>
-                      <AnimatedBar
-                        percent={(item.amountCents / maxExpenseCat) * 100}
-                        fillClass="fill-brand-red"
-                        delayIdx={idx}
-                      />
-                    </li>
-                  ))}
-                </ul>
+                        <ChevronDown
+                          className="h-4 w-4 shrink-0 transition-transform duration-150 group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <ul className="m-0 mt-2 grid list-none gap-2 p-0">
+                        {restExpenses.map((item, idx) => renderExpenseRow(item, idx + 4))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
               )}
             </Card>
           </div>
 
-          {/* Retención de clientes + Top clientes + Top servicios */}
+          {/* Retención de clientes + Top clientes + Top servicios (nivel operativo secundario) */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
+            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
               <SectionHeader title="Nuevos vs. Recurrentes" />
               <div className="space-y-2.5">
                 <div className="flex items-end justify-between gap-3">
@@ -574,7 +894,7 @@ export function MetricsPanelContent({
                   <div className="text-right">
                     <p className="m-0 flex items-center justify-end gap-1.5 text-xs text-brand-ink/70">
                       <span className="size-2 rounded-full bg-brand-ink" aria-hidden="true" />
-                      Nuevos
+                      Primera visita
                     </p>
                     <p className="titular m-0 mt-1 text-3xl tabular-nums text-brand-ink">
                       {metrics.newClientsCount}
@@ -598,57 +918,25 @@ export function MetricsPanelContent({
                       className="chart-bar-x fill-brand-blue"
                     />
                   )}
+                  {metrics.returningClientsCount > 0 && metrics.newClientsCount > 0 && (
+                    <rect
+                      x={Math.max(0, Math.min(98, returningPct - 1))}
+                      y="0"
+                      width="2"
+                      height="10"
+                      className="fill-brand-white"
+                    />
+                  )}
                 </svg>
                 <p className="m-0 text-xs text-brand-ink/70">
                   {totalClientsActive > 0
-                    ? `El ${returningPct}% de los clientes del periodo ya había reservado antes.`
+                    ? `El ${returningPct}% volvió o reservó más de una vez en el periodo.`
                     : "Sin clientes con citas en este periodo."}
                 </p>
               </div>
-
-              {metrics.atRiskClientsCount > 0 && (
-                <div className="space-y-2 border-t border-brand-border pt-4">
-                  <div className="space-y-2 rounded-xl border border-brand-red/25 bg-brand-red/5 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <p className="m-0 flex items-center gap-1.5 text-xs font-extrabold text-brand-red-dark">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        {`${plural(metrics.atRiskClientsCount, "cliente", "clientes")} en riesgo`}
-                      </p>
-                      <Badge variant="neutral">Estado actual (hoy)</Badge>
-                    </div>
-                    <p className="m-0 text-xs text-brand-ink/70">
-                      Más de 30 días sin volver y sin cita próxima.
-                    </p>
-                    <ul className="m-0 grid list-none gap-1 p-0">
-                      {metrics.atRiskClients.map((client) => (
-                        <li
-                          key={client.clientId}
-                          className="flex items-baseline justify-between gap-3 text-xs"
-                        >
-                          <span className="min-w-0 truncate font-semibold text-brand-ink">
-                            {client.clientName}
-                          </span>
-                          <span className="shrink-0 tabular-nums text-brand-ink/65">
-                            {formatDate(client.lastVisitAt)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {onOpenClients ? (
-                      <SectionLink align="left" tone="red" onClick={() => onOpenClients("AT_RISK")}>
-                        {hiddenAtRisk > 0 ? `Ver ${hiddenAtRisk} más` : "Ver en Clientes"}
-                      </SectionLink>
-                    ) : (
-                      hiddenAtRisk > 0 && (
-                        <p className="m-0 text-xs text-brand-ink/65">{`y ${hiddenAtRisk} más`}</p>
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
             </Card>
 
-            <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
+            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
               <SectionHeader
                 title="Top clientes"
                 action={
@@ -671,40 +959,58 @@ export function MetricsPanelContent({
                 </EmptyNote>
               ) : (
                 <ol className="m-0 list-none divide-y divide-brand-border p-0">
-                  {metrics.topClients.slice(0, 5).map((client, idx) => (
-                    <li
-                      key={client.clientId}
-                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-black italic tabular-nums ${
-                            idx === 0
-                              ? "bg-brand-ink text-brand-white"
-                              : "border border-brand-border bg-brand-surface text-brand-ink"
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="m-0 truncate text-sm font-extrabold text-brand-ink">
-                            {client.clientName}
-                          </p>
-                          <p className="m-0 text-xs tabular-nums text-brand-ink/65">
-                            {plural(client.visitsCount, "visita", "visitas")}
-                          </p>
+                  {metrics.topClients.slice(0, 5).map((client, idx) => {
+                    const rowContent = (
+                      <>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs font-black italic tabular-nums ${
+                              idx === 0
+                                ? "bg-brand-ink text-brand-white"
+                                : "border border-brand-border bg-brand-surface text-brand-ink"
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="m-0 truncate text-sm font-extrabold text-brand-ink">
+                              {client.clientName}
+                            </p>
+                            <p className="m-0 text-xs tabular-nums text-brand-ink/65">
+                              {plural(client.visitsCount, "visita", "visitas")}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <span className="shrink-0 text-sm font-black italic tabular-nums text-brand-blue">
-                        {formatMoney(client.totalSpentCents)}
-                      </span>
-                    </li>
-                  ))}
+                        <span className="shrink-0 text-sm font-black italic tabular-nums text-brand-blue">
+                          {formatMoney(client.totalSpentCents)}
+                        </span>
+                      </>
+                    );
+
+                    return (
+                      <li key={client.clientId} className="first:pt-0 last:pb-0">
+                        {onOpenClients ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenClients(undefined, client.clientId)}
+                            aria-label={`Ver ficha de ${client.clientName}`}
+                            className={`tactile-press -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between gap-3 rounded-lg border-0 bg-transparent px-1.5 py-2 text-left transition-colors hover:bg-brand-surface ${FOCUS_RING}`}
+                          >
+                            {rowContent}
+                          </button>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3 py-2">
+                            {rowContent}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ol>
               )}
             </Card>
 
-            <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
+            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
               <SectionHeader title="Top servicios" />
               {metrics.topServices.length === 0 ? (
                 <EmptyNote>
@@ -742,8 +1048,15 @@ export function MetricsPanelContent({
           </div>
 
           {/* Rendimiento por barbero */}
-          <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
-            <SectionHeader title="Rendimiento por barbero" />
+          <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
+            <SectionHeader
+              title="Rendimiento por barbero"
+              action={
+                <span className="text-xs tabular-nums text-brand-ink/70">
+                  {`Ocupación global ${formatPercent(metrics.occupancyPercent)} · ${plural(metrics.activeBarbersCount, "barbero activo", "barberos activos")}`}
+                </span>
+              }
+            />
             {metrics.barberPerformance.length === 0 ? (
               <EmptyNote>Sin citas asignadas a barberos en este periodo.</EmptyNote>
             ) : (
@@ -758,9 +1071,12 @@ export function MetricsPanelContent({
                         fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
                       />
                       <div className="min-w-0">
-                        <p className="m-0 truncate text-sm font-extrabold text-brand-ink">
-                          {barber.barberName}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="m-0 truncate text-sm font-extrabold text-brand-ink">
+                            {barber.barberName}
+                          </p>
+                          {barber.active === false && <Badge variant="neutral">Inactivo</Badge>}
+                        </div>
                         <p className="m-0 text-xs tabular-nums text-brand-ink/65">
                           {`${plural(barber.completedCount, "completada", "completadas")} · ${barber.noShowCount} no-show`}
                         </p>
@@ -792,7 +1108,7 @@ export function MetricsPanelContent({
           </Card>
 
           {/* Desglose clásico de citas */}
-          <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
+          <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
             <SectionHeader
               title="Desglose de citas"
               action={
@@ -801,7 +1117,7 @@ export function MetricsPanelContent({
                 </span>
               }
             />
-            <dl className="m-0 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-brand-border bg-brand-border sm:grid-cols-5">
+            <ul className="m-0 grid list-none grid-cols-2 gap-px overflow-hidden rounded-xl border border-brand-border bg-brand-border p-0 sm:grid-cols-5">
               {[
                 {
                   label: "Total",
@@ -809,6 +1125,7 @@ export function MetricsPanelContent({
                   labelClass: "text-brand-ink/70",
                   valueClass: "text-brand-ink",
                   cellClass: "col-span-2 sm:col-span-1",
+                  onClick: undefined,
                 },
                 {
                   label: "Confirmadas",
@@ -816,6 +1133,10 @@ export function MetricsPanelContent({
                   labelClass: "text-brand-blue-dark",
                   valueClass: "text-brand-blue",
                   cellClass: "",
+                  onClick:
+                    onOpenAppointments && metrics.confirmedCount > 0
+                      ? () => onOpenAppointments({ status: "CONFIRMED" })
+                      : undefined,
                 },
                 {
                   label: "Completadas",
@@ -823,6 +1144,7 @@ export function MetricsPanelContent({
                   labelClass: "text-brand-ink/70",
                   valueClass: "text-brand-ink",
                   cellClass: "",
+                  onClick: undefined,
                 },
                 {
                   label: "Canceladas",
@@ -830,6 +1152,7 @@ export function MetricsPanelContent({
                   labelClass: "text-brand-red-dark",
                   valueClass: "text-brand-red",
                   cellClass: "",
+                  onClick: undefined,
                 },
                 {
                   label: "No-show",
@@ -837,27 +1160,59 @@ export function MetricsPanelContent({
                   labelClass: "text-brand-red-dark",
                   valueClass: "text-brand-red-dark",
                   cellClass: "",
+                  onClick: undefined,
                 },
               ].map((item) => (
-                <div key={item.label} className={`bg-brand-white p-3 ${item.cellClass}`}>
-                  <dt className={`text-xs font-medium ${item.labelClass}`}>{item.label}</dt>
-                  <dd className={`titular m-0 mt-1.5 text-xl tabular-nums ${item.valueClass}`}>
-                    {item.value}
-                  </dd>
-                </div>
+                <li key={item.label} className={`bg-brand-white ${item.cellClass}`}>
+                  {item.onClick ? (
+                    <button
+                      type="button"
+                      onClick={item.onClick}
+                      aria-label={`Ver ${plural(item.value, "cita confirmada", "citas confirmadas")} en Agenda`}
+                      className={`tactile-press flex h-full w-full cursor-pointer flex-col items-start justify-between border-0 bg-transparent p-3 text-left transition-colors hover:bg-brand-blue/5 ${FOCUS_RING}`}
+                    >
+                      <span
+                        className={`inline-flex items-center gap-0.5 text-xs font-bold ${item.labelClass}`}
+                      >
+                        {item.label}
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <span className={`titular mt-1.5 text-xl tabular-nums ${item.valueClass}`}>
+                        {item.value}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="p-3">
+                      <span className={`block text-xs font-medium ${item.labelClass}`}>
+                        {item.label}
+                      </span>
+                      <span
+                        className={`titular mt-1.5 block text-xl tabular-nums ${item.valueClass}`}
+                      >
+                        {item.value}
+                      </span>
+                    </div>
+                  )}
+                </li>
               ))}
-            </dl>
+            </ul>
           </Card>
         </div>
       ) : notice ? null : (
         <Card
           padding="lg"
           radius="2xl"
-          elevation="card"
+          elevation="none"
           className="grid justify-items-center gap-3 text-center"
         >
           <p className="m-0 text-sm text-brand-ink/70">Sin datos de métricas disponibles.</p>
-          <Button variant="secondary" size="sm" shape="xl" onClick={onRefresh}>
+          <Button
+            variant="secondary"
+            size="sm"
+            shape="xl"
+            onClick={onRefresh}
+            className="min-h-11 sm:min-h-9"
+          >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Actualizar
           </Button>

@@ -46,17 +46,35 @@ const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
 };
 
 const INPUT_CLASS =
-  "rounded-lg border border-brand-border bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "rounded-lg border border-brand-ink/45 bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
 type PendingConfirm =
   | { kind: "cancel"; appointment: AppointmentDto }
   | { kind: "reopen"; appointment: AppointmentDto }
   | { kind: "reassign"; appointment: AppointmentDto; targetBarber: AdminUserDto };
 
-export function AppointmentsPanel() {
-  const [date, setDate] = useState<string>(() => toBusinessDate(new Date()));
-  const [status, setStatus] = useState<AppointmentStatusDto | "">("");
-  const [pendingClose, setPendingClose] = useState(false);
+export interface AppointmentsPanelProps {
+  /** Activa el filtro de citas vencidas pendientes de cierre al abrir la agenda. */
+  initialPendingClose?: boolean;
+  /** Estado inicial para prefiltrar la agenda. */
+  initialStatus?: AppointmentStatusDto | "";
+  /** Fecha inicial `YYYY-MM-DD` (o `""` para todas las fechas). */
+  initialDate?: string;
+}
+
+export function AppointmentsPanel({
+  initialPendingClose,
+  initialStatus,
+  initialDate,
+}: AppointmentsPanelProps) {
+  const [date, setDate] = useState<string>(() => {
+    if (initialPendingClose) {
+      return "";
+    }
+    return initialDate !== undefined ? initialDate : toBusinessDate(new Date());
+  });
+  const [status, setStatus] = useState<AppointmentStatusDto | "">(() => initialStatus ?? "");
+  const [pendingClose, setPendingClose] = useState<boolean>(() => Boolean(initialPendingClose));
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
   const [barbers, setBarbers] = useState<AdminUserDto[]>([]);
   const [serviceNames, setServiceNames] = useState<Record<string, string>>({});
@@ -98,6 +116,28 @@ export function AppointmentsPanel() {
         // Fallback: `AppointmentDto` ya trae nombres reales desde INC-20.
       });
   }, []);
+
+  useEffect(() => {
+    if (initialPendingClose === undefined) {
+      return;
+    }
+    setPendingClose(initialPendingClose);
+    if (initialPendingClose) {
+      setDate("");
+    }
+  }, [initialPendingClose]);
+
+  useEffect(() => {
+    if (initialStatus !== undefined) {
+      setStatus(initialStatus);
+    }
+  }, [initialStatus]);
+
+  useEffect(() => {
+    if (initialDate !== undefined && !initialPendingClose) {
+      setDate(initialDate);
+    }
+  }, [initialDate, initialPendingClose]);
 
   useEffect(() => {
     void loadList();
@@ -204,7 +244,7 @@ export function AppointmentsPanel() {
               type="checkbox"
               checked={pendingClose}
               onChange={(event) => setPendingClose(event.target.checked)}
-              className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+              className="h-4 w-4 rounded border-brand-ink/45 accent-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
             />
             <span>Solo pendientes de cierre</span>
           </label>

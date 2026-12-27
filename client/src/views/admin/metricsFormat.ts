@@ -50,6 +50,77 @@ const rangeFullFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
   month: "short",
   year: "numeric",
 });
+const monthNameFormatter = new Intl.DateTimeFormat(UI_LOCALE, {
+  timeZone: "UTC",
+  month: "long",
+});
+
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const MONTH_FULL_LABELS: Record<string, string> = {
+  Ene: "Enero",
+  Feb: "Febrero",
+  Mar: "Marzo",
+  Abr: "Abril",
+  May: "Mayo",
+  Jun: "Junio",
+  Jul: "Julio",
+  Ago: "Agosto",
+  Sep: "Septiembre",
+  Oct: "Octubre",
+  Nov: "Noviembre",
+  Dic: "Diciembre",
+};
+
+const DAY_FULL_LABELS: Record<string, string> = {
+  Lun: "Lunes",
+  Mar: "Martes",
+  Mié: "Miércoles",
+  Mie: "Miércoles",
+  Jue: "Jueves",
+  Vie: "Viernes",
+  Sáb: "Sábado",
+  Sab: "Sábado",
+  Dom: "Domingo",
+};
+
+const MONTH_COMPACT_LABELS: Record<string, string> = {
+  Ene: "E",
+  Feb: "F",
+  Mar: "M",
+  Abr: "A",
+  May: "M",
+  Jun: "J",
+  Jul: "J",
+  Ago: "A",
+  Sep: "S",
+  Oct: "O",
+  Nov: "N",
+  Dic: "D",
+};
+
+function parseIsoDateUtc(isoDate: string): { year: number; month: number; day: number } | null {
+  const match = ISO_DATE_RE.exec(isoDate);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function formatIsoDateUtc(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 export function delayClass(index: number): string {
   return DELAY_CLASSES[Math.min(index, DELAY_CLASSES.length - 1)] ?? "";
@@ -72,6 +143,73 @@ export function formatRange(startDate: string, endDate: string): string {
   const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
   const startLabel = (sameYear ? rangeDayFormatter : rangeFullFormatter).format(start);
   return `${startLabel} – ${rangeFullFormatter.format(end)}`;
+}
+
+/**
+ * Desplaza una fecha de negocio `YYYY-MM-DD` un periodo calendario en UTC sin desbordes:
+ * - `week`: ±7 días
+ * - `month`: ±1 mes acotado al último día del mes destino
+ * - `year`: ±1 año acotado al último día del mes destino (29 feb → 28 feb)
+ */
+export function shiftAnchorByPeriod(
+  anchorDate: string,
+  period: MetricsPeriod,
+  delta: -1 | 1,
+): string {
+  const parsed = parseIsoDateUtc(anchorDate);
+  if (!parsed) {
+    return anchorDate;
+  }
+  if (period === "week") {
+    const shifted = new Date(Date.UTC(parsed.year, parsed.month, parsed.day + delta * 7));
+    return formatIsoDateUtc(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
+  }
+  const targetFirst =
+    period === "month"
+      ? new Date(Date.UTC(parsed.year, parsed.month + delta, 1))
+      : new Date(Date.UTC(parsed.year + delta, parsed.month, 1));
+  const targetYear = targetFirst.getUTCFullYear();
+  const targetMonth = targetFirst.getUTCMonth();
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return formatIsoDateUtc(targetYear, targetMonth, Math.min(parsed.day, lastDay));
+}
+
+/** Título corto en español natural para la cabecera del periodo activo (`F9`). */
+export function formatPeriodTitle(
+  period: MetricsPeriod,
+  startDate: string,
+  endDate: string,
+): string {
+  if (period === "week") {
+    return formatRange(startDate, endDate);
+  }
+  const start = new Date(`${startDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime())) {
+    return formatRange(startDate, endDate);
+  }
+  if (period === "year") {
+    return String(start.getUTCFullYear());
+  }
+  const rawMonth = monthNameFormatter.format(start);
+  const capitalizedMonth =
+    rawMonth.length > 0 ? rawMonth.charAt(0).toLocaleUpperCase(UI_LOCALE) + rawMonth.slice(1) : "";
+  return `${capitalizedMonth} ${start.getUTCFullYear()}`;
+}
+
+/** Expande abreviaturas de meses y días para lectores de pantalla y detalle (`F16`). */
+export function fullBucketLabel(label: string, isAnnual?: boolean): string {
+  if (isAnnual === false) {
+    return DAY_FULL_LABELS[label] ?? MONTH_FULL_LABELS[label] ?? label;
+  }
+  return MONTH_FULL_LABELS[label] ?? DAY_FULL_LABELS[label] ?? label;
+}
+
+/** Inicial de una letra para los 12 meses en pantallas angostas (`F1`). */
+export function compactBucketLabel(label: string, isAnnual: boolean): string {
+  if (!isAnnual) {
+    return label;
+  }
+  return MONTH_COMPACT_LABELS[label] ?? label.slice(0, 1).toUpperCase();
 }
 
 /** Redondea el tope del eje Y hacia un valor legible en USD (p. ej. 50, 100, 250, 500). */
@@ -116,13 +254,4 @@ export function topRoundedBarPath(
     `L ${x + w} ${bottom}`,
     "Z",
   ].join(" ");
-}
-
-/** Índice determinista por `barberId` para que la foto de respaldo no cambie con el ranking. */
-export function stableBarberIndex(barberId: string): number {
-  let hash = 0;
-  for (let i = 0; i < barberId.length; i += 1) {
-    hash = (hash * 31 + barberId.charCodeAt(i)) >>> 0;
-  }
-  return hash % 3;
 }

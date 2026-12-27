@@ -1,15 +1,20 @@
+import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AdminMetricsDto } from "../../../../shared/contracts";
 import { ClientsPanel } from "./ClientsPanel";
 import {
+  compactBucketLabel,
   formatAxisMoney,
+  formatPeriodTitle,
   formatRange,
+  fullBucketLabel,
   niceAxisMaxCents,
-  stableBarberIndex,
+  shiftAnchorByPeriod,
   topRoundedBarPath,
 } from "./metricsFormat";
 import { MetricsPanelContent } from "./MetricsPanel";
+import { RevenueExpensesChart } from "./RevenueExpensesChart";
 
 function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto {
   return {
@@ -43,7 +48,12 @@ function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto 
     returningClientsCount: 15,
     atRiskClientsCount: 7,
     atRiskClients: [
-      { clientId: "c-r1", clientName: "Luis Salazar", lastVisitAt: "2026-10-10T15:00:00.000Z" },
+      {
+        clientId: "c-r1",
+        clientName: "Luis Salazar",
+        lastVisitAt: "2026-10-10T15:00:00.000Z",
+        clientPhone: "+593 99-123-4567",
+      },
       { clientId: "c-r2", clientName: "Jorge Torres", lastVisitAt: "2026-10-15T15:00:00.000Z" },
       { clientId: "c-r3", clientName: "Diego Paredes", lastVisitAt: "2026-10-20T15:00:00.000Z" },
       { clientId: "c-r4", clientName: "Mateo Vera", lastVisitAt: "2026-10-22T15:00:00.000Z" },
@@ -77,6 +87,7 @@ function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto 
         noShowCount: 0,
         revenueCents: 50_000,
         occupancyPercent: 60,
+        active: true,
       },
       {
         barberId: "b-2",
@@ -85,6 +96,7 @@ function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto 
         noShowCount: 1,
         revenueCents: 42_000,
         occupancyPercent: 52,
+        active: true,
       },
       {
         barberId: "b-3",
@@ -93,6 +105,7 @@ function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto 
         noShowCount: 1,
         revenueCents: 25_000,
         occupancyPercent: 38,
+        active: true,
       },
       {
         barberId: "b-4",
@@ -101,14 +114,20 @@ function makeMetrics(overrides: Partial<AdminMetricsDto> = {}): AdminMetricsDto 
         noShowCount: 0,
         revenueCents: 8_000,
         occupancyPercent: 12,
+        active: false,
       },
     ],
     series: [
-      { label: "Sem 1", revenueCents: 30_000, expensesCents: 20_000 },
-      { label: "Sem 2", revenueCents: 35_000, expensesCents: 10_000 },
-      { label: "Sem 3", revenueCents: 28_000, expensesCents: 15_000 },
-      { label: "Sem 4", revenueCents: 32_000, expensesCents: 0 },
+      { label: "1–7", revenueCents: 30_000, expensesCents: 20_000, isFuture: false },
+      { label: "8–14", revenueCents: 35_000, expensesCents: 10_000, isFuture: false },
+      { label: "15–21", revenueCents: 28_000, expensesCents: 15_000, isFuture: false },
+      { label: "22–28", revenueCents: 32_000, expensesCents: 0, isFuture: false },
+      { label: "29–31", revenueCents: 0, expensesCents: 0, isFuture: true },
     ],
+    pendingCloseCount: 2,
+    pendingCloseRevenueCents: 3_500,
+    isPartialPeriod: true,
+    previousCompareLabel: "vs. 1–25 nov",
     ...overrides,
   };
 }
@@ -128,6 +147,7 @@ function renderContent(overrides: Partial<Parameters<typeof MetricsPanelContent>
       onRefresh={() => {}}
       onOpenClients={() => {}}
       onOpenExpenses={() => {}}
+      onOpenAppointments={() => {}}
       {...overrides}
     />,
   );
@@ -140,6 +160,7 @@ describe("metricsFormat (helpers puros)", () => {
     expect(niceAxisMaxCents(34_000)).toBe(50_000);
     expect(formatAxisMoney(0)).toBe("$0");
     expect(formatAxisMoney(25_000)).toContain("250");
+    expect(formatAxisMoney(1_250)).toContain("12,50");
 
     expect(formatRange("2026-12-01", "2026-12-31")).toContain("2026");
     expect(formatRange("2026-12-28", "2027-01-03")).toContain("2026");
@@ -148,52 +169,166 @@ describe("metricsFormat (helpers puros)", () => {
     const path = topRoundedBarPath(10, 20, 20, 80, 4);
     expect(path.startsWith("M 10 100")).toBe(true);
     expect(path.endsWith("L 30 100 Z")).toBe(true);
+  });
 
-    expect(stableBarberIndex("barber-a")).toBe(stableBarberIndex("barber-a"));
-    expect(stableBarberIndex("barber-a")).toBeGreaterThanOrEqual(0);
-    expect(stableBarberIndex("barber-a")).toBeLessThan(3);
+  it("desplaza fechas con shiftAnchorByPeriod en semana (±7d), mes (clamping 31→28/29) y año (bisiesto 29 feb→28 feb)", () => {
+    expect(shiftAnchorByPeriod("2026-12-25", "week", 1)).toBe("2027-01-01");
+    expect(shiftAnchorByPeriod("2026-12-25", "week", -1)).toBe("2026-12-18");
+
+    expect(shiftAnchorByPeriod("2026-01-31", "month", 1)).toBe("2026-02-28");
+    expect(shiftAnchorByPeriod("2024-01-31", "month", 1)).toBe("2024-02-29");
+    expect(shiftAnchorByPeriod("2026-03-31", "month", -1)).toBe("2026-02-28");
+
+    expect(shiftAnchorByPeriod("2024-02-29", "year", 1)).toBe("2025-02-28");
+    expect(shiftAnchorByPeriod("2024-02-29", "year", -1)).toBe("2023-02-28");
+    expect(shiftAnchorByPeriod("2026-06-15", "year", 1)).toBe("2027-06-15");
+  });
+
+  it("genera títulos legibles por periodo (formatPeriodTitle) y etiquetas completas/compactas de tramo", () => {
+    expect(formatPeriodTitle("week", "2026-12-21", "2026-12-27")).toBe(
+      formatRange("2026-12-21", "2026-12-27"),
+    );
+    expect(formatPeriodTitle("month", "2026-12-01", "2026-12-31")).toBe("Diciembre 2026");
+    expect(formatPeriodTitle("year", "2026-01-01", "2026-12-31")).toBe("2026");
+
+    // Desambigua «Mar» entre anual («Marzo») y semanal («Martes»)
+    expect(fullBucketLabel("Mar", true)).toBe("Marzo");
+    expect(fullBucketLabel("Mar", false)).toBe("Martes");
+    expect(fullBucketLabel("Mié", false)).toBe("Miércoles");
+    expect(fullBucketLabel("Ene", true)).toBe("Enero");
+    expect(fullBucketLabel("1–7", false)).toBe("1–7");
+
+    // Iniciales compactas E..D solo en vista anual
+    const months = [
+      "Ene",
+      "Feb",
+      "Mar",
+      "Abr",
+      "May",
+      "Jun",
+      "Jul",
+      "Ago",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dic",
+    ];
+    expect(months.map((m) => compactBucketLabel(m, true))).toEqual([
+      "E",
+      "F",
+      "M",
+      "A",
+      "M",
+      "J",
+      "J",
+      "A",
+      "S",
+      "O",
+      "N",
+      "D",
+    ]);
+    expect(compactBucketLabel("Lun", false)).toBe("Lun");
+    expect(compactBucketLabel("1–7", false)).toBe("1–7");
   });
 });
 
 describe("MetricsPanelContent (SSR de estados completos)", () => {
-  it("renderiza el tablero cargado normal con 5 top clientes, variación positiva, gráfico SVG y sin colisiones de Card", () => {
+  it("renderiza el tablero cargado normal con Atención hoy, En curso, navegación, picker adaptativo y top 5 clientes", () => {
     const html = renderContent();
 
+    // Cabecera compacta + navegación ‹/› + picker mensual + En curso + etiqueta parcial
+    expect(html).toContain('aria-label="Periodo anterior"');
+    expect(html).toContain('aria-label="Periodo siguiente"');
+    expect(html).toContain('type="month"');
+    expect(html).toContain('aria-label="Mes de referencia"');
+    expect(html).toContain("Diciembre 2026");
+    expect(html).toContain("En curso");
+    expect(html).toContain("vs. 1–25 nov");
+
+    // Bloque Atención hoy con citas vencidas sin cerrar Y clientes en riesgo
+    expect(html).toContain("Atención hoy");
+    expect(html).toContain("Estado actual (hoy)");
+    expect(html).toContain("2 citas vencidas sin cerrar");
+    expect(html).toContain("$35,00");
+    expect(html).toContain("Cerrar en Agenda");
+    expect(html).toContain('href="https://wa.me/593991234567"');
+    expect(html).toContain(">Ficha</button>");
+    expect(html).toContain("Ver 2 más");
+
+    // KPIs y top 5 clientes del backend (D3)
     expect(html).toContain("Utilidad neta");
     expect(html).toContain("25%");
     expect(html).toContain("más que el periodo anterior");
-    expect(html).toContain("vs. mes ant.");
     expect(html).toContain("en citas futuras");
-    expect(html).toContain("Estado actual (hoy)");
-    expect(html).toContain("Ver 2 más");
-    // Muestra los 5 top clientes del backend (D3)
     expect(html).toContain("Carlos Mendoza");
     expect(html).toContain("Luis Salazar");
     expect(html).toContain("Jorge Torres");
-    // Gráfico con barras planas SVG (<path>) + eje Y + selección táctil + tabla sr-only
-    expect(html).toContain("<path ");
-    expect(html).toContain("$0");
-    expect(html).toContain("Seleccionar tramo del periodo");
-    expect(html).toContain("Ingresos y gastos por tramo del periodo, en USD");
-    // Sin choque rounded-xl + rounded-2xl ni shadow-xs + shadow-card en Card
+
+    // Región persistente aria-live (F16)
+    expect(html).toContain('role="status" aria-live="polite"');
+    expect(html).toContain("Métricas actualizadas para");
+
+    // Sin colisiones de clases en Card
     expect(html).not.toContain("rounded-xl rounded-2xl");
     expect(html).not.toContain("shadow-xs shadow-[var(--shadow-card)]");
   });
 
-  it("muestra pérdida con badge rojo de alto contraste y cifra en blanco", () => {
-    const html = renderContent({
-      metrics: makeMetrics({ netProfitCents: -12_500, profitMarginPercent: -25 }),
+  it("adapta el selector de referencia a type=date en semana, type=month en mes y <select> en año", () => {
+    const weekHtml = renderContent({
+      period: "week",
+      anchorDate: "2026-12-23",
+      metrics: makeMetrics({
+        period: "week",
+        anchorDate: "2026-12-23",
+        startDate: "2026-12-21",
+        endDate: "2026-12-27",
+        isPartialPeriod: false,
+        previousCompareLabel: undefined,
+      }),
     });
+    expect(weekHtml).toContain('type="date"');
+    expect(weekHtml).toContain('aria-label="Fecha de referencia"');
+    expect(weekHtml).not.toContain("En curso");
 
-    expect(html).toContain("Pérdida");
-    expect(html).toContain("bg-brand-red");
-    expect(html).toContain("text-brand-white");
+    const yearHtml = renderContent({
+      period: "year",
+      anchorDate: "2026-01-01",
+      metrics: makeMetrics({
+        period: "year",
+        anchorDate: "2026-01-01",
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+      }),
+    });
+    expect(yearHtml).toContain('aria-label="Año de referencia"');
+    expect(yearHtml).toContain('<option value="2026"');
   });
 
-  it("distingue variación 0% (neutra) y variación negativa (roja) con etiqueta visible", () => {
+  it("muestra pérdida con una sola píldora roja, cifra en blanco, punto de equilibrio y acceso a gastos", () => {
+    const html = renderContent({
+      metrics: makeMetrics({
+        netProfitCents: -12_500,
+        profitMarginPercent: -25,
+        projectedRevenueCents: 4_800,
+      }),
+    });
+
+    expect(html.match(/Pérdida/g)?.length).toBe(1);
+    expect(html).toContain("bg-brand-red");
+    expect(html).toContain("text-brand-white");
+    expect(html).toContain("Faltan $125,00 para equilibrar gastos");
+    expect(html).toContain("Revisar gastos");
+  });
+
+  it("distingue variación 0% (neutra) y variación negativa (roja) con etiqueta de periodo anterior", () => {
     const zeroHtml = renderContent({
       period: "week",
-      metrics: makeMetrics({ period: "week", revenueDeltaPercent: 0 }),
+      metrics: makeMetrics({
+        period: "week",
+        revenueDeltaPercent: 0,
+        isPartialPeriod: false,
+        previousCompareLabel: undefined,
+      }),
     });
     expect(zeroHtml).toContain("0%");
     expect(zeroHtml).toContain("sin cambio respecto al periodo anterior");
@@ -203,7 +338,12 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
 
     const negHtml = renderContent({
       period: "month",
-      metrics: makeMetrics({ period: "month", revenueDeltaPercent: -14.5 }),
+      metrics: makeMetrics({
+        period: "month",
+        revenueDeltaPercent: -14.5,
+        isPartialPeriod: false,
+        previousCompareLabel: undefined,
+      }),
     });
     expect(negHtml).toContain("14,5%");
     expect(negHtml).toContain("menos que el periodo anterior");
@@ -211,8 +351,66 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(negHtml).toContain("text-brand-red-dark");
   });
 
-  it("soporta 1, 3 y 4 barberos sin divisores verticales rotos", () => {
+  it("muestra top 4 categorías en En qué se gasta y colapsa las restantes en <details> si hay más de 4", () => {
+    const manyCategoriesHtml = renderContent({
+      metrics: makeMetrics({
+        expensesByCategory: [
+          { category: "RENT", amountCents: 30_000 },
+          { category: "PAYROLL", amountCents: 20_000 },
+          { category: "UTILITIES", amountCents: 10_000 },
+          { category: "SUPPLIES", amountCents: 8_000 },
+          { category: "INTERNET", amountCents: 5_000 },
+          { category: "MARKETING", amountCents: 3_000 },
+        ],
+      }),
+    });
+    expect(manyCategoriesHtml).toContain("<details");
+    expect(manyCategoriesHtml).toContain("Ver 2 categorías más");
+    expect(manyCategoriesHtml).toContain("$80,00");
+
+    const fourCategoriesHtml = renderContent({
+      metrics: makeMetrics({
+        expensesByCategory: [
+          { category: "RENT", amountCents: 30_000 },
+          { category: "PAYROLL", amountCents: 20_000 },
+          { category: "UTILITIES", amountCents: 10_000 },
+          { category: "SUPPLIES", amountCents: 8_000 },
+        ],
+      }),
+    });
+    expect(fourCategoriesHtml).not.toContain("<details");
+  });
+
+  it("renderiza Nuevos vs. Recurrentes con separador blanco solo cuando ambos grupos son mayores que cero", () => {
+    const bothHtml = renderContent({
+      metrics: makeMetrics({ returningClientsCount: 15, newClientsCount: 5 }),
+    });
+    expect(bothHtml).toContain("Recurrentes");
+    expect(bothHtml).toContain("Primera visita");
+    expect(bothHtml).toContain('<rect x="74" y="0" width="2" height="10" class="fill-brand-white"');
+
+    const onlyReturningHtml = renderContent({
+      metrics: makeMetrics({ returningClientsCount: 10, newClientsCount: 0 }),
+    });
+    expect(onlyReturningHtml).toContain("Recurrentes");
+    expect(onlyReturningHtml).toContain("Primera visita");
+    expect(onlyReturningHtml).not.toContain('class="fill-brand-white"');
+  });
+
+  it("muestra Ocupación global, badge Inactivo para barberos históricos y soporta 1, 3 y 4 barberos sin md:divide-x", () => {
     const allBarbers = makeMetrics().barberPerformance;
+
+    const fullHtml = renderContent({
+      metrics: makeMetrics({ barberPerformance: allBarbers }),
+    });
+    expect(fullHtml).toContain("Ocupación global 50%");
+    expect(fullHtml).toContain("Barbero Histórico");
+    expect(fullHtml).toContain(">Inactivo<");
+
+    const onlyActiveHtml = renderContent({
+      metrics: makeMetrics({ barberPerformance: allBarbers.slice(0, 3) }),
+    });
+    expect(onlyActiveHtml).not.toContain(">Inactivo<");
 
     for (const count of [1, 3, 4]) {
       const html = renderContent({
@@ -237,7 +435,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(html).not.toContain("Ver 0 más");
   });
 
-  it("activa scroll horizontal y stagger de 12 barras en vista anual", () => {
+  it("renderiza RevenueExpensesChart con figcaption, rejilla 2×2, eje X contrastado, tramo futuro y vista anual sin scroll horizontal", () => {
     const months = [
       "Ene",
       "Feb",
@@ -252,28 +450,129 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
       "Nov",
       "Dic",
     ];
-    const html = renderContent({
+    const annualSeries = months.map((label, idx) => ({
+      label,
+      revenueCents: idx < 11 ? (idx + 1) * 10_000 : 0,
+      expensesCents: idx < 11 ? 5_000 : 0,
+      isFuture: idx === 11,
+    }));
+
+    const annualHtml = renderContent({
       period: "year",
       metrics: makeMetrics({
         period: "year",
         startDate: "2026-01-01",
         endDate: "2026-12-31",
-        series: months.map((label, idx) => ({
-          label,
-          revenueCents: (idx + 1) * 10_000,
-          expensesCents: 5_000,
-        })),
+        isPartialPeriod: false,
+        previousCompareLabel: undefined,
+        series: annualSeries,
       }),
     });
 
-    expect(html).toContain("min-w-[440px]");
-    expect(html).toContain("chart-delay-11");
-    expect(html).toContain("vs. año ant.");
-    expect(html).toContain("Desliza para ver los 12 meses");
-    expect(html).toContain('aria-label="Ene: ingresos');
+    // Estructura semántica, rejilla 2×2 y línea base contrastada
+    expect(annualHtml).toContain("<figcaption");
+    expect(annualHtml).toContain("grid-cols-[auto_minmax(0,1fr)]");
+    expect(annualHtml).toContain("stroke-brand-ink/45");
+    expect(annualHtml).toContain("<path ");
+    expect(annualHtml).toContain("$0");
+    expect(annualHtml).toContain("Seleccionar tramo del periodo");
+    expect(annualHtml).toContain("Ingresos y gastos por tramo del periodo, en USD");
+
+    // Vista anual con botones >= 28px (min-w-[432px] en <640px, sm:min-w-0 en escritorio) y nombres sin ambigüedad (F17)
+    expect(annualHtml).toContain("min-w-[432px]");
+    expect(annualHtml).toContain("sm:min-w-0");
+    expect(annualHtml).toContain("chart-delay-10");
+    expect(annualHtml).toContain("vs. año ant.");
+    expect(annualHtml).toContain(">Ene</span>");
+    expect(annualHtml).toContain(">Dic</span>");
+    expect(annualHtml).toContain("min-h-11");
+    expect(annualHtml).toContain('dominant-baseline="middle"');
+
+    // aria-label con nombre completo, balance y marca de tramo futuro
+    expect(annualHtml).toContain(
+      'aria-label="Enero: ingresos $100,00, gastos $50,00, balance $50,00"',
+    );
+    expect(annualHtml).toContain(
+      'aria-label="Diciembre: ingresos $0,00, gastos $0,00, balance $0,00 (tramo futuro)"',
+    );
+    expect(annualHtml).toContain("opacity-60");
+
+    // Año cerrado con 12 meses con barras aplica stagger hasta chart-delay-11
+    const fullYearSeries = months.map((label, idx) => ({
+      label,
+      revenueCents: (idx + 1) * 10_000,
+      expensesCents: 5_000,
+      isFuture: false,
+    }));
+    const chartDirectHtml = renderToString(<RevenueExpensesChart series={fullYearSeries} />);
+    expect(chartDirectHtml).toContain("chart-delay-11");
+    expect(chartDirectHtml).toContain("chart-bar-y");
+    expect(chartDirectHtml).not.toMatch(/chart-bar-y[^"]*opacity-55/);
+
+    // Contrato interactivo del gráfico: opacity-55 en <g> (nunca en .chart-bar-y) y botón Limpiar
+    const chartSource = readFileSync(
+      new URL("./RevenueExpensesChart.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(chartSource).toContain('isDimmed ? "opacity-55" : ""');
+    expect(chartSource).toContain("Limpiar");
+    expect(chartSource).not.toMatch(/chart-bar-y[^`"]*opacity-55/);
   });
 
-  it("muestra estados vacíos consistentes sin ingresos futuros ni ver todos duplicado", () => {
+  it("mantiene la región role=status aria-live=polite en carga, datos cargados y error (F16)", () => {
+    const loadingHtml = renderContent({ loading: true, metrics: null });
+    expect(loadingHtml).toContain('role="status" aria-live="polite"');
+    expect(loadingHtml).toContain("Actualizando métricas del negocio...");
+
+    const loadedHtml = renderContent();
+    expect(loadedHtml).toContain('role="status" aria-live="polite"');
+    expect(loadedHtml).toContain("Métricas actualizadas para");
+
+    const errorHtml = renderContent({
+      loading: false,
+      metrics: null,
+      notice: { kind: "error", text: "Error de red" },
+    });
+    expect(errorHtml).toContain('role="status" aria-live="polite"');
+  });
+
+  it("oculta Ir a hoy cuando today ya está en el rango activo y lo muestra en rangos pasados o error desactualizado (M12 + F9)", () => {
+    const sameDay = renderContent({
+      anchorDate: "2026-12-25",
+      today: "2026-12-25",
+      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+    });
+    expect(sameDay).not.toContain("Ir a hoy");
+
+    const sameMonthOtherDay = renderContent({
+      anchorDate: "2026-12-05",
+      today: "2026-12-25",
+      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+    });
+    expect(sameMonthOtherDay).not.toContain("Ir a hoy");
+
+    const pastMonth = renderContent({
+      anchorDate: "2026-11-10",
+      today: "2026-12-25",
+      metrics: makeMetrics({
+        anchorDate: "2026-11-10",
+        startDate: "2026-11-01",
+        endDate: "2026-11-30",
+      }),
+    });
+    expect(pastMonth).toContain(">Ir a hoy</button>");
+
+    const staleAfterFailedPastFetch = renderContent({
+      anchorDate: "2026-11-10",
+      today: "2026-12-25",
+      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+      notice: { kind: "error", text: "No se pudieron cargar las métricas" },
+    });
+    expect(staleAfterFailedPastFetch).toContain(">Ir a hoy</button>");
+    expect(staleAfterFailedPastFetch).toContain("Mostrando todavía el rango anterior");
+  });
+
+  it("muestra estados vacíos consistentes sin Atención hoy ni enlaces duplicados", () => {
     const html = renderContent({
       metrics: makeMetrics({
         completedCount: 0,
@@ -286,16 +585,19 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
         averageTicketCents: 0,
         newClientsCount: 0,
         returningClientsCount: 0,
+        pendingCloseCount: 0,
+        pendingCloseRevenueCents: 0,
         atRiskClientsCount: 0,
         atRiskClients: [],
         topClients: [],
         expensesByCategory: [],
         topServices: [],
         barberPerformance: [],
-        series: [{ label: "Sem 1", revenueCents: 0, expensesCents: 0 }],
+        series: [{ label: "1–7", revenueCents: 0, expensesCents: 0 }],
       }),
     });
 
+    expect(html).not.toContain("Atención hoy");
     expect(html).toContain("Sin ingresos futuros proyectados");
     expect(html).toContain("—");
     expect(html).toContain("Registrar gasto");
@@ -304,7 +606,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(html).toContain("Sin clientes con citas en este periodo.");
   });
 
-  it("maneja error inicial sin doble mensaje y error con periodo desactualizado", () => {
+  it("maneja error inicial sin tarjeta fallback duplicada y error con periodo desactualizado", () => {
     const initialErr = renderContent({
       metrics: null,
       loading: false,
@@ -312,6 +614,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     });
     expect(initialErr).toContain("Error 500 del servidor");
     expect(initialErr).toContain("Reintentar");
+    expect(initialErr).not.toContain("Sin datos de métricas disponibles.");
     expect(initialErr).not.toContain("Revisa la conexión");
 
     const staleErr = renderContent({
@@ -324,33 +627,21 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(staleErr).toContain("Reintentar");
   });
 
-  it("deshabilita Hoy si today ya está en el rango activo y lo habilita fuera del rango o en error desactualizado (M12)", () => {
-    const sameMonthOtherDay = renderContent({
-      anchorDate: "2026-12-05",
-      today: "2026-12-25",
-      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
-    });
-    expect(sameMonthOtherDay).toMatch(/disabled=""[^>]*>Hoy<\/button>/);
+  it("ClientsPanel muestra barra permanente de segmentos y activa AT_RISK con initialTag (F17 + F10)", () => {
+    const defaultHtml = renderToString(<ClientsPanel />);
+    expect(defaultHtml).toContain('aria-label="Filtrar clientes por segmento"');
+    for (const label of ["Todos", "En riesgo", "VIP", "Frecuentes", "Nuevos", "Regulares"]) {
+      expect(defaultHtml).toContain(`>${label}</button>`);
+    }
+    expect(defaultHtml).not.toContain("Segmento activo:");
 
-    const pastMonth = renderContent({
-      anchorDate: "2026-11-10",
-      today: "2026-12-25",
-      metrics: makeMetrics({
-        anchorDate: "2026-11-10",
-        startDate: "2026-11-01",
-        endDate: "2026-11-30",
-      }),
-    });
-    expect(pastMonth).not.toMatch(/disabled=""[^>]*>Hoy<\/button>/);
-
-    const staleAfterFailedPastFetch = renderContent({
-      anchorDate: "2026-11-10",
-      today: "2026-12-25",
-      metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
-      notice: { kind: "error", text: "No se pudieron cargar las métricas" },
-    });
-    expect(staleAfterFailedPastFetch).not.toMatch(/disabled=""[^>]*>Hoy<\/button>/);
-    expect(staleAfterFailedPastFetch).toContain("Mostrando todavía el rango anterior");
+    const atRiskHtml = renderToString(<ClientsPanel initialTag="AT_RISK" />);
+    expect(atRiskHtml).toContain('aria-pressed="true"');
+    expect(atRiskHtml).toContain("Segmento activo:");
+    expect(atRiskHtml).toContain("En riesgo");
+    expect(atRiskHtml).toContain("Ver todos los segmentos");
+    expect(atRiskHtml).not.toMatch(/\sstyle=/i);
+    expect(atRiskHtml).not.toMatch(/orange|amber/i);
   });
 
   it("cumple CSP (sin style= inline) y paleta clásica (sin orange/amber) en todos los estados", () => {
@@ -360,31 +651,58 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
       renderContent({ metrics: makeMetrics({ netProfitCents: -5_000, revenueDeltaPercent: -10 }) }),
       renderContent({ metrics: makeMetrics({ revenueDeltaPercent: 0 }) }),
       renderContent({
+        period: "year",
+        metrics: makeMetrics({
+          period: "year",
+          startDate: "2026-01-01",
+          endDate: "2026-12-31",
+          series: Array.from({ length: 12 }, (_, idx) => ({
+            label: [
+              "Ene",
+              "Feb",
+              "Mar",
+              "Abr",
+              "May",
+              "Jun",
+              "Jul",
+              "Ago",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dic",
+            ][idx]!,
+            revenueCents: (idx + 1) * 5_000,
+            expensesCents: 2_500,
+            isFuture: idx === 11,
+          })),
+        }),
+      }),
+      renderContent({
         metrics: makeMetrics({
           completedCount: 0,
           projectedRevenueCents: 0,
+          pendingCloseCount: 0,
+          pendingCloseRevenueCents: 0,
           expensesByCategory: [],
           topClients: [],
           topServices: [],
           barberPerformance: [],
           atRiskClientsCount: 0,
           atRiskClients: [],
-          series: [{ label: "Sem 1", revenueCents: 0, expensesCents: 0 }],
+          series: [{ label: "1–7", revenueCents: 0, expensesCents: 0 }],
         }),
       }),
       renderContent({ metrics: null, loading: false, notice: { kind: "error", text: "Error" } }),
+      renderContent({
+        anchorDate: "2026-11-10",
+        metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
+        notice: { kind: "error", text: "Error temporal" },
+      }),
+      renderToString(<ClientsPanel />),
       renderToString(<ClientsPanel initialTag="AT_RISK" />),
     ].join("\n");
 
     expect(statesHtml).not.toMatch(/\sstyle=/i);
     expect(statesHtml).not.toMatch(/orange|amber/i);
-  });
-
-  it("ClientsPanel muestra el segmento activo cuando recibe initialTag AT_RISK", () => {
-    const html = renderToString(<ClientsPanel initialTag="AT_RISK" />);
-
-    expect(html).toContain("Segmento activo:");
-    expect(html).toContain("En riesgo");
-    expect(html).toContain("Ver todos los segmentos");
   });
 });

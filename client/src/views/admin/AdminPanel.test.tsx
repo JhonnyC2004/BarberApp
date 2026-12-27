@@ -30,7 +30,9 @@ describe("AdminPanel (smoke de componente, INC-14 / M10)", () => {
 
   it("renderiza cada sección del panel sin DOM (SSR)", () => {
     expect(renderToString(<StaffPanel adminId="admin-1" />)).toContain("Staff del local");
-    expect(renderToString(<ClientsPanel />)).toContain("Clientes");
+    const clientsHtml = renderToString(<ClientsPanel />);
+    expect(clientsHtml).toContain("Clientes");
+    expect(clientsHtml).toContain("Filtrar clientes por segmento");
     const expensesHtml = renderToString(<ExpensesPanel />);
     expect(expensesHtml).toContain("Registrar gasto");
     expect(expensesHtml).toContain("Duplicar mes anterior");
@@ -46,6 +48,8 @@ describe("AdminPanel (smoke de componente, INC-14 / M10)", () => {
     expect(metricsHtml).toContain("Semana");
     expect(metricsHtml).toContain("Mes");
     expect(metricsHtml).toContain("Año");
+    expect(metricsHtml).toContain("Periodo anterior");
+    expect(metricsHtml).toContain("Periodo siguiente");
   });
 
   it("usa MoneyInput en USD en ServicesPanel y ExpensesPanel y respeta CSP/paleta clásica", () => {

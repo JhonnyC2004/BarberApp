@@ -298,6 +298,8 @@ export interface MetricsSeriesPointDto {
   label: string;
   revenueCents: number;
   expensesCents: number;
+  /** `true` cuando el inicio del tramo es estrictamente posterior a hoy (`F11`). */
+  isFuture?: boolean;
 }
 
 export interface MetricsExpenseCategoryDto {
@@ -319,6 +321,8 @@ export interface MetricsBarberPerformanceDto {
   noShowCount: number;
   revenueCents: number;
   occupancyPercent: number;
+  /** `true` para barberos activos; `false` para históricos con citas en el rango (`F3`). */
+  active?: boolean;
 }
 
 export interface MetricsTopClientDto {
@@ -332,6 +336,8 @@ export interface MetricsAtRiskClientDto {
   clientId: string;
   clientName: string;
   lastVisitAt: string;
+  /** Teléfono exclusivo para contacto operativo ADMIN; nunca se registra en logs (`F2`). */
+  clientPhone?: string | null;
 }
 
 export interface AdminMetricsDto {
@@ -371,6 +377,11 @@ export interface AdminMetricsDto {
   topServices: MetricsTopServiceDto[];
   barberPerformance: MetricsBarberPerformanceDto[];
   series: MetricsSeriesPointDto[];
+  // Clarify / analítica honesta (`F5`, `F7`).
+  pendingCloseCount?: number;
+  pendingCloseRevenueCents?: number;
+  isPartialPeriod?: boolean;
+  previousCompareLabel?: string;
 }
 
 export interface AdminMetricsResponse {

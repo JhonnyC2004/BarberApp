@@ -226,7 +226,7 @@ describe("GET /api/admin/metrics (INC-17)", () => {
       status: AppointmentStatus.COMPLETED,
       priceCents: 800,
     });
-    // Cliente c2 en NO_SHOW (cuenta cliente distinto y minutos ocupados, pero NO suma recaudacion)
+    // Cliente c2 en NO_SHOW (cuenta cliente distinto, pero NO suma minutos ocupados ni recaudacion; F3)
     await insertAppointment({
       startsAt: zonedDateTimeToUtc("2031-01-07", "10:00", TZ),
       clientId: clientTwoId,
@@ -275,7 +275,7 @@ describe("GET /api/admin/metrics (INC-17)", () => {
     expect(metrics.confirmedCount).toBe(0);
     expect(metrics.distinctClients).toBe(2);
     expect(metrics.estimatedRevenueCents).toBe(2050);
-    expect(metrics.occupiedMinutes).toBe(90);
+    expect(metrics.occupiedMinutes).toBe(60);
     // 6 dias abiertos * 540 min = 3240 min por barbero activo
     expect(metrics.availableMinutes).toBe(3240 * metrics.activeBarbersCount);
     expect(metrics.occupancyPercent).toBeGreaterThanOrEqual(0);
