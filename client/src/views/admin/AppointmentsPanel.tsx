@@ -1,9 +1,10 @@
 import {
   ArrowRightLeft,
+  Calendar,
+  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
-  RefreshCw,
   RotateCcw,
   Scissors,
   User,
@@ -19,6 +20,7 @@ import {
 } from "../../../../shared/contracts";
 import { canCloseAt } from "../../agenda";
 import { ApiClientError, api } from "../../api";
+import { buildBookingDays, formatLongBusinessDate } from "../../booking";
 import {
   Alert,
   Badge,
@@ -29,7 +31,9 @@ import {
   type BadgeVariant,
 } from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
-import { formatDateTime, formatMoney, toBusinessDate } from "../../format";
+import { formatDateTime, formatMoney, shiftBusinessDate, toBusinessDate } from "../../format";
+import { FOCUS_RING } from "./metricsFormat";
+import { DatePickerDialog } from "./DatePickerDialog";
 
 const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CONFIRMED: "Confirmada",
@@ -46,7 +50,7 @@ const STATUS_BADGE: Record<AppointmentStatusDto, BadgeVariant> = {
 };
 
 const INPUT_CLASS =
-  "rounded-lg border border-brand-ink/45 bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "rounded-lg border border-brand-control-border bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
 type PendingConfirm =
   | { kind: "cancel"; appointment: AppointmentDto }
@@ -67,12 +71,18 @@ export function AppointmentsPanel({
   initialStatus,
   initialDate,
 }: AppointmentsPanelProps) {
+  const today = toBusinessDate(new Date());
   const [date, setDate] = useState<string>(() => {
     if (initialPendingClose) {
       return "";
     }
-    return initialDate !== undefined ? initialDate : toBusinessDate(new Date());
+    return initialDate !== undefined ? initialDate : today;
   });
+  const [windowStart, setWindowStart] = useState<string>(() => {
+    const base = initialDate && initialDate.length === 10 ? initialDate : today;
+    return base;
+  });
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [status, setStatus] = useState<AppointmentStatusDto | "">(() => initialStatus ?? "");
   const [pendingClose, setPendingClose] = useState<boolean>(() => Boolean(initialPendingClose));
   const [appointments, setAppointments] = useState<AppointmentDto[]>([]);
@@ -136,6 +146,9 @@ export function AppointmentsPanel({
   useEffect(() => {
     if (initialDate !== undefined && !initialPendingClose) {
       setDate(initialDate);
+      if (initialDate.length === 10) {
+        setWindowStart(initialDate);
+      }
     }
   }, [initialDate, initialPendingClose]);
 
@@ -198,32 +211,139 @@ export function AppointmentsPanel({
 
   const barberNames = Object.fromEntries(barbers.map((barber) => [barber.id, barber.name]));
   const activeBarbers = barbers.filter((barber) => barber.status === "ACTIVE");
+  const visibleDays = buildBookingDays(windowStart, shiftBusinessDate(windowStart, 6), 7);
+  const activeMonthLabel =
+    visibleDays.find((day) => day.date === date)?.monthLabel ?? visibleDays[0]?.monthLabel ?? "";
+
+  function selectDay(nextDate: string) {
+    setDate(nextDate);
+    if (pendingClose) {
+      setPendingClose(false);
+    }
+    const windowEnd = shiftBusinessDate(windowStart, 6);
+    if (nextDate < windowStart || nextDate > windowEnd) {
+      setWindowStart(nextDate);
+    }
+  }
+
+  function shiftWeek(delta: number) {
+    const nextStart = shiftBusinessDate(windowStart, delta);
+    setWindowStart(nextStart);
+    if (date && !pendingClose) {
+      const nextEnd = shiftBusinessDate(nextStart, 6);
+      if (date < nextStart || date > nextEnd) {
+        setDate(nextStart);
+      }
+    }
+  }
 
   return (
     <div className="space-y-4">
       <Card padding="md" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-            <h3 className="m-0 text-base font-bold text-brand-ink">Agenda del negocio</h3>
+        <div className="flex min-h-9 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <ClipboardList className="h-5 w-5 shrink-0 text-brand-blue" aria-hidden="true" />
+            <h3 className="m-0 truncate text-base font-extrabold tracking-tight text-brand-ink sm:text-lg">
+              Agenda del negocio
+            </h3>
           </div>
-          <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadList()}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Actualizar
-          </Button>
+          <button
+            type="button"
+            tabIndex={date === today ? -1 : 0}
+            aria-hidden={date === today || undefined}
+            onClick={() => selectDay(today)}
+            className={`tactile-press inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark ${FOCUS_RING} ${
+              date === today ? "pointer-events-none invisible" : ""
+            }`}
+          >
+            Ir a hoy
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm font-medium text-brand-ink">
-            <span>Fecha</span>
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              className={INPUT_CLASS}
-            />
-          </label>
-          <label className="grid gap-1 text-sm font-medium text-brand-ink">
+        {/* Selector semanal de jerarquía fija (cero saltos al cambiar mes o semana) */}
+        <div className="space-y-2.5">
+          <div className="flex flex-nowrap items-center justify-between gap-2">
+            <p className="m-0 min-w-0 flex-1 truncate text-xs font-black italic uppercase tracking-wide text-brand-blue">
+              {activeMonthLabel}
+            </p>
+            <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-expanded={showDatePicker}
+                aria-haspopup="dialog"
+                onClick={() => setShowDatePicker(true)}
+                className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-bold sm:min-h-9 ${FOCUS_RING} ${
+                  showDatePicker
+                    ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
+                    : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-control-border"
+                }`}
+              >
+                <Calendar className="size-4 shrink-0" aria-hidden="true" />
+                <span>Otra fecha</span>
+              </button>
+              <Button
+                variant="secondary"
+                size="icon"
+                shape="xl"
+                aria-label="Semana anterior"
+                onClick={() => shiftWeek(-7)}
+                className="sm:size-9"
+              >
+                ‹
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                shape="xl"
+                aria-label="Semana siguiente"
+                onClick={() => shiftWeek(7)}
+                className="sm:size-9"
+              >
+                ›
+              </Button>
+            </div>
+          </div>
+
+          <div
+            className="flex gap-2 overflow-x-auto pb-1.5"
+            role="radiogroup"
+            aria-label="Filtrar agenda por día"
+          >
+            {visibleDays.map((day) => {
+              const active = !pendingClose && day.date === date;
+              return (
+                <button
+                  key={day.date}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={formatLongBusinessDate(day.date)}
+                  onClick={() => selectDay(day.date)}
+                  className={`selectable-tile relative grid h-[72px] w-14 shrink-0 cursor-pointer place-content-center rounded-xl border text-center ${FOCUS_RING} ${
+                    active
+                      ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
+                      : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-control-border"
+                  }`}
+                >
+                  {active && (
+                    <Check
+                      className="absolute right-1 top-1 size-3"
+                      strokeWidth={3}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="text-[10px] font-bold tracking-wider">{day.weekdayShort}</span>
+                  <span className="text-2xl font-black italic leading-tight tabular-nums">
+                    {day.dayNumber}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-brand-border pt-3">
+          <label className="flex items-center gap-2 text-sm font-medium text-brand-ink">
             <span>Estado</span>
             <select
               value={status}
@@ -239,12 +359,20 @@ export function AppointmentsPanel({
               ))}
             </select>
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 pb-1.5 text-sm font-medium text-brand-ink">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
             <input
               type="checkbox"
               checked={pendingClose}
-              onChange={(event) => setPendingClose(event.target.checked)}
-              className="h-4 w-4 rounded border-brand-ink/45 accent-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setPendingClose(checked);
+                if (checked) {
+                  setDate("");
+                } else if (!date) {
+                  setDate(today);
+                }
+              }}
+              className="h-4 w-4 rounded border-brand-control-border accent-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
             />
             <span>Solo pendientes de cierre</span>
           </label>
@@ -257,175 +385,188 @@ export function AppointmentsPanel({
         </Alert>
       )}
 
-      {loading && appointments.length === 0 ? (
-        <Card padding="lg" className="flex items-center justify-center rounded-2xl">
-          <Spinner label="Cargando agenda..." />
-        </Card>
-      ) : appointments.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
-          <p className="m-0 text-sm font-medium text-brand-ink/70">
-            No hay citas para este filtro.
-          </p>
-        </div>
-      ) : (
-        <ul className="stagger-list m-0 grid list-none gap-3 p-0">
-          {appointments.map((appointment) => {
-            const isBusy = busyId === appointment.id;
-            const isFuture = new Date(appointment.startsAt).getTime() > now.getTime();
-            const targets = activeBarbers.filter((barber) => barber.id !== appointment.barberId);
-            const selectedTargetId = reassignTo[appointment.id] ?? targets[0]?.id ?? "";
-            const selectedTarget = targets.find((barber) => barber.id === selectedTargetId) ?? null;
+      <div className="min-h-[320px]">
+        {loading && appointments.length === 0 ? (
+          <Card padding="lg" className="flex min-h-[140px] items-center justify-center rounded-2xl">
+            <Spinner label="Cargando agenda..." />
+          </Card>
+        ) : appointments.length === 0 ? (
+          <div className="flex min-h-[140px] items-center justify-center rounded-2xl border border-dashed border-brand-border bg-brand-white/80 p-8 text-center">
+            <p className="m-0 text-sm font-medium text-brand-ink/70">
+              No hay citas para este filtro.
+            </p>
+          </div>
+        ) : (
+          <ul className="stagger-list m-0 grid list-none gap-3 p-0">
+            {appointments.map((appointment) => {
+              const isBusy = busyId === appointment.id;
+              const isFuture = new Date(appointment.startsAt).getTime() > now.getTime();
+              const targets = activeBarbers.filter((barber) => barber.id !== appointment.barberId);
+              const selectedTargetId = reassignTo[appointment.id] ?? targets[0]?.id ?? "";
+              const selectedTarget =
+                targets.find((barber) => barber.id === selectedTargetId) ?? null;
 
-            const clientLabel =
-              appointment.clientName?.trim() || `Cliente ${appointment.clientId.slice(0, 8)}`;
-            const barberLabel =
-              appointment.barberName?.trim() ||
-              barberNames[appointment.barberId] ||
-              appointment.barberId.slice(0, 8);
-            const serviceLabel =
-              appointment.serviceName?.trim() || serviceNames[appointment.serviceId] || "Servicio";
+              const clientLabel =
+                appointment.clientName?.trim() || `Cliente ${appointment.clientId.slice(0, 8)}`;
+              const barberLabel =
+                appointment.barberName?.trim() ||
+                barberNames[appointment.barberId] ||
+                appointment.barberId.slice(0, 8);
+              const serviceLabel =
+                appointment.serviceName?.trim() ||
+                serviceNames[appointment.serviceId] ||
+                "Servicio";
 
-            return (
-              <li key={appointment.id}>
-                <Card
-                  padding="md"
-                  className="space-y-3 rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-base font-black italic tabular-nums text-brand-ink">
-                          <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
-                          {formatDateTime(appointment.startsAt)}
-                        </span>
-                        <Badge variant={STATUS_BADGE[appointment.status]}>
-                          {STATUS_LABELS[appointment.status]}
-                        </Badge>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
-                        <span className="inline-flex items-center gap-1.5 font-bold">
-                          <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
-                          {`Cliente: ${clientLabel}`}
-                        </span>
-                        <span className="text-brand-ink/75">{`Barbero: ${barberLabel}`}</span>
-                        <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
-                          <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
-                          {`${serviceLabel} · ${appointment.durationMin} min`}
-                        </span>
-                        <span className="text-base font-black italic tabular-nums text-brand-blue">
-                          {formatMoney(appointment.priceCents)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {appointment.status === "CONFIRMED" && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        loading={isBusy}
-                        disabled={!canCloseAt(appointment, "COMPLETED", now) || busyId !== null}
-                        onClick={() =>
-                          void runAction(
-                            appointment.id,
-                            () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
-                            "Cita marcada como completada.",
-                            "close",
-                          )
-                        }
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Completada
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={isBusy}
-                        disabled={!canCloseAt(appointment, "NO_SHOW", now) || busyId !== null}
-                        onClick={() =>
-                          void runAction(
-                            appointment.id,
-                            () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
-                            "Cita marcada como no-show.",
-                            "close",
-                          )
-                        }
-                      >
-                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                        No-show
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        disabled={busyId !== null}
-                        onClick={() => setConfirmAction({ kind: "cancel", appointment })}
-                      >
-                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        Cancelar
-                      </Button>
-
-                      {isFuture && targets.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-                          <select
-                            aria-label="Barbero destino"
-                            value={selectedTargetId}
-                            onChange={(event) =>
-                              setReassignTo((current) => ({
-                                ...current,
-                                [appointment.id]: event.target.value,
-                              }))
-                            }
-                            disabled={busyId !== null}
-                            className={INPUT_CLASS}
-                          >
-                            {targets.map((barber) => (
-                              <option key={barber.id} value={barber.id}>
-                                {barber.name}
-                              </option>
-                            ))}
-                          </select>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={!selectedTarget || busyId !== null}
-                            onClick={() => {
-                              if (selectedTarget) {
-                                setConfirmAction({
-                                  kind: "reassign",
-                                  appointment,
-                                  targetBarber: selectedTarget,
-                                });
-                              }
-                            }}
-                          >
-                            <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                            Reasignar
-                          </Button>
+              return (
+                <li key={appointment.id}>
+                  <Card
+                    padding="md"
+                    className="space-y-3 rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-base font-black italic tabular-nums text-brand-ink">
+                            <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
+                            {formatDateTime(appointment.startsAt)}
+                          </span>
+                          <Badge variant={STATUS_BADGE[appointment.status]}>
+                            {STATUS_LABELS[appointment.status]}
+                          </Badge>
                         </div>
-                      )}
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
+                          <span className="inline-flex items-center gap-1.5 font-bold">
+                            <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
+                            {`Cliente: ${clientLabel}`}
+                          </span>
+                          <span className="text-brand-ink/75">{`Barbero: ${barberLabel}`}</span>
+                          <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
+                            <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
+                            {`${serviceLabel} · ${appointment.durationMin} min`}
+                          </span>
+                          <span className="text-base font-black italic tabular-nums text-brand-blue">
+                            {formatMoney(appointment.priceCents)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  )}
 
-                  {(appointment.status === "COMPLETED" || appointment.status === "NO_SHOW") && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={busyId !== null}
-                        onClick={() => setConfirmAction({ kind: "reopen", appointment })}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Reabrir
-                      </Button>
-                    </div>
-                  )}
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    {appointment.status === "CONFIRMED" && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={!canCloseAt(appointment, "COMPLETED", now) || busyId !== null}
+                          onClick={() =>
+                            void runAction(
+                              appointment.id,
+                              () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
+                              "Cita marcada como completada.",
+                              "close",
+                            )
+                          }
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Completada
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={!canCloseAt(appointment, "NO_SHOW", now) || busyId !== null}
+                          onClick={() =>
+                            void runAction(
+                              appointment.id,
+                              () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
+                              "Cita marcada como no-show.",
+                              "close",
+                            )
+                          }
+                        >
+                          <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                          No-show
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={busyId !== null}
+                          onClick={() => setConfirmAction({ kind: "cancel", appointment })}
+                        >
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Cancelar
+                        </Button>
+
+                        {isFuture && targets.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+                            <select
+                              aria-label="Barbero destino"
+                              value={selectedTargetId}
+                              onChange={(event) =>
+                                setReassignTo((current) => ({
+                                  ...current,
+                                  [appointment.id]: event.target.value,
+                                }))
+                              }
+                              disabled={busyId !== null}
+                              className={INPUT_CLASS}
+                            >
+                              {targets.map((barber) => (
+                                <option key={barber.id} value={barber.id}>
+                                  {barber.name}
+                                </option>
+                              ))}
+                            </select>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={!selectedTarget || busyId !== null}
+                              onClick={() => {
+                                if (selectedTarget) {
+                                  setConfirmAction({
+                                    kind: "reassign",
+                                    appointment,
+                                    targetBarber: selectedTarget,
+                                  });
+                                }
+                              }}
+                            >
+                              <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                              Reasignar
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(appointment.status === "COMPLETED" || appointment.status === "NO_SHOW") && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={busyId !== null}
+                          onClick={() => setConfirmAction({ kind: "reopen", appointment })}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Reabrir
+                        </Button>
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <DatePickerDialog
+        open={showDatePicker}
+        value={date}
+        today={today}
+        onSelect={selectDay}
+        onClose={() => setShowDatePicker(false)}
+      />
 
       <ConfirmDialog
         open={confirmAction !== null}

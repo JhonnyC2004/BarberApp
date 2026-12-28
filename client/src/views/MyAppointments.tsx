@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, Copy, RefreshCw } from "lucide-react";
+import { CalendarPlus, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
@@ -307,7 +307,7 @@ export function MyAppointments({
         kind: "success",
         text: refreshed
           ? "Cita cancelada correctamente."
-          : "Cita cancelada correctamente. Pulsa «Actualizar» si ves datos desactualizados.",
+          : "Cita cancelada correctamente. Los datos se actualizarán al volver a cargar.",
       });
     } catch (error) {
       setPendingCancel(null);
@@ -335,19 +335,6 @@ export function MyAppointments({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={loading}
-            onClick={() => {
-              setNotice(null);
-              void reload();
-            }}
-            className="min-h-11"
-          >
-            <RefreshCw className="size-4" aria-hidden="true" />
-            <span>Actualizar</span>
-          </Button>
           {onNewBooking && (
             <button
               type="button"

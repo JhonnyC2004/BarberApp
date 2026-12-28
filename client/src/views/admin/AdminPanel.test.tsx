@@ -13,17 +13,23 @@ import { StaffPanel } from "./StaffPanel";
 // Sin DOM (B2): en SSR no corren los efectos, así que se verifica el estado
 // inicial del panel reorganizado (M10: Resumen, Agenda, Clientes, Staff, Gastos, Horarios).
 describe("AdminPanel (smoke de componente, INC-14 / M10)", () => {
-  it("muestra el dashboard Resumen por defecto y las 6 pestañas reorganizadas", () => {
+  it("muestra sidebar de escritorio, barra inferior móvil de 4 apartados y estado activo en azul sólido", () => {
     const html = renderToString(<AdminPanel adminId="admin-1" />);
 
     expect(html).toContain("Panel de administración");
-    expect(html).toContain("Métricas del negocio");
+    expect(html).toContain(">Resumen<");
+    expect(html).toContain("lg:grid-cols-[240px_minmax(0,1fr)]");
+    expect(html).toContain("Secciones de administración");
+    expect(html).toContain("Navegación rápida de administración");
     expect(html).toContain(">Resumen<");
     expect(html).toContain(">Agenda<");
     expect(html).toContain(">Clientes<");
     expect(html).toContain(">Staff<");
     expect(html).toContain(">Gastos<");
     expect(html).toContain(">Horarios<");
+    expect(html).toContain(">Más<");
+    expect(html).toContain("bg-brand-blue");
+    expect(html).toContain("text-brand-white");
     expect(html).not.toContain("Mi agenda");
     expect(html).not.toContain(">Reservar<");
   });
@@ -44,7 +50,7 @@ describe("AdminPanel (smoke de componente, INC-14 / M10)", () => {
     expect(blocksHtml).toContain("No hay bloqueos para este día.");
     expect(renderToString(<AppointmentsPanel />)).toContain("No hay citas para este filtro.");
     const metricsHtml = renderToString(<MetricsPanel />);
-    expect(metricsHtml).toContain("Métricas del negocio");
+    expect(metricsHtml).toContain("Resumen");
     expect(metricsHtml).toContain("Semana");
     expect(metricsHtml).toContain("Mes");
     expect(metricsHtml).toContain("Año");

@@ -36,7 +36,7 @@ export const EXPENSE_CATEGORY_META: Record<
 };
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-brand-ink/45 bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
 
 export interface ExpensesPanelProps {
   /** Mes inicial `YYYY-MM` al navegar desde el dashboard de métricas. */
@@ -196,43 +196,46 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
       {/* Total del mes + duplicar gastos fijos del mes anterior */}
       <Card
         variant="dark"
-        padding="md"
-        className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border-t-4 border-t-brand-red shadow-[var(--shadow-card)]"
+        padding="none"
+        className="overflow-hidden rounded-2xl shadow-[var(--shadow-card)]"
       >
-        <div>
-          <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-white/75">
-            {`Total gastos · ${month}`}
-          </p>
-          <p className="titular m-0 mt-1 text-4xl tabular-nums text-brand-white">
-            {formatMoney(totalAmountCents)}
-          </p>
-        </div>
+        <div className="h-1 w-full bg-brand-red" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+          <div>
+            <p className="m-0 text-xs font-bold uppercase tracking-wider text-brand-white/75">
+              {`Total gastos · ${month}`}
+            </p>
+            <p className="titular m-0 mt-1 text-4xl tabular-nums text-brand-white">
+              {formatMoney(totalAmountCents)}
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <label className="sr-only" htmlFor="expense-month-filter">
-            Filtrar por mes
-          </label>
-          <input
-            id="expense-month-filter"
-            type="month"
-            value={month}
-            onChange={(event) => {
-              if (event.target.value) {
-                setMonth(event.target.value);
-              }
-            }}
-            className="rounded-xl border border-brand-white/25 bg-brand-white/10 px-3 py-2 text-xs font-bold text-brand-white focus:outline-none focus:ring-2 focus:ring-brand-white/40"
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={busy}
-            onClick={() => void handleDuplicateMonth()}
-            className="rounded-xl"
-          >
-            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            Duplicar mes anterior
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <label className="sr-only" htmlFor="expense-month-filter">
+              Filtrar por mes
+            </label>
+            <input
+              id="expense-month-filter"
+              type="month"
+              value={month}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setMonth(event.target.value);
+                }
+              }}
+              className="rounded-xl border border-brand-white/25 bg-brand-white/10 px-3 py-2 text-xs font-bold text-brand-white focus:outline-none focus:ring-2 focus:ring-brand-white/40"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={busy}
+              onClick={() => void handleDuplicateMonth()}
+              className="rounded-xl"
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              Duplicar mes anterior
+            </Button>
+          </div>
         </div>
       </Card>
 
@@ -343,10 +346,10 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
           type="button"
           aria-pressed={categoryFilter === "ALL"}
           onClick={() => setCategoryFilter("ALL")}
-          className={`tactile-press inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+          className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
             categoryFilter === "ALL"
-              ? "border-brand-ink bg-brand-ink text-brand-white"
-              : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
+              ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
+              : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
           }`}
         >
           Todas
@@ -357,10 +360,10 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
             type="button"
             aria-pressed={categoryFilter === item}
             onClick={() => setCategoryFilter(item)}
-            className={`tactile-press inline-flex min-h-10 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+            className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
               categoryFilter === item
-                ? "border-brand-ink bg-brand-ink text-brand-white"
-                : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
+                ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
+                : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
             }`}
           >
             {EXPENSE_CATEGORY_META[item].label}

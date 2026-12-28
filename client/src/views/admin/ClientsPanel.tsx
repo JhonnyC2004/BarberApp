@@ -207,14 +207,14 @@ export function ClientsPanel({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Nombre, @usuario o teléfono"
-              className="min-h-11 w-full rounded-xl border border-brand-ink/45 bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:bg-brand-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20 sm:min-h-9"
+              className="min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-surface py-2 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:bg-brand-white focus:outline-none focus:ring-2 focus:ring-brand-blue/20 sm:min-h-9"
             />
           </div>
 
           <div
             role="group"
             aria-label="Filtrar clientes por estado"
-            className="grid grid-cols-3 gap-1 rounded-xl border border-brand-ink/45 bg-brand-surface p-1"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1"
           >
             {(
               [
@@ -230,7 +230,7 @@ export function ClientsPanel({
                 onClick={() => setStatusFilter(opt.id)}
                 className={`tactile-press min-h-11 cursor-pointer rounded-lg border-0 px-3 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-9 ${
                   statusFilter === opt.id
-                    ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
+                    ? "bg-brand-blue text-brand-white shadow-xs"
                     : "bg-transparent text-brand-ink/70 hover:text-brand-ink"
                 }`}
               >
@@ -255,8 +255,8 @@ export function ClientsPanel({
                 onClick={() => setTagFilter(chip.id)}
                 className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
                   active
-                    ? "border-brand-ink bg-brand-ink text-brand-white"
-                    : "border-brand-ink/45 bg-brand-white text-brand-ink/75 hover:border-brand-ink hover:text-brand-ink"
+                    ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
+                    : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
                 }`}
               >
                 {chip.label}
@@ -290,13 +290,14 @@ export function ClientsPanel({
               <Button
                 variant="secondary"
                 size="sm"
+                shape="xl"
                 onClick={() => {
                   setNotice(null);
                   reload().catch((error: unknown) => {
                     setNotice(noticeFromError(error, "No se pudo cargar el listado de clientes"));
                   });
                 }}
-                className="rounded-lg"
+                className="min-h-11 sm:min-h-9"
               >
                 Reintentar
               </Button>
@@ -423,26 +424,31 @@ export function ClientsPanel({
               setDetail(null);
             }
           }}
-          className="dialog-surface m-auto w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-3xl border border-brand-border bg-brand-white p-0 text-brand-ink shadow-2xl"
+          className="dialog-surface m-auto flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-3xl border border-brand-border bg-brand-white p-0 text-brand-ink shadow-2xl"
         >
-          <div className="h-1 w-full bg-brand-blue" aria-hidden="true" />
-          <div className="space-y-4 p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
-                  Ficha de cliente
-                </p>
-                <h4 className="titular m-0 mt-1 truncate text-2xl text-brand-ink">{detail.name}</h4>
-                <p className="m-0 mt-1 text-xs tabular-nums text-brand-ink/65">
-                  {detail.username ? `@${detail.username}` : "Sin usuario"}
-                  {detail.phone ? ` · ${detail.phone}` : ""}
-                </p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => setDetail(null)}>
-                Cerrar
-              </Button>
+          <div className="h-1 w-full shrink-0 bg-brand-blue" aria-hidden="true" />
+          <div className="flex shrink-0 items-start justify-between gap-3 p-5 pb-3">
+            <div className="min-w-0">
+              <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-blue">
+                Ficha de cliente
+              </p>
+              <h4 className="titular m-0 mt-1 truncate text-2xl text-brand-ink">{detail.name}</h4>
+              <p className="m-0 mt-1 text-xs tabular-nums text-brand-ink/65">
+                {detail.username ? `@${detail.username}` : "Sin usuario"}
+                {detail.phone ? ` · ${detail.phone}` : ""}
+              </p>
             </div>
-
+            <Button
+              variant="secondary"
+              size="sm"
+              shape="xl"
+              onClick={() => setDetail(null)}
+              className="min-h-11 shrink-0 sm:min-h-9"
+            >
+              Cerrar
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-5 pt-1">
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
                 <p className="m-0 text-xs text-brand-ink/60">Visitas</p>

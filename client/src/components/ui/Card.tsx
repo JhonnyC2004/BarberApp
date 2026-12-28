@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
 export type CardVariant = "default" | "dark" | "accent";
-export type CardPadding = "sm" | "md" | "lg";
+export type CardPadding = "none" | "sm" | "md" | "lg";
 export type CardRadius = "xl" | "2xl" | "3xl";
 export type CardElevation = "default" | "card" | "none";
 
@@ -44,6 +44,7 @@ const RADIUS_CLASSES: Record<CardRadius, string> = {
 };
 
 const PADDING_CLASSES: Record<CardPadding, string> = {
+  none: "",
   sm: "p-3",
   md: "p-4 sm:p-5",
   lg: "p-6",

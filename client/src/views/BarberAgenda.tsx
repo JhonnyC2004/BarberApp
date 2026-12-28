@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  RefreshCw,
   Scissors,
   User,
   UserX,
@@ -195,10 +194,6 @@ export function BarberAgenda({ initialDate, barberId, barberName }: BarberAgenda
               </p>
             </div>
           </div>
-          <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadAgenda()}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Actualizar
-          </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -337,21 +332,19 @@ export function BarberAgenda({ initialDate, barberId, barberName }: BarberAgenda
               </Button>
             ) : (
               <>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="rounded-xl shadow-[var(--shadow-cta)]"
-                  onClick={() => {
-                    setOnlyPending(false);
-                    if (isToday) {
-                      void loadAgenda();
-                    } else {
+                {!isToday && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="rounded-xl shadow-[var(--shadow-cta)]"
+                    onClick={() => {
+                      setOnlyPending(false);
                       setDate(toBusinessDate(new Date()));
-                    }
-                  }}
-                >
-                  {isToday ? "Actualizar hoy" : "Ir a Hoy"}
-                </Button>
+                    }}
+                  >
+                    Ir a Hoy
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="sm"

@@ -64,7 +64,7 @@ describe("MyAppointments (Fase 2: P-01, P-06, T-01)", () => {
     const html = renderToString(<MyAppointments refreshKey={0} onNewBooking={() => {}} />);
 
     expect(html).toContain("Mis citas");
-    expect(html).toContain("Actualizar");
+    expect(html).not.toContain(">Actualizar<");
     expect(html).toContain("Nueva");
     expect(html).toContain("Próximas");
     expect(html).toContain("Anteriores");

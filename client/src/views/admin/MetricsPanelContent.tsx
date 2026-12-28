@@ -32,7 +32,6 @@ import { EXPENSE_CATEGORY_META } from "./ExpensesPanel";
 import {
   FOCUS_RING,
   formatPercent,
-  formatPeriodTitle,
   formatRange,
   PERIOD_OPTIONS,
   plural,
@@ -40,31 +39,6 @@ import {
   shiftAnchorByPeriod,
 } from "./metricsFormat";
 import { AnimatedBar, RevenueExpensesChart } from "./RevenueExpensesChart";
-
-const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** Título legible mientras no existen métricas cargadas para la selección actual. */
-function fallbackPeriodTitle(period: MetricsPeriod, anchorDate: string): string {
-  if (period !== "week") {
-    return formatPeriodTitle(period, anchorDate, anchorDate);
-  }
-  const match = ISO_DATE_RE.exec(anchorDate);
-  if (!match) {
-    return anchorDate;
-  }
-  const anchor = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  if (Number.isNaN(anchor.getTime())) {
-    return anchorDate;
-  }
-  const dayFromMonday = (anchor.getUTCDay() + 6) % 7;
-  const monday = new Date(anchor.getTime());
-  monday.setUTCDate(anchor.getUTCDate() - dayFromMonday);
-  const sunday = new Date(monday.getTime());
-  sunday.setUTCDate(monday.getUTCDate() + 6);
-  const toIso = (date: Date) =>
-    `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-  return formatPeriodTitle("week", toIso(monday), toIso(sunday));
-}
 
 /** Enlace de sección hacia otra pestaña del panel, con área táctil >= 44px en móvil (`F13`) y contraste WCAG (`F27`). */
 function SectionLink({
@@ -108,7 +82,9 @@ function SectionHeader({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <div className="min-w-0">
-        <h4 className="titular m-0 text-lg text-brand-ink">{title}</h4>
+        <h4 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-lg">
+          {title}
+        </h4>
         {description && <p className="m-0 mt-1 text-xs text-brand-ink/65">{description}</p>}
       </div>
       {action}
@@ -134,6 +110,7 @@ function KpiCard({
   meta,
   footnote,
   dark = false,
+  className = "",
 }: {
   label: string;
   adornment?: ReactNode;
@@ -142,18 +119,19 @@ function KpiCard({
   meta?: ReactNode;
   footnote: ReactNode;
   dark?: boolean;
+  className?: string;
 }) {
   return (
     <Card
       variant={dark ? "dark" : "default"}
-      padding="md"
+      padding="none"
       radius="2xl"
       elevation="card"
-      className="flex min-w-0 flex-col gap-2"
+      className={`flex min-w-0 flex-col gap-1.5 p-3.5 sm:gap-2 sm:p-5 ${className}`}
     >
-      <div className="flex min-h-6 items-center justify-between gap-2">
+      <div className="flex min-h-5 items-center justify-between gap-1.5 sm:min-h-6 sm:gap-2">
         <span
-          className={`min-w-0 text-xs font-bold uppercase tracking-wider ${
+          className={`min-w-0 text-[11px] font-bold uppercase tracking-wider sm:text-xs ${
             dark ? "text-brand-white/75" : "text-brand-ink/70"
           }`}
         >
@@ -161,10 +139,12 @@ function KpiCard({
         </span>
         {adornment}
       </div>
-      <p className={`titular m-0 text-2xl tabular-nums xl:text-3xl ${valueClassName}`}>{value}</p>
+      <p className={`titular m-0 text-xl tabular-nums sm:text-2xl xl:text-3xl ${valueClassName}`}>
+        {value}
+      </p>
       {meta}
       <div
-        className={`mt-auto text-xs tabular-nums ${
+        className={`mt-auto text-[11px] leading-snug tabular-nums sm:text-xs ${
           dark ? "text-brand-white/80" : "text-brand-ink/70"
         }`}
       >
@@ -285,11 +265,6 @@ export function MetricsPanelContent({
   // Detecta si tras un error los datos visibles corresponden a otro periodo o fecha.
   const isStaleRangeError = Boolean(notice?.kind === "error" && metrics && !metricsMatchSelection);
 
-  const periodTitle =
-    metrics && metricsMatchSelection
-      ? formatPeriodTitle(period, metrics.startDate, metrics.endDate)
-      : fallbackPeriodTitle(period, anchorDate);
-
   const todayYear = Number(today.slice(0, 4)) || 2026;
   const selectedYear = Number(anchorDate.slice(0, 4)) || todayYear;
   const yearOptions = Array.from(
@@ -347,145 +322,116 @@ export function MetricsPanelContent({
             : ""}
       </p>
 
-      {/* Cabecera compacta sin tarjeta envolvente para subir KPIs al primer pantallazo (`F1`, `F2`, `F3`, `F9`, `F27`) */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+      {/* Cabecera minimalista de altura fija: cero saltos de layout al cambiar periodo o fecha */}
+      <div className="space-y-2.5">
+        <div className="flex min-h-9 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <BarChart3 className="h-5 w-5 shrink-0 text-brand-blue" aria-hidden="true" />
-            <h3 className="titular m-0 text-lg text-brand-ink sm:text-xl">Métricas del negocio</h3>
+            <h3 className="m-0 truncate text-lg font-extrabold tracking-tight text-brand-ink sm:text-xl">
+              Resumen
+            </h3>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            shape="xl"
-            loading={loading}
-            onClick={onRefresh}
-            aria-label="Actualizar métricas"
-            className="min-h-11 min-w-11 shrink-0 px-0 sm:min-h-9 sm:w-auto sm:px-3"
+          <button
+            type="button"
+            tabIndex={isShowingTodayRange ? -1 : 0}
+            aria-hidden={isShowingTodayRange || undefined}
+            onClick={onSelectToday}
+            className={`tactile-press inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark ${FOCUS_RING} ${
+              isShowingTodayRange ? "pointer-events-none invisible" : ""
+            }`}
           >
-            {!loading && <RefreshCw className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />}
-            <span className="sr-only sm:not-sr-only">Actualizar</span>
-          </Button>
+            Ir a hoy
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span id={periodLabelId} className="sr-only">
-              Periodo
-            </span>
-            <div
-              role="group"
-              aria-labelledby={periodLabelId}
-              className="inline-flex items-center rounded-xl border border-brand-control-border bg-brand-white p-1"
-            >
-              {PERIOD_OPTIONS.map((option) => {
-                const active = period === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onPeriodChange(option.value)}
-                    className={`tactile-press min-h-11 cursor-pointer rounded-lg border-0 px-3 text-sm font-bold sm:min-h-9 ${FOCUS_RING} ${
-                      active
-                        ? "bg-brand-ink text-brand-white shadow-xs"
-                        : "bg-transparent text-brand-ink/75 hover:bg-brand-surface hover:text-brand-ink"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label="Periodo anterior"
-                onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, -1))}
-                className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-control-border bg-brand-white text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
-              >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <div
-                className={`tactile-press relative inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl border border-brand-control-border bg-brand-white px-3 text-sm font-extrabold tabular-nums text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 sm:min-h-9`}
-              >
-                <span className="truncate">{periodTitle}</span>
-                {metricsMatchSelection && metrics?.isPartialPeriod && (
-                  <Badge variant="blue" className="shrink-0">
-                    En curso
-                  </Badge>
-                )}
-                <ChevronDown
-                  className="h-3.5 w-3.5 shrink-0 text-brand-ink/65"
-                  aria-hidden="true"
-                />
-                {period === "week" ? (
-                  <input
-                    type="date"
-                    aria-label="Fecha de referencia"
-                    value={anchorDate}
-                    onChange={(event) => {
-                      if (event.target.value) {
-                        onAnchorDateChange(event.target.value);
-                      }
-                    }}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  />
-                ) : period === "month" ? (
-                  <input
-                    type="month"
-                    aria-label="Mes de referencia"
-                    value={activeMonth}
-                    onChange={(event) => {
-                      if (event.target.value) {
-                        onAnchorDateChange(`${event.target.value}-01`);
-                      }
-                    }}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  />
-                ) : (
-                  <select
-                    aria-label="Año de referencia"
-                    value={String(selectedYear)}
-                    onChange={(event) => {
-                      if (event.target.value) {
-                        onAnchorDateChange(`${event.target.value}-01-01`);
-                      }
-                    }}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                  >
-                    {yearOptions.map((year) => (
-                      <option key={year} value={String(year)}>
-                        {year}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label="Periodo siguiente"
-                onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, 1))}
-                className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-control-border bg-brand-white text-brand-ink hover:border-brand-ink/60 hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
-              >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span id={periodLabelId} className="sr-only">
+            Periodo
+          </span>
+          <div
+            role="group"
+            aria-labelledby={periodLabelId}
+            className="grid w-full grid-cols-3 items-center rounded-xl border border-brand-border bg-brand-surface p-1 sm:inline-flex sm:w-auto"
+          >
+            {PERIOD_OPTIONS.map((option) => {
+              const active = period === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onPeriodChange(option.value)}
+                  className={`tactile-press min-h-11 cursor-pointer rounded-lg border-0 px-3 text-sm font-bold sm:min-h-9 ${FOCUS_RING} ${
+                    active
+                      ? "bg-brand-blue text-brand-white shadow-xs"
+                      : "bg-transparent text-brand-ink/70 hover:text-brand-ink"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!isShowingTodayRange && (
-              <Button
-                variant="secondary"
-                size="sm"
-                shape="xl"
-                onClick={onSelectToday}
-                className="min-h-11 sm:min-h-9"
+          <div className="flex flex-nowrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Periodo anterior"
+              onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, -1))}
+              className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-border bg-brand-white text-brand-ink hover:border-brand-control-border hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {period === "week" ? (
+              <input
+                type="date"
+                aria-label="Fecha de referencia"
+                value={anchorDate}
+                onChange={(event) => {
+                  if (event.target.value) {
+                    onAnchorDateChange(event.target.value);
+                  }
+                }}
+                className={`min-h-11 min-w-0 flex-1 rounded-xl border border-brand-border bg-brand-white px-2.5 text-sm font-semibold tabular-nums text-brand-ink hover:border-brand-control-border sm:min-h-9 sm:w-44 sm:flex-none sm:px-3 ${FOCUS_RING}`}
+              />
+            ) : period === "month" ? (
+              <input
+                type="month"
+                aria-label="Mes de referencia"
+                value={activeMonth}
+                onChange={(event) => {
+                  if (event.target.value) {
+                    onAnchorDateChange(`${event.target.value}-01`);
+                  }
+                }}
+                className={`min-h-11 min-w-0 flex-1 rounded-xl border border-brand-border bg-brand-white px-2.5 text-sm font-semibold tabular-nums text-brand-ink hover:border-brand-control-border sm:min-h-9 sm:w-44 sm:flex-none sm:px-3 ${FOCUS_RING}`}
+              />
+            ) : (
+              <select
+                aria-label="Año de referencia"
+                value={String(selectedYear)}
+                onChange={(event) => {
+                  if (event.target.value) {
+                    onAnchorDateChange(`${event.target.value}-01-01`);
+                  }
+                }}
+                className={`min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl border border-brand-border bg-brand-white px-2.5 text-sm font-semibold tabular-nums text-brand-ink hover:border-brand-control-border sm:min-h-9 sm:w-44 sm:flex-none sm:px-3 ${FOCUS_RING}`}
               >
-                Ir a hoy
-              </Button>
+                {yearOptions.map((year) => (
+                  <option key={year} value={String(year)}>
+                    {year}
+                  </option>
+                ))}
+              </select>
             )}
+            <button
+              type="button"
+              aria-label="Periodo siguiente"
+              onClick={() => onAnchorDateChange(shiftAnchorByPeriod(anchorDate, period, 1))}
+              className={`tactile-press inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-brand-border bg-brand-white text-brand-ink hover:border-brand-control-border hover:bg-brand-surface sm:min-h-9 sm:min-w-9 ${FOCUS_RING}`}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       </div>
@@ -531,7 +477,7 @@ export function MetricsPanelContent({
               padding="md"
               radius="2xl"
               elevation="none"
-              className="space-y-3 border-brand-control-border bg-brand-white"
+              className="space-y-3 border-brand-border bg-brand-white"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="m-0 text-sm font-extrabold uppercase tracking-wider text-brand-ink">
@@ -542,7 +488,7 @@ export function MetricsPanelContent({
 
               <div className={`grid gap-3 ${hasPendingClose && hasAtRisk ? "md:grid-cols-2" : ""}`}>
                 {hasPendingClose && (
-                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-brand-blue/65 bg-brand-blue/5 p-3">
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-brand-blue/70 bg-brand-blue/5 p-3">
                     <div className="space-y-1">
                       <p className="m-0 flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-brand-blue-dark">
                         <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -578,7 +524,7 @@ export function MetricsPanelContent({
                 )}
 
                 {hasAtRisk && (
-                  <div className="flex flex-col justify-between gap-2 rounded-xl border border-brand-red/65 bg-brand-red/5 p-3">
+                  <div className="flex flex-col justify-between gap-2 rounded-xl border border-brand-red/70 bg-brand-red/5 p-3">
                     <div className="space-y-2">
                       <div className="space-y-0.5">
                         <p className="m-0 flex items-center gap-1.5 text-sm font-extrabold text-brand-red-dark">
@@ -593,14 +539,16 @@ export function MetricsPanelContent({
                       </div>
 
                       <ul className="m-0 grid list-none gap-1.5 p-0">
-                        {atRiskClientsPreview.map((client) => {
+                        {atRiskClientsPreview.map((client, idx) => {
                           const phoneDigits = client.clientPhone
                             ? client.clientPhone.replace(/\D/g, "")
                             : "";
                           return (
                             <li
                               key={client.clientId}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-white/75 px-2 py-1.5 text-xs"
+                              className={`flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-white/75 px-2 py-1.5 text-xs ${
+                                idx >= 2 ? "hidden sm:flex" : "flex"
+                              }`}
                             >
                               <div className="min-w-0 flex-1">
                                 <span className="block truncate font-bold text-brand-ink">
@@ -664,10 +612,11 @@ export function MetricsPanelContent({
             </Card>
           )}
 
-          {/* 4 KPIs financieros principales */}
-          <div className="stagger-list grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 4 KPIs financieros principales (en móvil: Utilidad neta arriba + Ingresos/Gastos en 2 cols) */}
+          <div className="stagger-list grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
             <KpiCard
               dark
+              className="col-span-2 lg:col-span-1"
               label="Utilidad neta"
               adornment={
                 !isLoss ? (
@@ -773,6 +722,7 @@ export function MetricsPanelContent({
             />
 
             <KpiCard
+              className="col-span-2 lg:col-span-1"
               label="Ticket promedio"
               adornment={
                 <Gauge className="h-4 w-4 shrink-0 text-brand-ink/70" aria-hidden="true" />
@@ -1206,16 +1156,6 @@ export function MetricsPanelContent({
           className="grid justify-items-center gap-3 text-center"
         >
           <p className="m-0 text-sm text-brand-ink/70">Sin datos de métricas disponibles.</p>
-          <Button
-            variant="secondary"
-            size="sm"
-            shape="xl"
-            onClick={onRefresh}
-            className="min-h-11 sm:min-h-9"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Actualizar
-          </Button>
         </Card>
       )}
     </div>

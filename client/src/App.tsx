@@ -56,6 +56,7 @@ interface TopBarProps {
   onViewChange?: (view: View) => void;
   onLogout?: () => void;
   compactBottom?: boolean;
+  wide?: boolean;
 }
 
 const NAV_LINK_BASE =
@@ -88,6 +89,7 @@ function TopBar({
   onViewChange,
   onLogout,
   compactBottom = false,
+  wide = false,
 }: TopBarProps) {
   const showClientNav = activeView !== undefined && onViewChange !== undefined;
   const mobileMenuRef = useRef<HTMLDetailsElement | null>(null);
@@ -135,7 +137,11 @@ function TopBar({
       }`}
     >
       <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4">
+      <div
+        className={`flex h-14 w-full items-center justify-between gap-3 px-4 ${
+          wide ? "lg:px-6" : "mx-auto max-w-5xl"
+        }`}
+      >
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             aria-hidden="true"
@@ -382,8 +388,10 @@ export function AppContent({
             userName={auth.user.name}
             roleLabel="Admin"
             onLogout={onLogout}
+            wide
+            compactBottom
           />
-          <main className="mx-auto max-w-5xl px-4 pb-12">
+          <main className="w-full px-4 pb-12 pt-4 lg:p-0">
             <AdminPanel adminId={auth.user.id} />
           </main>
         </div>

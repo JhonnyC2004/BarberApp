@@ -236,14 +236,14 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
   it("renderiza el tablero cargado normal con Atención hoy, En curso, navegación, picker adaptativo y top 5 clientes", () => {
     const html = renderContent();
 
-    // Cabecera compacta + navegación ‹/› + picker mensual + En curso + etiqueta parcial
+    // Cabecera minimalista + navegación ‹/› fija + picker mensual + etiqueta parcial
     expect(html).toContain('aria-label="Periodo anterior"');
     expect(html).toContain('aria-label="Periodo siguiente"');
     expect(html).toContain('type="month"');
     expect(html).toContain('aria-label="Mes de referencia"');
-    expect(html).toContain("Diciembre 2026");
-    expect(html).toContain("En curso");
     expect(html).toContain("vs. 1–25 nov");
+    expect(html).not.toContain("En curso");
+    expect(html).not.toContain("Actualizar métricas");
 
     // Bloque Atención hoy con citas vencidas sin cerrar Y clientes en riesgo
     expect(html).toContain("Atención hoy");
@@ -469,18 +469,18 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
       }),
     });
 
-    // Estructura semántica, rejilla 2×2 y línea base contrastada
+    // Estructura semántica, SVG único con eje Y integrado y línea base contrastada
     expect(annualHtml).toContain("<figcaption");
-    expect(annualHtml).toContain("grid-cols-[auto_minmax(0,1fr)]");
-    expect(annualHtml).toContain("stroke-brand-ink/45");
+    expect(annualHtml).toContain("grid-cols-[10%_minmax(0,1fr)]");
+    expect(annualHtml).toContain("stroke-brand-ink/40");
     expect(annualHtml).toContain("<path ");
     expect(annualHtml).toContain("$0");
     expect(annualHtml).toContain("Seleccionar tramo del periodo");
     expect(annualHtml).toContain("Ingresos y gastos por tramo del periodo, en USD");
 
-    // Vista anual con botones >= 28px (min-w-[432px] en <640px, sm:min-w-0 en escritorio) y nombres sin ambigüedad (F17)
-    expect(annualHtml).toContain("min-w-[432px]");
-    expect(annualHtml).toContain("sm:min-w-0");
+    // Vista anual sin scroll horizontal ni preserveAspectRatio="none" (F5, F6)
+    expect(annualHtml).not.toContain("min-w-[432px]");
+    expect(annualHtml).not.toContain("overflow-x-auto");
     expect(annualHtml).toContain("chart-delay-10");
     expect(annualHtml).toContain("vs. año ant.");
     expect(annualHtml).toContain(">Ene</span>");
@@ -495,7 +495,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(annualHtml).toContain(
       'aria-label="Diciembre: ingresos $0,00, gastos $0,00, balance $0,00 (tramo futuro)"',
     );
-    expect(annualHtml).toContain("opacity-60");
+    expect(annualHtml).toContain("text-brand-ink/55");
 
     // Año cerrado con 12 meses con barras aplica stagger hasta chart-delay-11
     const fullYearSeries = months.map((label, idx) => ({
@@ -507,16 +507,18 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     const chartDirectHtml = renderToString(<RevenueExpensesChart series={fullYearSeries} />);
     expect(chartDirectHtml).toContain("chart-delay-11");
     expect(chartDirectHtml).toContain("chart-bar-y");
-    expect(chartDirectHtml).not.toMatch(/chart-bar-y[^"]*opacity-55/);
+    expect(chartDirectHtml).not.toContain('preserveAspectRatio="none"');
+    expect(chartDirectHtml).not.toMatch(/chart-bar-y[^"]*opacity-70/);
 
-    // Contrato interactivo del gráfico: opacity-55 en <g> (nunca en .chart-bar-y) y botón Limpiar
+    // Contrato interactivo del gráfico: opacity-70 en <g> (WCAG 1.4.11) y botón Limpiar
     const chartSource = readFileSync(
       new URL("./RevenueExpensesChart.tsx", import.meta.url),
       "utf8",
     );
-    expect(chartSource).toContain('isDimmed ? "opacity-55" : ""');
+    expect(chartSource).toContain('isDimmed ? "opacity-70" : ""');
     expect(chartSource).toContain("Limpiar");
-    expect(chartSource).not.toMatch(/chart-bar-y[^`"]*opacity-55/);
+    expect(chartSource).not.toContain("opacity-55");
+    expect(chartSource).not.toMatch(/chart-bar-y[^`"]*opacity-70/);
   });
 
   it("mantiene la región role=status aria-live=polite en carga, datos cargados y error (F16)", () => {
@@ -536,20 +538,20 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(errorHtml).toContain('role="status" aria-live="polite"');
   });
 
-  it("oculta Ir a hoy cuando today ya está en el rango activo y lo muestra en rangos pasados o error desactualizado (M12 + F9)", () => {
+  it("mantiene Ir a hoy oculto visualmente (sin salto de layout) en el rango actual y visible en rangos pasados", () => {
     const sameDay = renderContent({
       anchorDate: "2026-12-25",
       today: "2026-12-25",
       metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
     });
-    expect(sameDay).not.toContain("Ir a hoy");
+    expect(sameDay).toContain("pointer-events-none invisible");
 
     const sameMonthOtherDay = renderContent({
       anchorDate: "2026-12-05",
       today: "2026-12-25",
       metrics: makeMetrics({ startDate: "2026-12-01", endDate: "2026-12-31" }),
     });
-    expect(sameMonthOtherDay).not.toContain("Ir a hoy");
+    expect(sameMonthOtherDay).toContain("pointer-events-none invisible");
 
     const pastMonth = renderContent({
       anchorDate: "2026-11-10",
@@ -561,6 +563,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
       }),
     });
     expect(pastMonth).toContain(">Ir a hoy</button>");
+    expect(pastMonth).not.toContain("pointer-events-none invisible");
 
     const staleAfterFailedPastFetch = renderContent({
       anchorDate: "2026-11-10",
@@ -569,6 +572,7 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
       notice: { kind: "error", text: "No se pudieron cargar las métricas" },
     });
     expect(staleAfterFailedPastFetch).toContain(">Ir a hoy</button>");
+    expect(staleAfterFailedPastFetch).not.toContain("pointer-events-none invisible");
     expect(staleAfterFailedPastFetch).toContain("Mostrando todavía el rango anterior");
   });
 

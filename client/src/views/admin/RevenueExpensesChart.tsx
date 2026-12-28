@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { MetricsSeriesPointDto } from "../../../../shared/contracts";
 import { formatMoney } from "../../format";
 import {
+  compactBucketLabel,
   delayClass,
   FOCUS_RING,
   formatAxisMoney,
@@ -57,49 +58,26 @@ export function AnimatedBar({
 
 /**
  * Gráfico SVG comparativo Ingresos (azul) vs. Gastos (rojo), 100 % CSP-safe:
- * - Rejilla 2×2 que alinea el eje Y exclusivamente con la altura del SVG (`F12`).
- * - Barras con tope redondeado y base plana, sin scroll horizontal en ningún viewport (`F1`).
+ * - Un único SVG con eje Y integrado (sin `preserveAspectRatio="none"` para no deformar radios).
+ * - Barras con tope redondeado y base plana, sin scroll horizontal en ningún viewport.
  * - Selección táctil y por teclado (`Escape` limpia) + tabla `sr-only` para lectores de pantalla.
  */
 export function RevenueExpensesChart({ series }: { series: ReadonlyArray<MetricsSeriesPointDto> }) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const rawMax = Math.max(...series.flatMap((d) => [d.revenueCents, d.expensesCents]), 1);
   const axisMax = niceAxisMaxCents(rawMax);
   const count = Math.max(series.length, 1);
   const isAnnual = series.length > 7;
-  const svgWidth = isAnnual ? 560 : 460;
+  const padLeft = 56;
+  const plotWidth = isAnnual ? 560 : 460;
+  const svgWidth = padLeft + plotWidth;
   const svgHeight = isAnnual ? 196 : 172;
-  const padTop = 8;
+  const padTop = 10;
   const baselineY = svgHeight - 8;
   const plotH = baselineY - padTop;
-  const groupW = svgWidth / count;
+  const groupW = plotWidth / count;
   const barW = Math.min(26, groupW * 0.3);
   const gap = Math.min(4, Math.max(2, groupW * 0.05));
-
-  // Auto-scroll en móvil anual hacia el último mes con movimiento para evitar abrir en blanco (`F17` + `F1`).
-  useEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!isAnnual || !el) {
-      return;
-    }
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 0) {
-      return;
-    }
-    let lastActiveIdx = -1;
-    for (let i = series.length - 1; i >= 0; i -= 1) {
-      const point = series[i];
-      if (point && (point.revenueCents > 0 || point.expensesCents > 0)) {
-        lastActiveIdx = i;
-        break;
-      }
-    }
-    if (lastActiveIdx >= 0) {
-      const targetCenter = ((lastActiveIdx + 0.5) / Math.max(series.length, 1)) * el.scrollWidth;
-      el.scrollLeft = Math.max(0, Math.min(maxScroll, targetCenter - el.clientWidth * 0.72));
-    }
-  }, [isAnnual, series]);
 
   const activeIdx = selectedIdx !== null && selectedIdx < series.length ? selectedIdx : null;
   const activePoint = activeIdx !== null ? (series[activeIdx] ?? null) : null;
@@ -118,20 +96,19 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
         Gráfico comparativo de ingresos y gastos por tramo del periodo en dólares estadounidenses.
       </figcaption>
 
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5">
-        {/* Eje Y en SVG con altura fija acoplada al área de trazado (`F18`: alineación al píxel) */}
+      <div className="w-full min-w-0">
         <svg
-          viewBox={`0 0 56 ${svgHeight}`}
+          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           aria-hidden="true"
-          className={`block w-12 shrink-0 sm:w-14 ${isAnnual ? "h-[196px]" : "h-[172px]"}`}
+          className="block h-auto w-full"
         >
           {[0, 0.5, 1].map((tick) => {
             const y = padTop + plotH * tick;
             const value = tick === 1 ? 0 : Math.round(axisMax * (1 - tick));
             return (
               <text
-                key={tick}
-                x="52"
+                key={`y-${tick}`}
+                x={padLeft - 8}
                 y={y}
                 textAnchor="end"
                 dominantBaseline="middle"
@@ -143,122 +120,119 @@ export function RevenueExpensesChart({ series }: { series: ReadonlyArray<Metrics
               </text>
             );
           })}
+          {[0, 0.5].map((tick) => {
+            const y = padTop + plotH * tick;
+            return (
+              <line
+                key={tick}
+                x1={padLeft}
+                y1={y}
+                x2={svgWidth}
+                y2={y}
+                strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
+                className="stroke-brand-border"
+              />
+            );
+          })}
+          <line
+            x1={padLeft}
+            y1={baselineY}
+            x2={svgWidth}
+            y2={baselineY}
+            vectorEffect="non-scaling-stroke"
+            className="stroke-brand-ink/40"
+          />
+          {series.map((point, index) => {
+            const gx = padLeft + index * groupW;
+            const cx = gx + groupW / 2;
+            const revH = Math.max(4, (point.revenueCents / axisMax) * plotH);
+            const expH = Math.max(4, (point.expensesCents / axisMax) * plotH);
+            const dc = delayClass(index);
+            const isSelected = activeIdx === index;
+            const isDimmed = activeIdx !== null && !isSelected;
+            const fullLabel = fullBucketLabel(point.label, isAnnual);
+
+            return (
+              <g
+                key={`${point.label}-${index}`}
+                onClick={() => setSelectedIdx(isSelected ? null : index)}
+                className={`cursor-pointer transition-opacity duration-150 ${
+                  isDimmed ? "opacity-70" : ""
+                }`}
+              >
+                <rect
+                  x={gx + 2}
+                  y={0}
+                  width={Math.max(0, groupW - 4)}
+                  height={baselineY}
+                  rx="6"
+                  className={
+                    isSelected
+                      ? "fill-brand-blue/10"
+                      : "fill-transparent transition-colors duration-150 hover:fill-brand-blue/5"
+                  }
+                />
+                {point.revenueCents > 0 && (
+                  <path
+                    d={topRoundedBarPath(cx - barW - gap / 2, baselineY - revH, barW, revH, 4)}
+                    className={`chart-bar-y fill-brand-blue ${dc}`}
+                  >
+                    <title>{`${fullLabel} · Ingresos ${formatMoney(point.revenueCents)}`}</title>
+                  </path>
+                )}
+                {point.expensesCents > 0 && (
+                  <path
+                    d={topRoundedBarPath(cx + gap / 2, baselineY - expH, barW, expH, 4)}
+                    className={`chart-bar-y fill-brand-red ${dc}`}
+                  >
+                    <title>{`${fullLabel} · Gastos ${formatMoney(point.expensesCents)}`}</title>
+                  </path>
+                )}
+              </g>
+            );
+          })}
         </svg>
 
         <div
-          ref={scrollContainerRef}
-          className={isAnnual ? "overflow-x-auto pb-1 sm:overflow-visible sm:pb-0" : "min-w-0"}
+          role="group"
+          aria-label="Seleccionar tramo del periodo"
+          className="mt-1.5 grid grid-cols-[10%_minmax(0,1fr)]"
         >
-          <div className={isAnnual ? "min-w-[432px] sm:min-w-0" : "w-full"}>
-            <svg
-              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className={`block w-full ${isAnnual ? "h-[196px]" : "h-[172px]"}`}
-            >
-              {[0, 0.5].map((tick) => {
-                const y = padTop + plotH * tick;
-                return (
-                  <line
-                    key={tick}
-                    x1="0"
-                    y1={y}
-                    x2={svgWidth}
-                    y2={y}
-                    strokeDasharray="4 4"
-                    vectorEffect="non-scaling-stroke"
-                    className="stroke-brand-border"
-                  />
-                );
-              })}
-              <line
-                x1="0"
-                y1={baselineY}
-                x2={svgWidth}
-                y2={baselineY}
-                vectorEffect="non-scaling-stroke"
-                className="stroke-brand-ink/45"
-              />
-              {series.map((point, index) => {
-                const cx = index * groupW + groupW / 2;
-                const revH = Math.max(4, (point.revenueCents / axisMax) * plotH);
-                const expH = Math.max(4, (point.expensesCents / axisMax) * plotH);
-                const dc = delayClass(index);
-                const isSelected = activeIdx === index;
-                const isDimmed = activeIdx !== null && !isSelected;
-                const fullLabel = fullBucketLabel(point.label, isAnnual);
+          <span aria-hidden="true" />
+          <div className={`grid items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}>
+            {series.map((point, index) => {
+              const isSelected = activeIdx === index;
+              const fullLabel = fullBucketLabel(point.label, isAnnual);
+              const compactLabel = compactBucketLabel(point.label, isAnnual);
+              const netCents = point.revenueCents - point.expensesCents;
 
-                return (
-                  <g
-                    key={`${point.label}-${index}`}
-                    onClick={() => setSelectedIdx(isSelected ? null : index)}
-                    className={`cursor-pointer transition-opacity duration-150 ${
-                      isDimmed ? "opacity-55" : ""
-                    }`}
-                  >
-                    <rect
-                      x={index * groupW + 2}
-                      y={0}
-                      width={Math.max(0, groupW - 4)}
-                      height={baselineY}
-                      rx="6"
-                      className={
-                        isSelected
-                          ? "fill-brand-blue/10"
-                          : "fill-transparent transition-colors duration-150 hover:fill-brand-blue/5"
-                      }
-                    />
-                    {point.revenueCents > 0 && (
-                      <path
-                        d={topRoundedBarPath(cx - barW - gap / 2, baselineY - revH, barW, revH, 4)}
-                        className={`chart-bar-y fill-brand-blue ${dc}`}
-                      >
-                        <title>{`${fullLabel} · Ingresos ${formatMoney(point.revenueCents)}`}</title>
-                      </path>
-                    )}
-                    {point.expensesCents > 0 && (
-                      <path
-                        d={topRoundedBarPath(cx + gap / 2, baselineY - expH, barW, expH, 4)}
-                        className={`chart-bar-y fill-brand-red ${dc}`}
-                      >
-                        <title>{`${fullLabel} · Gastos ${formatMoney(point.expensesCents)}`}</title>
-                      </path>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            <div
-              role="group"
-              aria-label="Seleccionar tramo del periodo"
-              className={`mt-1.5 grid items-center ${CHART_COLUMNS[count] ?? "grid-cols-12"}`}
-            >
-              {series.map((point, index) => {
-                const isSelected = activeIdx === index;
-                const fullLabel = fullBucketLabel(point.label, isAnnual);
-                const netCents = point.revenueCents - point.expensesCents;
-
-                return (
-                  <button
-                    key={`${point.label}-${index}`}
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={`${fullLabel}: ingresos ${formatMoney(point.revenueCents)}, gastos ${formatMoney(point.expensesCents)}, balance ${formatMoney(netCents)}${point.isFuture ? " (tramo futuro)" : ""}`}
-                    onClick={() => setSelectedIdx(isSelected ? null : index)}
-                    className={`tactile-press mx-0.5 flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold sm:min-h-9 ${FOCUS_RING} ${
-                      isSelected
-                        ? "bg-brand-ink text-brand-white"
-                        : point.isFuture
-                          ? "bg-transparent text-brand-ink opacity-60 hover:bg-brand-surface hover:opacity-85"
-                          : "bg-transparent text-brand-ink/70 hover:bg-brand-surface hover:text-brand-ink"
-                    }`}
-                  >
+              return (
+                <button
+                  key={`${point.label}-${index}`}
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${fullLabel}: ingresos ${formatMoney(point.revenueCents)}, gastos ${formatMoney(point.expensesCents)}, balance ${formatMoney(netCents)}${point.isFuture ? " (tramo futuro)" : ""}`}
+                  onClick={() => setSelectedIdx(isSelected ? null : index)}
+                  className={`tactile-press mx-0.5 flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-lg border-0 px-0.5 text-[11px] font-bold sm:min-h-9 ${FOCUS_RING} ${
+                    isSelected
+                      ? "bg-brand-blue text-brand-white shadow-xs"
+                      : point.isFuture
+                        ? "bg-transparent text-brand-ink/55 hover:bg-brand-surface hover:text-brand-ink/80"
+                        : "bg-transparent text-brand-ink/70 hover:bg-brand-surface hover:text-brand-ink"
+                  }`}
+                >
+                  {isAnnual ? (
+                    <>
+                      <span className="sm:hidden">{compactLabel}</span>
+                      <span className="hidden truncate sm:inline">{point.label}</span>
+                    </>
+                  ) : (
                     <span className="truncate">{point.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
