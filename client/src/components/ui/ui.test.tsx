@@ -1,22 +1,30 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { AnimatedContent } from "../AnimatedContent";
+import { SpotlightCard } from "../SpotlightCard";
 import {
   areDemoBarberPhotosEnabled,
   clearFailedBarberPhotosCache,
   hashBarberId,
 } from "./BarberAvatar";
 import {
+  ActionLink000,
+  ActionLink003,
   Alert,
   Badge,
   BarberAvatar,
   Button,
   Card,
   ConfirmDialog,
+  Link001,
   MoneyInput,
   resolveBarberPhoto,
   Skeleton,
   Spinner,
 } from "./index";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./shadcn/empty";
+import { Separator } from "./shadcn/separator";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./shadcn/tooltip";
 
 describe("componentes base UI (smoke SSR, INC-18)", () => {
   it("renderiza Button en todas sus variantes y deshabilita en estado loading", () => {
@@ -234,5 +242,67 @@ describe("componentes base UI (smoke SSR, INC-18)", () => {
     expect(fallbackHtml).not.toContain("<img");
     expect(fallbackHtml).toContain("CG");
     expect(fallbackHtml).not.toContain("style=");
+  });
+
+  it("renderiza enlaces animados Skiper40 (Link001, ActionLink000, ActionLink003) seguros para CSP y SSR", () => {
+    const externalHtml = renderToString(
+      <Link001 href="https://wa.me/593999999999">Ayuda por WhatsApp</Link001>,
+    );
+    expect(externalHtml).toContain("Ayuda por WhatsApp");
+    expect(externalHtml).toContain('target="_blank"');
+    expect(externalHtml).toContain('rel="noopener noreferrer"');
+    expect(externalHtml).toContain("<svg");
+    expect(externalHtml).toContain("motion-reduce:before:transition-none");
+    expect(externalHtml).not.toContain("style=");
+
+    const actionHtml = renderToString(
+      <>
+        <ActionLink000 onClick={() => {}}>Cambiar</ActionLink000>
+        <ActionLink003 onClick={() => {}}>Ver mis citas</ActionLink003>
+      </>,
+    );
+    expect(actionHtml).toContain('type="button"');
+    expect(actionHtml).toContain("Cambiar");
+    expect(actionHtml).toContain("Ver mis citas");
+    expect(actionHtml).toContain("before:origin-center");
+    expect(actionHtml).not.toContain("style=");
+  });
+
+  it("renderiza componentes shadcn/ui (Separator, Empty, Tooltip) sin estilos inline", () => {
+    const html = renderToString(
+      <TooltipProvider>
+        <Separator />
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Sin horarios</EmptyTitle>
+            <EmptyDescription>Prueba otro día.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button">Semana anterior</button>
+          </TooltipTrigger>
+          <TooltipContent>Semana anterior</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>,
+    );
+
+    expect(html).toContain('data-slot="separator"');
+    expect(html).toContain('data-slot="empty"');
+    expect(html).toContain("Sin horarios");
+    expect(html).toContain("Semana anterior");
+    expect(html).not.toMatch(/\sstyle=/i);
+  });
+
+  it("renderiza componentes React Bits (AnimatedContent, SpotlightCard) seguros para CSP y SSR", () => {
+    const html = renderToString(
+      <AnimatedContent trigger="mount">
+        <SpotlightCard theme="dark">Cartel editorial</SpotlightCard>
+      </AnimatedContent>,
+    );
+
+    expect(html).toContain("Cartel editorial");
+    expect(html).not.toContain("invisible");
+    expect(html).not.toMatch(/\sstyle=/i);
   });
 });

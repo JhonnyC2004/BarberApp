@@ -2,7 +2,7 @@ import { MapPin } from "lucide-react";
 import type { RefObject } from "react";
 import type { BarberDto, ServiceDto } from "../../../../shared/contracts";
 import { formatLongBusinessDate, formatTimeRange } from "../../booking";
-import { BarberAvatar, Button } from "../../components/ui";
+import { ActionLink000, BarberAvatar, Button } from "../../components/ui";
 import { formatMoney, formatTime } from "../../format";
 import { FOCUS_RING } from "./shared";
 
@@ -13,7 +13,6 @@ export interface BookingStepSummaryProps {
   selectedService: ServiceDto | null;
   selected: string;
   shopAddress: string | null;
-  cancellationLabel: string;
   onGoToStep: (step: 1 | 2 | 3) => void;
 }
 
@@ -24,12 +23,11 @@ export function BookingStepSummary({
   selectedService,
   selected,
   shopAddress,
-  cancellationLabel,
   onGoToStep,
 }: BookingStepSummaryProps) {
   if (!selectedBarber || !selectedService || !selected) {
     return (
-      <section className="mt-6 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
+      <section className="mt-4 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
         <h2
           ref={headingRef}
           tabIndex={-1}
@@ -38,7 +36,7 @@ export function BookingStepSummary({
           Falta completar tu reserva
         </h2>
         <p className="m-0 text-sm text-brand-ink/70">
-          Vuelve a revisar tu barbero, servicios y horario para continuar.
+          Revisa barbero, servicios y horario para continuar.
         </p>
         <div className="flex flex-wrap justify-center gap-2 pt-1">
           <Button
@@ -55,7 +53,7 @@ export function BookingStepSummary({
   }
 
   return (
-    <section className="mt-6">
+    <section className="mt-4">
       <h2
         ref={headingRef}
         tabIndex={-1}
@@ -63,82 +61,74 @@ export function BookingStepSummary({
       >
         Revisa tu cita
       </h2>
-      <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 bg-brand-ink p-4 text-brand-white">
+      <div
+        data-booking-item=""
+        className="mt-4 overflow-hidden rounded-3xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]"
+      >
+        <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
+        <div className="hero-ink-surface grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 p-5 text-brand-white">
           <div className="min-w-0">
-            <p className="m-0 text-xs opacity-70">Tu barbero</p>
-            <p className="titular m-0 mt-0.5 truncate text-2xl">{selectedBarber.name}</p>
-            <p className="titular m-0 mt-4 text-4xl tabular-nums sm:text-5xl">
+            <p className="m-0 text-xs font-semibold text-brand-white/75 first-letter:uppercase">
+              {formatLongBusinessDate(selected)}
+            </p>
+            <p className="titular m-0 mt-1 text-4xl tabular-nums sm:text-5xl">
               {formatTime(selected)}
             </p>
-            <p className="m-0 mt-1 text-xs font-semibold tabular-nums text-brand-white/80">
+            <p className="m-0 mt-1.5 text-xs font-semibold tabular-nums text-brand-white/80">
               {`${formatTimeRange(selected, selectedService.durationMin)} · ${selectedService.durationMin} min`}
             </p>
           </div>
           <BarberAvatar
             barberId={selectedBarber.id}
             name={selectedBarber.name}
-            className="size-24 rounded-xl border border-brand-white/15"
+            className="size-20 rounded-2xl border-2 border-brand-white/20 sm:size-24"
             fallbackClassName="bg-brand-white/10 text-3xl font-black italic text-brand-white"
           />
         </div>
 
         {/* A-01: <dl> válido HTML5 (cada <div> contiene solo <dt> y <dd>). */}
-        <dl className="m-0 divide-y divide-brand-border px-4 text-sm">
+        <dl className="m-0 divide-y divide-brand-border px-5 text-sm">
           <div className="py-2.5">
             <dt className="text-xs text-brand-ink/60">Barbero</dt>
             <dd className="m-0 flex items-center justify-between gap-3">
               <span className="min-w-0 flex-1 font-bold text-brand-ink">{selectedBarber.name}</span>
-              <button
-                type="button"
+              <ActionLink000
                 onClick={() => onGoToStep(1)}
                 aria-label="Cambiar barbero"
-                className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                className={`min-h-11 min-w-11 shrink-0 rounded-lg px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
               >
                 Cambiar
-              </button>
+              </ActionLink000>
             </dd>
           </div>
           <div className="py-2.5">
-            <dt className="text-xs text-brand-ink/60">Día y hora</dt>
+            <dt className="text-xs text-brand-ink/60">Servicios</dt>
             <dd className="m-0 flex items-center justify-between gap-3">
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold text-brand-ink first-letter:uppercase">
-                  {formatLongBusinessDate(selected)}
-                </span>
-                <span className="block text-xs font-semibold tabular-nums text-brand-ink/70">
-                  {formatTimeRange(selected, selectedService.durationMin)}
-                </span>
+              <span className="min-w-0 flex-1 break-words font-bold text-brand-ink">
+                {selectedService.name}
               </span>
-              <button
-                type="button"
-                onClick={() => onGoToStep(3)}
-                aria-label="Cambiar fecha y hora"
-                className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
-              >
-                Cambiar
-              </button>
-            </dd>
-          </div>
-          <div className="py-2.5">
-            <dt className="text-xs text-brand-ink/60">Servicio</dt>
-            <dd className="m-0 flex items-center justify-between gap-3">
-              <span className="min-w-0 flex-1">
-                <span className="block break-words font-bold text-brand-ink">
-                  {selectedService.name}
-                </span>
-                <span className="block text-xs tabular-nums text-brand-ink/70">
-                  {`${selectedService.durationMin} min en total`}
-                </span>
-              </span>
-              <button
-                type="button"
+              <ActionLink000
                 onClick={() => onGoToStep(2)}
                 aria-label="Cambiar servicios"
-                className={`min-h-11 min-w-11 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                className={`min-h-11 min-w-11 shrink-0 rounded-lg px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
               >
                 Cambiar
-              </button>
+              </ActionLink000>
+            </dd>
+          </div>
+          <div className="py-2.5">
+            <dt className="text-xs text-brand-ink/60">Fecha y hora</dt>
+            <dd className="m-0 flex items-center justify-between gap-3">
+              <span className="min-w-0 flex-1 font-bold text-brand-ink first-letter:uppercase">
+                {formatLongBusinessDate(selected)}
+              </span>
+              <ActionLink000
+                onClick={() => onGoToStep(3)}
+                aria-label="Cambiar fecha y hora"
+                className={`min-h-11 min-w-11 shrink-0 rounded-lg px-3 text-xs font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+              >
+                Cambiar
+              </ActionLink000>
             </dd>
           </div>
           {shopAddress && (
@@ -151,26 +141,18 @@ export function BookingStepSummary({
             </div>
           )}
           <div className="flex justify-between gap-4 py-3">
-            <dt className="shrink-0 text-brand-ink/60">Pago</dt>
-            <dd className="m-0 text-right font-bold text-brand-ink">Pago en el local</dd>
-          </div>
-          <div className="flex justify-between gap-4 py-3">
             <dt className="shrink-0 text-brand-ink/60">A nombre de</dt>
             <dd className="m-0 min-w-0 break-words text-right font-bold text-brand-ink">
               {clientName}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-4 py-3">
+          <div className="flex items-center justify-between gap-4 py-3 lg:hidden">
             <dt className="shrink-0 font-semibold text-brand-ink">Total</dt>
             <dd className="m-0 text-xl font-black italic tabular-nums text-brand-blue">
               {formatMoney(selectedService.priceCents)}
             </dd>
           </div>
         </dl>
-
-        <p className="m-0 border-t border-brand-border bg-brand-surface px-4 py-3 text-xs text-brand-ink/75">
-          {`Cancela sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
-        </p>
       </div>
     </section>
   );

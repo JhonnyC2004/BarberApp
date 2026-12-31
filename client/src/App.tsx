@@ -1,10 +1,29 @@
-import { CalendarDays, LogOut, Menu, Scissors } from "lucide-react";
+import { CalendarDays, LogOut, MapPin, Menu, Scissors } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthUser, PublicConfigResponse } from "../../shared/contracts";
 import { api, ApiClientError, onUnauthorized } from "./api";
-import { barberInitials, DEFAULT_PUBLIC_CONFIG, getShopConfig } from "./booking";
-import { Alert, Button, Spinner } from "./components/ui";
+import {
+  barberInitials,
+  DEFAULT_PUBLIC_CONFIG,
+  formatCancellationWindow,
+  getShopConfig,
+} from "./booking";
+import { AnimatedContent } from "./components/AnimatedContent";
+import { SpotlightCard } from "./components/SpotlightCard";
+import { ActionLink000, Alert, Button, Spinner } from "./components/ui";
+import { Separator } from "./components/ui/shadcn/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "./components/ui/shadcn/sheet";
+import { TooltipProvider } from "./components/ui/shadcn/tooltip";
 import { errorMessage } from "./errors";
+import { useSmoothScroll } from "./motion";
 import { AdminPanel } from "./views/admin/AdminPanel";
 import { AuthForm } from "./views/AuthForm";
 import { BarberAgenda } from "./views/BarberAgenda";
@@ -60,10 +79,9 @@ interface TopBarProps {
 }
 
 const NAV_LINK_BASE =
-  "tactile-press cursor-pointer rounded-lg border border-transparent px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
-const NAV_LINK_ACTIVE = "bg-brand-blue/10 text-brand-blue";
-const NAV_LINK_IDLE =
-  "bg-transparent text-brand-ink/65 hover:bg-brand-surface hover:text-brand-ink";
+  "tactile-press cursor-pointer rounded-lg border border-transparent px-3.5 py-1.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue";
+const NAV_LINK_ACTIVE = "bg-brand-white text-brand-blue shadow-[var(--shadow-card)]";
+const NAV_LINK_IDLE = "bg-transparent text-brand-ink/65 hover:text-brand-ink";
 
 function AmbientBackdrop() {
   return (
@@ -72,6 +90,132 @@ function AmbientBackdrop() {
       <div className="barber-bg-glow-blue" />
       <div className="barber-bg-glow-red" />
     </div>
+  );
+}
+
+function AnonymousLanding({
+  shopName,
+  shopAddress,
+  publicConfig,
+  onAuthenticated,
+}: {
+  shopName: string;
+  shopAddress: string | null;
+  publicConfig: PublicConfigResponse;
+  onAuthenticated: (user: AuthUser) => void;
+}) {
+  const cancellationLabel = formatCancellationWindow(publicConfig.cancellationWindowHours);
+
+  return (
+    <main className="mx-auto flex min-h-[calc(100vh-4.25rem)] w-full max-w-5xl items-center px-4 py-8 sm:py-12">
+      <div className="grid w-full items-stretch gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,430px)] lg:gap-10">
+        {/* Columna editorial de escritorio: SpotlightCard de React Bits (luz sutil de estudio, CSP-safe) */}
+        <AnimatedContent trigger="mount" distance={8} duration={0.24} className="hidden lg:flex">
+          <SpotlightCard
+            theme="dark"
+            intensity={0.09}
+            borderGlow={0.35}
+            spotlightSize={320}
+            className="flex w-full flex-col justify-between"
+            aria-label={`Información de ${shopName}`}
+          >
+            <div aria-hidden="true" className="barber-stripe absolute inset-y-0 left-0 w-2" />
+
+            <div className="flex flex-1 flex-col justify-between p-10 pl-12">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="grid size-10 place-items-center rounded-xl border border-brand-white/15 bg-brand-white/10 text-sm font-black italic tracking-tight text-brand-white"
+                  >
+                    {barberInitials(shopName)}
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-[0.18em] text-brand-white/75">
+                    {shopName}
+                  </span>
+                </div>
+                <span className="text-xs font-bold tabular-nums uppercase tracking-[0.14em] text-brand-white/55">
+                  {`Agenda · ${publicConfig.bookingHorizonDays} días`}
+                </span>
+              </div>
+
+              <div className="my-10 space-y-5">
+                <h2 className="titular m-0 text-5xl leading-[0.94] tracking-tight text-brand-white xl:text-[3.5rem]">
+                  Tu silla,
+                  <br />
+                  <span className="text-brand-white/65">a tu hora.</span>
+                </h2>
+                <p className="m-0 max-w-md text-sm leading-relaxed text-brand-white/75">
+                  Elige tu barbero, combina los servicios de tu visita y lleva tu pase confirmado
+                  sin esperas ni llamadas.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <Separator className="bg-brand-white/15" />
+                <ol className="m-0 grid list-none gap-3 p-0 text-sm">
+                  <li className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-2">
+                    <span className="font-mono text-xs font-bold tabular-nums text-brand-white/50">
+                      01
+                    </span>
+                    <span className="text-brand-white/90">
+                      Reserva uno o varios servicios en una sola visita.
+                    </span>
+                  </li>
+                  <li className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-2">
+                    <span className="font-mono text-xs font-bold tabular-nums text-brand-white/50">
+                      02
+                    </span>
+                    <span className="text-brand-white/90">
+                      Pago directo en el local, sin cobros por adelantado.
+                    </span>
+                  </li>
+                  <li className="grid grid-cols-[2rem_minmax(0,1fr)] items-baseline gap-2">
+                    <span className="font-mono text-xs font-bold tabular-nums text-brand-white/50">
+                      03
+                    </span>
+                    <span className="text-brand-white/90">
+                      {`Cancelación sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
+                    </span>
+                  </li>
+                </ol>
+
+                {shopAddress && (
+                  <p className="m-0 flex items-center gap-2 pt-2 text-xs text-brand-white/65">
+                    <MapPin className="size-3.5 shrink-0 text-brand-red" aria-hidden="true" />
+                    <span>{shopAddress}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </SpotlightCard>
+        </AnimatedContent>
+
+        {/* Columna de acceso: protagonista directo en móvil (above the fold) y anclado en escritorio */}
+        <AnimatedContent
+          trigger="mount"
+          distance={10}
+          duration={0.28}
+          delay={0.04}
+          className="mx-auto flex w-full max-w-md flex-col justify-center gap-5 lg:mx-0 lg:max-w-none"
+        >
+          <div className="space-y-1.5 lg:hidden">
+            <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">
+              Tu silla, a tu hora.
+            </h2>
+            <p className="m-0 text-sm text-brand-ink/70">
+              Inicia sesión o crea tu cuenta para agendar tu cita.
+            </p>
+          </div>
+
+          <AuthForm onAuthenticated={onAuthenticated} />
+
+          <p className="m-0 text-center text-xs text-brand-ink/60 lg:hidden">
+            {`Pago en el local · Cancelación hasta ${cancellationLabel} antes.`}
+          </p>
+        </AnimatedContent>
+      </div>
+    </main>
   );
 }
 
@@ -92,43 +236,7 @@ function TopBar({
   wide = false,
 }: TopBarProps) {
   const showClientNav = activeView !== undefined && onViewChange !== undefined;
-  const mobileMenuRef = useRef<HTMLDetailsElement | null>(null);
-
-  function closeMobileMenu() {
-    if (mobileMenuRef.current) {
-      mobileMenuRef.current.open = false;
-    }
-  }
-
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-    function handlePointerDown(event: Event) {
-      const el = mobileMenuRef.current;
-      if (!el || !el.open) {
-        return;
-      }
-      const target = event.target;
-      if (target instanceof Node && !el.contains(target)) {
-        el.open = false;
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      const el = mobileMenuRef.current;
-      if (!el || !el.open || event.key !== "Escape") {
-        return;
-      }
-      el.open = false;
-      el.querySelector("summary")?.focus();
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <header
@@ -145,20 +253,22 @@ function TopBar({
         <div className="flex min-w-0 items-center gap-2.5">
           <span
             aria-hidden="true"
-            className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-ink text-sm font-black italic tracking-tight text-brand-white"
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-ink text-sm font-black italic tracking-tight text-brand-white shadow-[var(--shadow-card)] ring-1 ring-brand-ink/15"
           >
             {barberInitials(shopName)}
           </span>
-          <span aria-hidden="true" className="h-5 w-px shrink-0 bg-brand-border" />
-          <h1 className="m-0 truncate text-[15px] font-bold tracking-tight text-brand-ink">
+          <Separator orientation="vertical" className="h-5" />
+          <h1 className="m-0 truncate text-[15px] font-extrabold tracking-tight text-brand-ink">
             {shopName}
           </h1>
         </div>
 
         {showClientNav && (
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Navegación cliente">
-            <button
-              type="button"
+          <nav
+            className="hidden items-center gap-1 rounded-xl border border-brand-border bg-brand-surface p-1 md:flex"
+            aria-label="Navegación cliente"
+          >
+            <ActionLink000
               aria-current={activeView === "reserve" ? "page" : undefined}
               onClick={() => onViewChange("reserve")}
               className={`${NAV_LINK_BASE} ${
@@ -166,9 +276,8 @@ function TopBar({
               }`}
             >
               <span>Reservar</span>
-            </button>
-            <button
-              type="button"
+            </ActionLink000>
+            <ActionLink000
               aria-current={activeView === "mine" ? "page" : undefined}
               onClick={() => onViewChange("mine")}
               className={`${NAV_LINK_BASE} ${
@@ -176,84 +285,91 @@ function TopBar({
               }`}
             >
               <span>Mis citas</span>
-            </button>
+            </ActionLink000>
           </nav>
         )}
 
         {userName && onLogout && (
           <>
-            {/* Menú móvil compacto (360 px) nativo con <details> */}
-            <details ref={mobileMenuRef} className="relative md:hidden">
-              <summary
-                aria-label="Abrir menú"
-                className="tactile-press grid size-11 shrink-0 cursor-pointer list-none place-items-center rounded-lg text-brand-ink hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue [&::-webkit-details-marker]:hidden"
-              >
-                <Menu className="size-5" aria-hidden="true" />
-              </summary>
-              <div className="absolute right-0 z-50 mt-2 w-56 space-y-1 rounded-xl border border-brand-border bg-brand-white p-1.5 shadow-lg">
-                <div className="border-b border-brand-border px-3 py-2">
-                  <p className="m-0 truncate text-xs font-bold text-brand-ink">Hola, {userName}</p>
-                  {roleLabel && (
-                    <p className="m-0 text-[11px] font-semibold uppercase tracking-wider text-brand-blue-dark">
-                      {roleLabel}
-                    </p>
-                  )}
-                </div>
-
-                {showClientNav && (
-                  <div className="space-y-0.5 border-b border-brand-border pb-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeMobileMenu();
-                        onViewChange("reserve");
-                      }}
-                      aria-current={activeView === "reserve" ? "page" : undefined}
-                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
-                        activeView === "reserve"
-                          ? "bg-brand-blue/10 text-brand-blue"
-                          : "bg-transparent text-brand-ink hover:bg-brand-surface"
-                      }`}
-                    >
-                      <Scissors className="size-4 text-brand-blue" aria-hidden="true" />
-                      <span>Reservar cita</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeMobileMenu();
-                        onViewChange("mine");
-                      }}
-                      aria-current={activeView === "mine" ? "page" : undefined}
-                      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-lg border-0 px-3 text-left text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
-                        activeView === "mine"
-                          ? "bg-brand-blue/10 text-brand-blue"
-                          : "bg-transparent text-brand-ink hover:bg-brand-surface"
-                      }`}
-                    >
-                      <CalendarDays className="size-4 text-brand-blue" aria-hidden="true" />
-                      <span>Mis citas</span>
-                    </button>
-                  </div>
-                )}
-
-                <div className="pt-1">
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    fullWidth
-                    onClick={() => {
-                      closeMobileMenu();
-                      onLogout();
-                    }}
-                    className="min-h-11"
+            {/* Menú lateral móvil (shadcn/ui Sheet) con foco gestionado y cierre accesible */}
+            <div className="md:hidden">
+              <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+                <SheetTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Abrir menú"
+                    className="tactile-press grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-brand-ink hover:bg-brand-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
                   >
-                    <LogOut className="size-4" aria-hidden="true" />
-                    <span>Cerrar sesión</span>
-                  </Button>
-                </div>
-              </div>
-            </details>
+                    <Menu className="size-5" aria-hidden="true" />
+                  </button>
+                </SheetTrigger>
+                <SheetContent side="right" className="w-[82vw] max-w-xs gap-0 p-0">
+                  <div aria-hidden="true" className="barber-stripe h-1.5 w-full" />
+                  <SheetHeader className="gap-1 px-5 pb-4 pt-5 text-left">
+                    <SheetTitle className="titular text-xl text-brand-ink">
+                      Hola, {userName}
+                    </SheetTitle>
+                    <SheetDescription className="text-xs font-semibold uppercase tracking-wider text-brand-blue-dark">
+                      {roleLabel ?? shopName}
+                    </SheetDescription>
+                  </SheetHeader>
+                  <Separator />
+
+                  {showClientNav && (
+                    <nav className="flex flex-col gap-1 p-3" aria-label="Navegación móvil">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          onViewChange("reserve");
+                        }}
+                        aria-current={activeView === "reserve" ? "page" : undefined}
+                        className={`tactile-press flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border-0 px-3.5 text-left text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+                          activeView === "reserve"
+                            ? "bg-brand-blue/10 text-brand-blue"
+                            : "bg-transparent text-brand-ink hover:bg-brand-surface"
+                        }`}
+                      >
+                        <Scissors className="size-4 text-brand-blue" aria-hidden="true" />
+                        <span>Reservar cita</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          onViewChange("mine");
+                        }}
+                        aria-current={activeView === "mine" ? "page" : undefined}
+                        className={`tactile-press flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border-0 px-3.5 text-left text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+                          activeView === "mine"
+                            ? "bg-brand-blue/10 text-brand-blue"
+                            : "bg-transparent text-brand-ink hover:bg-brand-surface"
+                        }`}
+                      >
+                        <CalendarDays className="size-4 text-brand-blue" aria-hidden="true" />
+                        <span>Mis citas</span>
+                      </button>
+                    </nav>
+                  )}
+
+                  <SheetFooter className="border-t border-brand-border p-4">
+                    <Button
+                      variant="secondary"
+                      size="md"
+                      fullWidth
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onLogout();
+                      }}
+                      className="min-h-11"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" />
+                      <span>Cerrar sesión</span>
+                    </Button>
+                  </SheetFooter>
+                </SheetContent>
+              </Sheet>
+            </div>
 
             {/* Sesión y logout en escritorio */}
             <div className="hidden items-center gap-2.5 md:flex">
@@ -301,7 +417,7 @@ export function AppContent({
   onBooked,
   onRetry,
 }: AppContentProps) {
-  const { shopName } = getShopConfig();
+  const { shopName, shopAddress } = getShopConfig();
 
   if (auth.kind === "loading") {
     return (
@@ -342,20 +458,14 @@ export function AppContent({
 
   if (auth.kind === "anonymous") {
     return (
-      <div className="barber-bg min-h-screen text-brand-ink">
-        <AmbientBackdrop />
-        <div className="relative z-10">
-          <TopBar shopName={shopName} />
-          <main className="motion-step mx-auto max-w-md space-y-4 px-4 pb-10">
-            <div className="space-y-1">
-              <h2 className="titular m-0 text-3xl text-brand-ink">Reserva tu cita</h2>
-              <p className="m-0 text-sm text-brand-ink/70">
-                Ingresa o crea tu cuenta en segundos para elegir barbero y horario.
-              </p>
-            </div>
-            <AuthForm onAuthenticated={onAuthenticated} />
-          </main>
-        </div>
+      <div className="min-h-screen bg-brand-surface text-brand-ink">
+        <TopBar shopName={shopName} compactBottom />
+        <AnonymousLanding
+          shopName={shopName}
+          shopAddress={shopAddress}
+          publicConfig={publicConfig}
+          onAuthenticated={onAuthenticated}
+        />
       </div>
     );
   }
@@ -422,9 +532,8 @@ export function AppContent({
 
   // Guarda de rol: solo una sesión CLIENT llega a las vistas de reserva y Mis citas.
   return (
-    <div className="barber-bg min-h-screen text-brand-ink">
-      <AmbientBackdrop />
-      <div className="relative z-10">
+    <TooltipProvider delayDuration={250}>
+      <div className="min-h-screen bg-brand-surface text-brand-ink">
         <TopBar
           shopName={shopName}
           userName={auth.user.name}
@@ -453,11 +562,12 @@ export function AppContent({
           />
         </div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
 
 export function App() {
+  useSmoothScroll();
   const [auth, setAuth] = useState<AuthState>({ kind: "loading" });
   const [view, setView] = useState<View>("reserve");
   const [refreshKey, setRefreshKey] = useState(0);

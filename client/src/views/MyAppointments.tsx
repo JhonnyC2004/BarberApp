@@ -1,4 +1,4 @@
-import { CalendarPlus, Check, Copy } from "lucide-react";
+import { CalendarDays, CalendarPlus, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { AppointmentDto, AppointmentStatusDto } from "../../../shared/contracts";
 import { api } from "../api";
@@ -12,9 +12,25 @@ import {
   getShopConfig,
   shortAppointmentCode,
 } from "../booking";
-import { Alert, BarberAvatar, Button, ConfirmDialog, Skeleton } from "../components/ui";
+import {
+  ActionLink003,
+  Alert,
+  BarberAvatar,
+  Button,
+  ConfirmDialog,
+  Skeleton,
+} from "../components/ui";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../components/ui/shadcn/empty";
 import { errorMessage, type Notice } from "../errors";
 import { formatDateTime, formatMoney, formatTime, UI_LOCALE, UI_TIME_ZONE } from "../format";
+import { CSP_SAFE_CLEAR_PROPS, MOTION_DURATION, MOTION_EASE, useEditorialMotion } from "../motion";
 
 interface MyAppointmentsProps {
   refreshKey: number;
@@ -147,6 +163,7 @@ export function MyAppointments({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const upcomingTabRef = useRef<HTMLButtonElement | null>(null);
   const pastTabRef = useRef<HTMLButtonElement | null>(null);
+  const panelScopeRef = useRef<HTMLDivElement | null>(null);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     const next = nextAppointmentTab(tab, event.key);
@@ -325,12 +342,35 @@ export function MyAppointments({
   const visibleTotal = tab === "upcoming" ? upcomingTotal : pastTotal;
   const hasMore = visible.length < visibleTotal;
 
+  // Emil Kowalski (`choreograph` Regla 2): en cambios de pestaña de uso frecuente,
+  // evitar stagger en cola; entrada simultánea y rápida (180ms) sobre el panel completo.
+  useEditorialMotion(
+    (gsap) => {
+      if (!panelScopeRef.current) {
+        return;
+      }
+      gsap.from(panelScopeRef.current, {
+        y: 6,
+        opacity: 0,
+        duration: MOTION_DURATION.fast,
+        ease: MOTION_EASE.snappy,
+        overwrite: "auto",
+        clearProps: CSP_SAFE_CLEAR_PROPS,
+      });
+    },
+    {
+      scope: panelScopeRef,
+      dependencies: [tab, isActive],
+      enabled: isActive && !loading,
+    },
+  );
+
   return (
-    <main className="motion-step mx-auto w-full max-w-2xl px-4 pb-16 pt-6">
+    <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="titular m-0 text-3xl text-brand-ink sm:text-4xl">Mis citas</h2>
-          <p className="m-0 mt-1 text-xs text-brand-ink/60">
+          <p className="m-0 mt-1 text-xs text-brand-ink/65">
             {`Cancelación hasta ${cancellationLabel} antes`}
           </p>
         </div>
@@ -339,7 +379,7 @@ export function MyAppointments({
             <button
               type="button"
               onClick={onNewBooking}
-              className="tactile-press flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border-0 bg-brand-blue px-3.5 text-sm font-bold text-brand-white hover:bg-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+              className="tactile-press flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border-0 bg-brand-blue px-4 text-sm font-extrabold italic text-brand-white shadow-[var(--shadow-cta)] hover:bg-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
             >
               <CalendarPlus className="size-4" aria-hidden="true" />
               <span>Nueva</span>
@@ -348,7 +388,7 @@ export function MyAppointments({
         </div>
       </div>
 
-      {/* Tabs segmentados Próximas / Anteriores (Lovable) */}
+      {/* Tabs segmentados editoriales Próximas / Anteriores */}
       <div
         className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-brand-border bg-brand-surface p-1"
         role="tablist"
@@ -366,12 +406,18 @@ export function MyAppointments({
           onClick={() => setTab("upcoming")}
           className={`tactile-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "upcoming"
-              ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
-              : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
+              ? "bg-brand-ink text-brand-white shadow-[var(--shadow-card)]"
+              : "bg-transparent text-brand-ink/70 hover:text-brand-ink"
           }`}
         >
           <span>Próximas</span>
-          <span className="rounded-full bg-brand-blue/10 px-1.5 text-xs tabular-nums text-brand-blue">
+          <span
+            className={`rounded-full px-1.5 text-xs tabular-nums ${
+              tab === "upcoming"
+                ? "bg-brand-white/20 text-brand-white"
+                : "bg-brand-blue/10 text-brand-blue"
+            }`}
+          >
             {upcomingTotal}
           </span>
         </button>
@@ -387,12 +433,18 @@ export function MyAppointments({
           onClick={() => setTab("past")}
           className={`tactile-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
             tab === "past"
-              ? "bg-brand-white text-brand-ink shadow-[var(--shadow-card)]"
-              : "bg-transparent text-brand-ink/65 hover:text-brand-ink"
+              ? "bg-brand-ink text-brand-white shadow-[var(--shadow-card)]"
+              : "bg-transparent text-brand-ink/70 hover:text-brand-ink"
           }`}
         >
           <span>Anteriores</span>
-          <span className="rounded-full bg-brand-border px-1.5 text-xs tabular-nums text-brand-ink/75">
+          <span
+            className={`rounded-full px-1.5 text-xs tabular-nums ${
+              tab === "past"
+                ? "bg-brand-white/20 text-brand-white"
+                : "bg-brand-border text-brand-ink/75"
+            }`}
+          >
             {pastTotal}
           </span>
         </button>
@@ -421,6 +473,7 @@ export function MyAppointments({
       )}
 
       <div
+        ref={panelScopeRef}
         id="panel-appointments"
         role="tabpanel"
         aria-labelledby={tab === "upcoming" ? "tab-upcoming" : "tab-past"}
@@ -434,27 +487,40 @@ export function MyAppointments({
             <Skeleton className="h-32 w-full rounded-2xl" />
           </div>
         ) : visible.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-brand-border bg-brand-surface p-8 text-center">
-            <p className="m-0 font-bold text-brand-ink">
-              {loadFailed
-                ? "No pudimos mostrar tus citas."
-                : tab === "past"
-                  ? "Aún no tienes historial."
-                  : "No tienes citas próximas."}
-            </p>
+          <Empty className="rounded-2xl border border-dashed border-brand-border bg-brand-surface py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon" className="border border-brand-border bg-brand-white">
+                <CalendarDays />
+              </EmptyMedia>
+              <EmptyTitle className="font-bold text-brand-ink">
+                {loadFailed
+                  ? "No pudimos mostrar tus citas."
+                  : tab === "past"
+                    ? "Aún no tienes historial."
+                    : "No tienes citas próximas."}
+              </EmptyTitle>
+              {!loadFailed && (
+                <EmptyDescription className="text-xs text-brand-ink/70">
+                  {tab === "past"
+                    ? "Aquí aparecerán tus citas completadas o canceladas."
+                    : "Agenda tu próximo corte en pocos toques con tu barbero favorito."}
+                </EmptyDescription>
+              )}
+            </EmptyHeader>
             {!loadFailed && onNewBooking && tab === "upcoming" && (
-              <button
-                type="button"
-                onClick={onNewBooking}
-                className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-lg border-0 bg-transparent px-3 text-sm font-bold text-brand-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
-              >
-                Reservar una cita
-              </button>
+              <EmptyContent>
+                <ActionLink003
+                  onClick={onNewBooking}
+                  className="min-h-11 rounded-lg px-3 text-sm font-bold text-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+                >
+                  Reservar una cita
+                </ActionLink003>
+              </EmptyContent>
             )}
-          </div>
+          </Empty>
         ) : (
           <>
-            <ul key={tab} className="stagger-list m-0 grid list-none gap-3 p-0">
+            <ul key={tab} className="m-0 grid list-none gap-3 p-0">
               {visible.map((appointment) => {
                 const meta = STATUS_META[appointment.status];
                 const barberName = appointment.barberName?.trim() || "Barbero";
@@ -483,16 +549,19 @@ export function MyAppointments({
                 return (
                   <li
                     key={appointment.id}
-                    className={`rounded-2xl border border-brand-border p-3.5 transition-shadow duration-200 ${
-                      active ? "bg-brand-white shadow-[var(--shadow-card)]" : "bg-brand-surface"
+                    data-appt-card=""
+                    className={`rounded-2xl border p-4 transition-shadow duration-200 ${
+                      active
+                        ? "border-brand-border border-l-4 border-l-brand-blue bg-brand-white shadow-[var(--shadow-card)]"
+                        : "border-brand-border bg-brand-surface"
                     }`}
                   >
                     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
-                      {/* Bloque calendario lateral (Lovable) */}
+                      {/* Bloque calendario lateral editorial */}
                       <div
-                        className={`grid w-14 place-content-center self-start rounded-xl py-2 text-center ${
+                        className={`grid w-14 place-content-center self-start rounded-xl py-2.5 text-center ${
                           active
-                            ? "bg-brand-ink text-brand-white"
+                            ? "hero-ink-surface text-brand-white"
                             : "border border-brand-border bg-brand-white text-brand-ink/70"
                         }`}
                       >
@@ -599,7 +668,7 @@ export function MyAppointments({
                                 formatBookingSummaryText(summaryParams),
                               )
                             }
-                            className="min-h-11"
+                            className="min-h-11 min-w-[6.75rem]"
                           >
                             {copiedId === appointment.id ? (
                               <Check className="size-4 text-brand-blue" aria-hidden="true" />

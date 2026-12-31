@@ -20,9 +20,16 @@ import {
   shiftBookingWeek,
   windowStartForDate,
 } from "../booking";
-import { Alert, BarberAvatar, Button, Skeleton } from "../components/ui";
+import { ActionLink000, Alert, BarberAvatar, Button, Skeleton } from "../components/ui";
 import { errorMessage, type Notice } from "../errors";
 import { formatMoney, formatTime, shiftBusinessDate, toBusinessDate } from "../format";
+import {
+  CSP_SAFE_CLEAR_PROPS,
+  MOTION_DURATION,
+  MOTION_EASE,
+  scrollToTopSafe,
+  useEditorialMotion,
+} from "../motion";
 import { BookingConfirmedTicket } from "./booking/BookingConfirmedTicket";
 import { BookingStepBarber } from "./booking/BookingStepBarber";
 import { BookingStepSchedule } from "./booking/BookingStepSchedule";
@@ -280,6 +287,11 @@ export function Booking({
   const barberRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const dayRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const slotRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const stepScopeRef = useRef<HTMLDivElement | null>(null);
+  const summaryScopeRef = useRef<HTMLElement | null>(null);
+  const stepDirectionRef = useRef<1 | -1>(1);
+  const hasMountedStepRef = useRef(false);
+  const prevPriceRef = useRef(0);
 
   const loadCatalog = useCallback(
     async (options?: {
@@ -500,12 +512,6 @@ export function Booking({
   const nextWindowStart = shiftBusinessDate(windowStart, 7);
   const canNextWeek = nextWindowStart <= maxDate;
 
-  function scrollToTopSafe() {
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0 });
-    }
-  }
-
   function selectDate(nextDate: string) {
     setDateInputError(null);
     if (nextDate === date) {
@@ -587,6 +593,8 @@ export function Booking({
   }
 
   function goToStep(next: 1 | 2 | 3 | 4) {
+    const currentNumeric = step === "confirmed" ? 4 : step;
+    stepDirectionRef.current = next >= currentNumeric ? 1 : -1;
     setNotice(null);
     setShowDatePicker(false);
     setDateInputError(null);
@@ -730,6 +738,67 @@ export function Booking({
     }
   }
 
+  // Emil Kowalski (`choreograph` Regla 1): una sola entrada por contenedor (`Carry`).
+  // El paso entra en la dirección de lectura (avance desde derecha, retroceso desde izquierda)
+  // sin doble capa de stagger que obligue al usuario a esperar en cada paso.
+  useEditorialMotion(
+    (gsap) => {
+      const scopeEl = stepScopeRef.current;
+      if (!scopeEl) {
+        return;
+      }
+      const isInitial = !hasMountedStepRef.current;
+      hasMountedStepRef.current = true;
+      const offsetX = isInitial ? 0 : stepDirectionRef.current * 16;
+      const offsetY = isInitial ? 8 : 0;
+
+      gsap.from(scopeEl, {
+        x: offsetX,
+        y: offsetY,
+        opacity: 0,
+        duration: MOTION_DURATION.base,
+        ease: MOTION_EASE.editorial,
+        overwrite: "auto",
+        clearProps: CSP_SAFE_CLEAR_PROPS,
+      });
+    },
+    {
+      scope: stepScopeRef,
+      dependencies: [step, catalogLoading],
+      enabled: step !== "confirmed" && !catalogLoading && catalogError === null,
+    },
+  );
+
+  // Pulso táctil corto en el total lateral al sumar/quitar servicios (< 200ms, interrumpible).
+  useEditorialMotion(
+    (gsap) => {
+      if (prevPriceRef.current === totalPriceCents) {
+        return;
+      }
+      prevPriceRef.current = totalPriceCents;
+      if (totalPriceCents <= 0) {
+        return;
+      }
+      gsap.fromTo(
+        "[data-booking-total]",
+        { scale: 1.07, y: -1 },
+        {
+          scale: 1,
+          y: 0,
+          duration: MOTION_DURATION.fast,
+          ease: MOTION_EASE.pop,
+          overwrite: "auto",
+          clearProps: CSP_SAFE_CLEAR_PROPS,
+        },
+      );
+    },
+    {
+      scope: summaryScopeRef,
+      dependencies: [totalPriceCents],
+      enabled: step !== "confirmed",
+    },
+  );
+
   if (step === "confirmed" && confirmed) {
     return (
       <BookingConfirmedTicket
@@ -760,26 +829,16 @@ export function Booking({
 
   const footerHint =
     activeStep === 1 && selectedBarber ? (
-      <p className="m-0 mb-2 min-h-4 text-center text-xs text-brand-ink/65">
-        {`Con ${selectedBarber.name}`}
-      </p>
-    ) : activeStep === 2 ? (
-      selectedService ? (
-        <div className="mb-2 flex min-h-4 items-center justify-between gap-2 text-xs">
-          <span className="min-w-0 truncate text-left text-brand-ink/70">
-            {selectedService.name}
-          </span>
-          <span className="shrink-0 font-bold tabular-nums text-brand-blue">
-            {`${totalDurationMin} min · ${formatMoney(selectedService.priceCents)}`}
-          </span>
-        </div>
-      ) : (
-        <p className="m-0 mb-2 min-h-4 text-center text-xs text-brand-ink/65">
-          Selecciona al menos un servicio para continuar
-        </p>
-      )
+      <p className="m-0 mb-2 text-center text-xs text-brand-ink/65">{selectedBarber.name}</p>
+    ) : activeStep === 2 && selectedService ? (
+      <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+        <span className="min-w-0 truncate text-left text-brand-ink/70">{selectedService.name}</span>
+        <span className="shrink-0 font-bold tabular-nums text-brand-blue">
+          {`${totalDurationMin} min · ${formatMoney(selectedService.priceCents)}`}
+        </span>
+      </div>
     ) : activeStep === 3 && selected ? (
-      <div className="mb-2 flex min-h-4 items-center justify-center gap-1.5 text-xs">
+      <div className="mb-2 flex items-center justify-center gap-1.5 text-xs">
         <span className="min-w-0 truncate text-brand-ink/65 first-letter:uppercase">
           {formatLongBusinessDate(selected)}
         </span>
@@ -791,12 +850,10 @@ export function Booking({
         </span>
       </div>
     ) : activeStep === 4 ? (
-      <p className="m-0 mb-2 min-h-4 text-center text-xs text-brand-ink/65">
-        {`Podrás cancelar sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
+      <p className="m-0 mb-2 text-center text-xs text-brand-ink/65">
+        {`Pago en el local · Cancela hasta ${cancellationLabel} antes.`}
       </p>
-    ) : (
-      <div className="mb-2 min-h-4" aria-hidden="true" />
-    );
+    ) : null;
 
   function handleContinue() {
     if (activeStep === 1) {
@@ -812,22 +869,25 @@ export function Booking({
 
   return (
     <>
-      <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 pb-44 pt-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:pb-12 lg:pt-8">
-        <div className="mx-auto w-full max-w-xl lg:mx-0">
-          {/* Progreso compacto en 1 fila */}
+      <main className="mx-auto grid w-full max-w-5xl gap-7 px-4 pb-32 pt-4 lg:grid-cols-[minmax(0,1fr)_310px] lg:pb-12 lg:pt-6">
+        <div className="mx-auto w-full max-w-2xl lg:mx-0">
+          {/* Progreso editorial compacto en 1 fila */}
           <div className="flex items-center gap-3">
             {activeStep > 1 && (
               <button
                 type="button"
                 onClick={() => goToStep((activeStep - 1) as 1 | 2 | 3)}
                 aria-label="Paso anterior"
-                className={`tactile-press -ml-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-brand-ink hover:bg-brand-surface ${FOCUS_RING}`}
+                className={`tactile-press -ml-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-brand-ink hover:bg-brand-white ${FOCUS_RING}`}
               >
                 <ArrowLeft className="size-5" aria-hidden="true" />
               </button>
             )}
             <p className="m-0 shrink-0 text-xs font-black italic tracking-wide tabular-nums text-brand-ink">
               {`Paso ${activeStep}/4`}
+              <span className="ml-1.5 hidden font-bold not-italic text-brand-ink/60 sm:inline">
+                {`· ${STEP_LABELS[activeStep - 1]}`}
+              </span>
             </p>
             <ol className="m-0 flex flex-1 list-none gap-1.5 p-0" aria-label="Progreso de reserva">
               {STEP_LABELS.map((label, index) => (
@@ -845,12 +905,12 @@ export function Booking({
 
           {/* Tarjeta de selección previa en pasos 2 y 3 */}
           {activeStep > 1 && activeStep < 4 && selectedBarber && (
-            <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-l-4 border-brand-border border-l-brand-blue bg-brand-white p-2.5 shadow-[var(--shadow-card)]">
+            <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-l-4 border-brand-border border-l-brand-blue bg-brand-white p-3 shadow-[var(--shadow-card)]">
               <div className="flex min-w-0 items-center gap-3">
                 <BarberAvatar
                   barberId={selectedBarber.id}
                   name={selectedBarber.name}
-                  className="size-11 rounded-lg border border-brand-border"
+                  className="size-11 rounded-xl border border-brand-border"
                   fallbackClassName="bg-brand-ink text-sm font-black italic text-brand-white"
                 />
                 <div className="min-w-0">
@@ -873,14 +933,13 @@ export function Booking({
                   )}
                 </div>
               </div>
-              <button
-                type="button"
+              <ActionLink000
                 aria-label={activeStep === 3 ? "Cambiar servicios" : "Cambiar barbero"}
                 onClick={() => goToStep(activeStep === 3 ? 2 : 1)}
-                className={`min-h-11 min-w-11 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border-0 bg-transparent px-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
+                className={`min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-bold text-brand-blue transition-colors hover:bg-brand-blue/10 ${FOCUS_RING}`}
               >
                 {activeStep === 3 ? "Cambiar servicio" : "Cambiar"}
-              </button>
+              </ActionLink000>
             </div>
           )}
 
@@ -916,14 +975,13 @@ export function Booking({
               </div>
             </section>
           ) : (
-            <div key={step} className="motion-step">
+            <div ref={stepScopeRef} key={step}>
               {step === 1 && (
                 <BookingStepBarber
                   headingRef={stepHeadingRef}
                   barbers={barbers}
                   barberId={barberId}
                   selectedBarberIndex={selectedBarberIndex}
-                  horizonDays={horizonDays}
                   helpUrl={helpUrl}
                   radioRefs={barberRadioRefs}
                   cardClasses={bookingCardClasses}
@@ -997,7 +1055,6 @@ export function Booking({
                   selectedService={selectedService}
                   selected={selected}
                   shopAddress={shop.shopAddress}
-                  cancellationLabel={cancellationLabel}
                   onGoToStep={goToStep}
                 />
               )}
@@ -1005,98 +1062,121 @@ export function Booking({
           )}
         </div>
 
-        {/* Resumen lateral sticky en escritorio */}
-        <aside className="hidden lg:block" aria-label="Resumen de reserva">
-          <div className="sticky top-24 rounded-2xl border border-brand-border bg-brand-surface p-5">
-            <h3 className="m-0 text-xs font-black italic uppercase tracking-wider text-brand-ink/65">
-              Tu reserva
-            </h3>
-            <dl className="m-0 mt-3 divide-y divide-brand-border text-sm">
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="shrink-0 text-brand-ink/65">Barbero</dt>
-                <dd
-                  className={`m-0 min-w-0 break-words text-right font-bold ${
-                    selectedBarber ? "text-brand-ink" : "text-brand-ink/60"
-                  }`}
-                >
-                  {selectedBarber?.name ?? "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="shrink-0 text-brand-ink/65">Servicio</dt>
-                <dd
-                  className={`m-0 min-w-0 break-words text-right font-bold ${
-                    selectedService ? "text-brand-ink" : "text-brand-ink/60"
-                  }`}
-                >
-                  {selectedService?.name ?? "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="shrink-0 text-brand-ink/65">Día</dt>
-                <dd
-                  className={`m-0 min-w-0 text-right font-bold first-letter:uppercase ${
-                    selected ? "text-brand-ink" : "text-brand-ink/60"
-                  }`}
-                >
-                  {selected ? formatLongBusinessDate(selected) : "—"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="shrink-0 text-brand-ink/65">Hora</dt>
-                <dd
-                  className={`m-0 min-w-0 text-right font-bold tabular-nums ${
-                    selected ? "text-brand-ink" : "text-brand-ink/60"
-                  }`}
-                >
-                  {selected && selectedService
-                    ? formatTimeRange(selected, selectedService.durationMin)
-                    : "—"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 pt-3">
-                <dt className="shrink-0 font-bold text-brand-ink">Total</dt>
-                <dd
-                  className={`m-0 text-2xl font-black italic tabular-nums ${
-                    selectedService ? "text-brand-blue" : "text-brand-ink/60"
-                  }`}
-                >
-                  {selectedService ? formatMoney(selectedService.priceCents) : "—"}
-                </dd>
-              </div>
-            </dl>
-            <div className="mt-5">
-              <Button
-                variant="primary"
-                size="lg"
-                shape="xl"
-                align="between"
-                weight="extrabold"
-                elevation="cta"
-                fullWidth
-                loading={busy}
-                disabled={!canContinue || catalogLoading || catalogError !== null}
-                onClick={handleContinue}
-                className="h-14 italic"
-              >
-                <span>
-                  {step === 4 ? (busy ? "Reservando..." : "Confirmar cita") : "Continuar"}
-                </span>
-                {!busy && <ArrowRight className="size-5" aria-hidden="true" />}
-              </Button>
-              {activeStep === 4 && (
-                <p className="m-0 mt-2.5 text-center text-xs text-brand-ink/65">
-                  {`Pago en el local · Cancela hasta ${cancellationLabel} antes.`}
-                </p>
+        {/* Panel lateral sticky en escritorio: resumen en pasos 1–3, checkout limpio en paso 4 */}
+        <aside ref={summaryScopeRef} className="hidden lg:block" aria-label="Resumen de reserva">
+          <div className="sticky top-24 overflow-hidden rounded-2xl border border-brand-border bg-brand-white shadow-[var(--shadow-card)]">
+            <div aria-hidden="true" className="barber-stripe h-1 w-full" />
+            <div className="hero-ink-surface px-5 py-3.5 text-brand-white">
+              <h3 className="m-0 text-xs font-black italic uppercase tracking-wider text-brand-white">
+                {activeStep === 4 ? "Confirmar reserva" : "Tu reserva"}
+              </h3>
+            </div>
+            <div className="p-5">
+              {activeStep === 4 ? (
+                <div className="flex flex-col gap-1 border-b border-brand-border pb-4">
+                  <span className="text-xs text-brand-ink/65">Total a pagar en el local</span>
+                  <span
+                    data-booking-total=""
+                    className="text-3xl font-black italic tabular-nums text-brand-blue"
+                  >
+                    {selectedService ? formatMoney(selectedService.priceCents) : "—"}
+                  </span>
+                  {selectedService && (
+                    <span className="text-xs tabular-nums text-brand-ink/65">
+                      {`${selectedServices.length} ${selectedServices.length === 1 ? "servicio" : "servicios"} · ${totalDurationMin} min`}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <dl className="m-0 divide-y divide-brand-border text-sm">
+                  <div className="flex justify-between gap-4 py-2.5 first:pt-0">
+                    <dt className="shrink-0 text-brand-ink/65">Barbero</dt>
+                    <dd
+                      className={`m-0 min-w-0 break-words text-right font-bold ${
+                        selectedBarber ? "text-brand-ink" : "text-brand-ink/60"
+                      }`}
+                    >
+                      {selectedBarber?.name ?? "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-brand-ink/65">Servicio</dt>
+                    <dd
+                      className={`m-0 min-w-0 break-words text-right font-bold ${
+                        selectedService ? "text-brand-ink" : "text-brand-ink/60"
+                      }`}
+                    >
+                      {selectedService?.name ?? "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-brand-ink/65">Día</dt>
+                    <dd
+                      className={`m-0 min-w-0 text-right font-bold first-letter:uppercase ${
+                        selected ? "text-brand-ink" : "text-brand-ink/60"
+                      }`}
+                    >
+                      {selected ? formatLongBusinessDate(selected) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4 py-2.5">
+                    <dt className="shrink-0 text-brand-ink/65">Hora</dt>
+                    <dd
+                      className={`m-0 min-w-0 text-right font-bold tabular-nums ${
+                        selected ? "text-brand-ink" : "text-brand-ink/60"
+                      }`}
+                    >
+                      {selected && selectedService
+                        ? formatTimeRange(selected, selectedService.durationMin)
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 pt-3.5">
+                    <dt className="shrink-0 font-bold text-brand-ink">Total</dt>
+                    <dd
+                      data-booking-total=""
+                      className={`m-0 text-2xl font-black italic tabular-nums ${
+                        selectedService ? "text-brand-blue" : "text-brand-ink/60"
+                      }`}
+                    >
+                      {selectedService ? formatMoney(selectedService.priceCents) : "—"}
+                    </dd>
+                  </div>
+                </dl>
               )}
+              <div className="mt-5">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  shape="xl"
+                  align="between"
+                  weight="extrabold"
+                  elevation="cta"
+                  fullWidth
+                  loading={busy}
+                  disabled={!canContinue || catalogLoading || catalogError !== null}
+                  onClick={handleContinue}
+                  className="h-14 italic"
+                >
+                  <span>
+                    {step === 4 ? (busy ? "Reservando..." : "Confirmar cita") : "Continuar"}
+                  </span>
+                  {!busy && <ArrowRight className="size-5" aria-hidden="true" />}
+                </Button>
+                {activeStep === 4 && (
+                  <p className="m-0 mt-3 text-center text-xs text-brand-ink/65">
+                    {`Cancela sin costo hasta ${cancellationLabel} antes desde Mis citas.`}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </aside>
       </main>
 
       {/* Barra fija inferior solo en móvil/tablet con safe-area-inset-bottom */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-brand-border bg-brand-white/95 backdrop-blur-sm lg:hidden">
-        <div className="mx-auto w-full max-w-xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-brand-border bg-brand-white/95 shadow-[0_-10px_26px_-18px_rgb(11_13_18_/_22%)] backdrop-blur-md lg:hidden">
+        <div className="mx-auto w-full max-w-2xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5">
           {footerHint}
           <Button
             variant="primary"

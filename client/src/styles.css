@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --color-brand-white: #ffffff;
@@ -11,8 +15,14 @@
   --color-brand-border: #e2e8f0;
   --color-brand-control-border: #cbd5e1;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --shadow-card: 0 1px 2px rgb(11 13 18 / 5%), 0 10px 28px -16px rgb(11 13 18 / 18%);
-  --shadow-cta: 0 10px 24px -10px rgb(29 78 216 / 55%);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --shadow-card:
+    0 1px 2px rgb(11 13 18 / 4%), 0 10px 26px -14px rgb(11 13 18 / 16%),
+    0 1px 0 rgb(255 255 255 / 80%) inset;
+  --shadow-card-hover: 0 4px 10px -4px rgb(11 13 18 / 8%), 0 18px 34px -18px rgb(11 13 18 / 22%);
+  --shadow-ink-card: 0 2px 4px rgb(11 13 18 / 18%), 0 22px 42px -22px rgb(11 13 18 / 45%);
+  --shadow-cta: 0 2px 4px rgb(29 78 216 / 22%), 0 12px 26px -10px rgb(29 78 216 / 52%);
 }
 
 @keyframes step-enter {
@@ -29,7 +39,7 @@
 @keyframes dialog-enter {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(6px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -141,17 +151,86 @@
   body {
     margin: 0;
     min-height: 100vh;
+    @apply bg-background text-foreground;
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
   }
 }
 
 @layer components {
-  /* Titulares display de estilo editorial clásico (Lovable) */
+  /* Titulares display de estilo editorial clásico */
   .titular {
     font-weight: 900;
     font-style: italic;
     text-transform: uppercase;
-    letter-spacing: -0.02em;
-    line-height: 1;
+    letter-spacing: -0.025em;
+    line-height: 0.98;
+  }
+
+  /* Kicker editorial clásico con doble trazo azul/rojo de barbería */
+  .editorial-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgb(11 13 18 / 68%);
+  }
+
+  .editorial-rule {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+  }
+
+  .editorial-rule::before,
+  .editorial-rule::after {
+    content: "";
+    display: block;
+    height: 2px;
+    border-radius: 9999px;
+  }
+
+  .editorial-rule::before {
+    width: 14px;
+    background-color: var(--color-brand-blue);
+  }
+
+  .editorial-rule::after {
+    width: 8px;
+    background-color: var(--color-brand-red);
+  }
+
+  /* Superficie hero oscura con trama diagonal sutil de barbería (100% CSS, CSP-safe) */
+  .hero-ink-surface {
+    background-color: var(--color-brand-ink);
+    background-image:
+      radial-gradient(120% 100% at 100% 0%, rgb(29 78 216 / 26%) 0%, rgb(29 78 216 / 0%) 62%),
+      radial-gradient(90% 90% at 0% 100%, rgb(220 38 38 / 16%) 0%, rgb(220 38 38 / 0%) 58%),
+      repeating-linear-gradient(
+        135deg,
+        transparent 0px,
+        transparent 18px,
+        rgb(255 255 255 / 2.8%) 18px,
+        rgb(255 255 255 / 2.8%) 19px
+      );
+    box-shadow: var(--shadow-ink-card);
+  }
+
+  /* Tarjeta de pase/ticket editorial */
+  .ticket-surface {
+    background-color: var(--color-brand-white);
+    background-image: linear-gradient(
+      180deg,
+      rgb(248 250 252 / 55%) 0%,
+      rgb(255 255 255 / 100%) 32%
+    );
   }
 
   /* Cinta clásica de barbería animada (azul / blanco / rojo), 100% compositada */
@@ -253,79 +332,78 @@
     will-change: transform;
   }
 
-  /* Transición corta de entrada entre pasos del wizard y pestañas (UI_DESIGN_MOTION_SKILL §3) */
+  /* Transición corta de entrada entre pasos del wizard y pestañas */
   .motion-step {
-    animation: step-enter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: step-enter 190ms var(--ease-out) both;
   }
 
-  /* Cascada discreta para listas de barberos, servicios, horarios y citas */
+  /* Cascada discreta para listas en vistas sin GSAP */
   .stagger-list > * {
-    animation: step-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: step-enter 220ms var(--ease-out) both;
   }
 
   .stagger-list > *:nth-child(2) {
-    animation-delay: 45ms;
+    animation-delay: 40ms;
   }
 
   .stagger-list > *:nth-child(3) {
-    animation-delay: 90ms;
+    animation-delay: 75ms;
   }
 
   .stagger-list > *:nth-child(4) {
-    animation-delay: 135ms;
+    animation-delay: 105ms;
   }
 
   .stagger-list > *:nth-child(5) {
-    animation-delay: 180ms;
+    animation-delay: 130ms;
   }
 
   .stagger-list > *:nth-child(6) {
-    animation-delay: 225ms;
+    animation-delay: 150ms;
   }
 
-  .stagger-list > *:nth-child(7) {
-    animation-delay: 260ms;
+  .stagger-list > *:nth-child(n + 7) {
+    animation-delay: 165ms;
   }
 
-  .stagger-list > *:nth-child(n + 8) {
-    animation-delay: 295ms;
-  }
-
-  /* Énfasis compositado corto para el check de confirmación (UI_DESIGN_MOTION_SKILL §3) */
+  /* Énfasis compositado corto para checks */
   .motion-pop {
-    animation: confirm-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: confirm-pop 200ms var(--ease-out) both;
   }
 
-  /* Feedback táctil al pulsar controles y tarjetas seleccionables */
+  /* Feedback táctil al pulsar controles (Emil Kowalski: scale(0.97), 150ms --ease-out) */
   .tactile-press {
     transition:
-      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 140ms ease,
-      background-color 140ms ease,
-      border-color 140ms ease,
-      color 140ms ease;
+      transform 150ms var(--ease-out),
+      box-shadow 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
   }
 
   .tactile-press:not(:disabled):active {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
 
   .selectable-tile {
     transition:
-      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 140ms ease,
-      background-color 140ms ease,
-      border-color 140ms ease,
-      color 140ms ease;
+      transform 150ms var(--ease-out),
+      box-shadow 180ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
   }
 
-  .selectable-tile:not(:disabled):hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card);
+  /* Hover con elevación acotado solo a punteros finos (evita hover pegado en touch) */
+  @media (hover: hover) and (pointer: fine) {
+    .selectable-tile:not(:disabled):hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+    }
   }
 
   .selectable-tile:not(:disabled):active {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
 
   /* Skeleton loader compositado (solo opacity) con token de diseño y compatible con CSP */
@@ -337,13 +415,13 @@
 
   /* Modal <dialog> nativo con animación corta de apertura y backdrop */
   dialog.dialog-surface[open] {
-    animation: dialog-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: dialog-enter 200ms var(--ease-out) both;
   }
 
   dialog::backdrop {
     background: rgb(11 13 18 / 58%);
     backdrop-filter: blur(2px);
-    animation: backdrop-enter 160ms ease-out both;
+    animation: backdrop-enter 160ms var(--ease-out) both;
   }
 
   /* Barras y gráficos SVG animados al cargar (transform-only, CSP-safe) */
@@ -431,4 +509,115 @@
     animation: none !important;
     will-change: auto !important;
   }
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: var(--color-brand-surface);
+  --foreground: var(--color-brand-ink);
+  --card: var(--color-brand-white);
+  --card-foreground: var(--color-brand-ink);
+  --popover: var(--color-brand-white);
+  --popover-foreground: var(--color-brand-ink);
+  --primary: var(--color-brand-blue);
+  --primary-foreground: var(--color-brand-white);
+  --secondary: var(--color-brand-surface);
+  --secondary-foreground: var(--color-brand-ink);
+  --muted: var(--color-brand-surface);
+  --muted-foreground: rgb(11 13 18 / 65%);
+  --accent: rgb(29 78 216 / 8%);
+  --accent-foreground: var(--color-brand-blue-dark);
+  --destructive: var(--color-brand-red);
+  --border: var(--color-brand-border);
+  --input: var(--color-brand-control-border);
+  --ring: var(--color-brand-blue);
+  --chart-1: var(--color-brand-blue);
+  --chart-2: var(--color-brand-red);
+  --chart-3: var(--color-brand-ink);
+  --chart-4: var(--color-brand-blue-dark);
+  --chart-5: var(--color-brand-red-dark);
+  --radius: 0.75rem;
+  --sidebar: var(--color-brand-white);
+  --sidebar-foreground: var(--color-brand-ink);
+  --sidebar-primary: var(--color-brand-blue);
+  --sidebar-primary-foreground: var(--color-brand-white);
+  --sidebar-accent: var(--color-brand-surface);
+  --sidebar-accent-foreground: var(--color-brand-ink);
+  --sidebar-border: var(--color-brand-border);
+  --sidebar-ring: var(--color-brand-blue);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }

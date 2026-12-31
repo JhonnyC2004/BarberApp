@@ -1,7 +1,15 @@
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Users } from "lucide-react";
 import type { KeyboardEvent, MutableRefObject, RefObject } from "react";
 import type { BarberDto } from "../../../../shared/contracts";
-import { BarberAvatar, Button } from "../../components/ui";
+import { BarberAvatar, Button, Link001 } from "../../components/ui";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../../components/ui/shadcn/empty";
 import { FOCUS_RING, SelectionCheck } from "./shared";
 
 export interface BookingStepBarberProps {
@@ -9,7 +17,6 @@ export interface BookingStepBarberProps {
   barbers: ReadonlyArray<BarberDto>;
   barberId: string;
   selectedBarberIndex: number;
-  horizonDays: number;
   helpUrl: string | null;
   radioRefs: MutableRefObject<Array<HTMLButtonElement | null>>;
   cardClasses: (active: boolean, disabled?: boolean) => string;
@@ -24,7 +31,6 @@ export function BookingStepBarber({
   barbers,
   barberId,
   selectedBarberIndex,
-  horizonDays,
   helpUrl,
   radioRefs,
   cardClasses,
@@ -33,8 +39,15 @@ export function BookingStepBarber({
   onKeyDown,
   onReload,
 }: BookingStepBarberProps) {
+  const isSingle = barbers.length === 1;
+  const gridColsClass = isSingle
+    ? "grid-cols-1"
+    : barbers.length === 3
+      ? "grid-cols-1 sm:grid-cols-3"
+      : "grid-cols-1 sm:grid-cols-2";
+
   return (
-    <section className="mt-6">
+    <section className="mt-4">
       <h2
         ref={headingRef}
         tabIndex={-1}
@@ -42,31 +55,38 @@ export function BookingStepBarber({
       >
         Elige tu barbero
       </h2>
-      <p className="m-0 mt-2 text-sm text-brand-ink/65">
-        {`Selecciona con quién deseas atenderte en los próximos ${horizonDays} días.`}
-      </p>
 
       {barbers.length === 0 ? (
-        <div className="mt-5 space-y-3 rounded-2xl border border-dashed border-brand-border bg-brand-surface p-6 text-center">
-          <p className="m-0 text-sm font-bold text-brand-ink">
-            No hay barberos disponibles en este momento.
-          </p>
-          <p className="m-0 text-xs text-brand-ink/70">
-            Intenta recargar en unos segundos o consulta por WhatsApp si está activo.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
+        <Empty className="mt-4 rounded-2xl border border-dashed border-brand-border bg-brand-surface">
+          <EmptyHeader>
+            <EmptyMedia variant="icon" className="border border-brand-border bg-brand-white">
+              <Users />
+            </EmptyMedia>
+            <EmptyTitle className="font-bold text-brand-ink">
+              No hay barberos disponibles.
+            </EmptyTitle>
+            <EmptyDescription className="text-xs text-brand-ink/70">
+              Intenta actualizar en unos segundos.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
             <Button variant="secondary" size="sm" onClick={onReload}>
-              Actualizar barberos
+              Actualizar
             </Button>
-          </div>
-        </div>
+          </EmptyContent>
+        </Empty>
       ) : (
-        <div className="stagger-list mt-5 grid gap-3" role="radiogroup" aria-label="Barbero">
+        <div
+          className={`mt-4 grid gap-3.5 ${gridColsClass}`}
+          role="radiogroup"
+          aria-label="Barbero"
+        >
           {barbers.map((barber, index) => {
             const active = barber.id === barberId;
             return (
               <button
                 key={barber.id}
+                data-booking-item=""
                 ref={(el) => {
                   radioRefs.current[index] = el;
                 }}
@@ -76,36 +96,42 @@ export function BookingStepBarber({
                 tabIndex={rovingTabIndex(index, selectedBarberIndex)}
                 onKeyDown={(event) => onKeyDown(event, index)}
                 onClick={() => onSelectBarber(barber.id)}
-                className={`${cardClasses(active)} group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 p-3`}
+                className={`${cardClasses(active)} group flex items-center gap-4 p-3 ${
+                  isSingle ? "" : "sm:flex-col sm:items-stretch sm:gap-3 sm:p-3"
+                } ${active ? "ring-2 ring-brand-blue/25" : ""}`}
               >
                 <span
-                  className={`size-20 shrink-0 overflow-hidden rounded-xl border transition-colors ${
-                    active ? "border-brand-blue" : "border-brand-border"
+                  className={`relative size-24 shrink-0 overflow-hidden rounded-xl border bg-brand-surface transition-colors ${
+                    isSingle ? "" : "sm:aspect-[4/4] sm:h-auto sm:w-full"
+                  } ${
+                    active
+                      ? "border-brand-blue"
+                      : "border-brand-border group-hover:border-brand-ink/35"
                   }`}
                 >
                   <BarberAvatar
                     barberId={barber.id}
                     name={barber.name}
                     loading="eager"
-                    className="size-full rounded-none transition-transform duration-300 group-hover:scale-105"
-                    fallbackClassName={`text-2xl font-black italic ${
+                    className="size-full rounded-none transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]"
+                    fallbackClassName={`text-3xl font-black italic ${
                       active ? "bg-brand-blue text-brand-white" : "bg-brand-ink text-brand-white"
                     }`}
                   />
                 </span>
-                <span className="min-w-0">
-                  <span className="titular block truncate pr-1 text-2xl text-brand-ink">
-                    {barber.name}
+                <span className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:px-0.5">
+                  <span className="min-w-0">
+                    <span className="titular block truncate pr-1 text-xl text-brand-ink sm:text-[1.35rem]">
+                      {barber.name}
+                    </span>
+                    {active && (
+                      <span className="mt-0.5 block text-xs font-bold text-brand-blue">
+                        Seleccionado
+                      </span>
+                    )}
                   </span>
-                  <span
-                    className={`mt-1 block text-xs font-semibold ${
-                      active ? "text-brand-blue" : "text-brand-ink/60"
-                    }`}
-                  >
-                    {active ? "Seleccionado" : "Ver horarios"}
-                  </span>
+                  <SelectionCheck active={active} />
                 </span>
-                <SelectionCheck active={active} />
               </button>
             );
           })}
@@ -113,16 +139,16 @@ export function BookingStepBarber({
       )}
 
       {helpUrl && (
-        <a
-          href={helpUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`tactile-press mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-brand-border bg-brand-surface px-4 text-sm font-semibold text-brand-ink no-underline hover:bg-brand-white ${FOCUS_RING}`}
-        >
-          <MessageCircle className="size-4 text-brand-blue" aria-hidden="true" />
-          <span>Ayuda por WhatsApp</span>
-          <span className="sr-only"> (se abre en una nueva pestaña)</span>
-        </a>
+        <div className="mt-4 flex justify-center">
+          <Link001
+            href={helpUrl}
+            className={`tactile-press min-h-11 gap-2 rounded-xl border border-brand-border bg-brand-white px-4 text-sm font-bold text-brand-ink shadow-[var(--shadow-card)] hover:border-brand-ink/40 hover:text-brand-blue ${FOCUS_RING}`}
+          >
+            <MessageCircle className="size-4 text-brand-blue" aria-hidden="true" />
+            <span>Ayuda por WhatsApp</span>
+            <span className="sr-only"> (se abre en una nueva pestaña)</span>
+          </Link001>
+        </div>
       )}
     </section>
   );

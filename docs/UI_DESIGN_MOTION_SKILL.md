@@ -1,10 +1,10 @@
 # Guía de Diseño Visual, UX y Microinteracciones (`UI_DESIGN_MOTION_SKILL`)
 
 > Estándar visual y de movimiento para el frontend de **Barbería** (`client/`).
-> Combina criterio de diseño sobrio (**Taste / Impeccable**) con
-> microinteracciones físicas y discretas (**estilo Emil Kowalski**) en **CSS
-> estático + Tailwind v4**, sin librerías pesadas de animación JS (sin GSAP, sin
-> Lenis, sin framer-motion).
+> Combina estética **editorial clásica de barbería** (alto contraste en tinta,
+> blanco, azul cobalto y rojo clásico) con **micro-coreografías GSAP**
+> (`gsap` + `@gsap/react` vía `client/src/motion.ts`) para el flujo del cliente
+> y transiciones CSS compositadas para respuesta táctil inmediata.
 
 ## 1. Guardarraíles técnicos no negociables
 
@@ -12,8 +12,11 @@
   `font-src 'self'`.
   - Prohibido emitir atributos `style=` inline en JSX o etiquetas `<style>` en
     `index.html`.
-  - Prohibido cargar fuentes externas (Google Fonts, CDNs). Solo tipografía del
-    sistema (`--font-sans`).
+  - Prohibido cargar fuentes externas (Google Fonts, CDNs) ni sustituir la
+    tipografía original del sistema (`--font-sans`).
+  - Componentes **shadcn/ui** (`radix-nova`) ubicados en
+    `client/src/components/ui/shadcn/` con tokens semánticos mapeados en `:root`
+    a la paleta clásica de barbería.
 - **Vitest SSR (`environment: "node"`):** todo componente debe renderizar sin
   errores con `renderToString` sin depender de `window`/`document` durante el
   render inicial.
@@ -52,27 +55,55 @@ Reglas tipográficas:
   puro) reservada para cabecera global, tarjetas hero y confirmación — nunca
   abusar de ella en cada tarjeta secundaria.
 
-## 3. Reglas de movimiento (CSS puro, estilo Emil Kowalski)
+## 3. Reglas de movimiento (GSAP coreografiado + CSS táctil)
 
-- **Solo propiedades compositadas:** animar exclusivamente `transform` y
-  `opacity` (más transiciones de color/borde en hover/focus). Nunca animar
-  `height`, `width`, `top`, `left` ni `margin`.
-- **Duraciones cortas y naturales:**
-  - Feedback táctil (`tactile-press`, `selectable-tile`): `130ms–150ms`,
-    `cubic-bezier(0.22, 1, 0.36, 1)` y `active:scale-[0.98]`.
-  - Entrada de pasos del wizard / pestañas (`.motion-step`): `190ms`,
-    `translateY(6px)` → `0` + `opacity: 0 → 1`.
-  - Apertura de `<dialog>` (`.dialog-surface[open]`): `180ms`,
-    `translateY(8px) scale(0.98)` → `1` + backdrop con `backdrop-filter: blur(2px)`.
-  - Confirmación de cita (`.motion-pop`): `220ms`, `scale(0.92)` → `1`.
+- **Arquitectura híbrida:**
+  - **GSAP (`gsap` + `@gsap/react`)** centralizado en `client/src/motion.ts`
+    (`useEditorialMotion`) para coreografías de entrada, transiciones
+    direccionales entre pasos del wizard, pulso de totales, ticket de
+    confirmación y cambio de pestañas en `Mis citas`.
+  - **Lenis (`lenis`)** integrado en `client/src/motion.ts` (`useSmoothScroll`,
+    CSS estático `lenis/dist/lenis.css` en `client/src/main.tsx`) sincronizado
+    al ticker de GSAP con `lerp: 0.14`, `smoothWheel: true`, `syncTouch: false`
+    (preserva el scroll táctil nativo en móviles), desactivación automática bajo
+    `prefers-reduced-motion: reduce` y exclusión de `<dialog open>` y zonas
+    `[data-lenis-prevent]`.
+  - **CSS compositado (`client/src/styles.css`)** para feedback táctil inmediato
+    en hover/active (`tactile-press`, `selectable-tile`), `dialog` nativo,
+    `.barber-stripe` y vistas administrativas/barbero.
+- **Guardarraíles obligatorios de GSAP:**
+  - **Scope estricto:** siempre pasar `scope` (`RefObject`) a `useEditorialMotion`
+    / `useGSAP`; nunca animar selectores globales sin scope.
+  - **Solo propiedades compositadas numéricas:** animar exclusivamente `x`, `y`,
+    `scale`, `scaleX`, `scaleY`, `rotation` y `opacity`. Nunca animar `width`,
+    `height`, `top`, `left` ni `margin`.
+  - **Compatibilidad CSP (`style-src 'self'`):** limpiar tweens únicamente con
+    `clearProps: "transform,opacity"` (`CSP_SAFE_CLEAR_PROPS`, usa
+    `style.removeProperty`). **Prohibido** usar `clearProps: "all"` o `true`,
+    ya que escriben `style.cssText`.
+  - **Compatibilidad Vitest SSR (`environment: "node"`):** nunca ejecutar
+    `gsap.*` durante el render; registrar plugins bajo `typeof window !== "undefined"`
+    y correr animaciones solo dentro de `useEditorialMotion` / `useGSAP`.
+  - **Sin retraso en rejillas de horarios (DC-6):** no aplicar stagger por botón
+    al cambiar de día en disponibilidad; usar un asentamiento único corto
+    (`~160ms`).
+- **Curvas y duraciones (filosofía Emil Kowalski, < 300 ms en UI operativa):**
+  - Tokens obligatorios en `client/src/styles.css`: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` y `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`. Prohibido `transition: all` y prohibido `ease-in` en entradas UI.
+  - Feedback táctil (`tactile-press`, `selectable-tile`): `150ms var(--ease-out)` y `active:scale(0.97)`. Las elevaciones en `:hover` van siempre acotadas con `@media (hover: hover) and (pointer: fine)` para no disparar falsos hover en táctil.
+  - **Una sola entrada por contenedor (`Carry`):** en pasos del wizard (`240ms`, direccional avance/retroceso) y cambios de pestaña frecuentes en `Mis citas` (`180ms`), evitar animar padre + stagger de hijos a la vez. Todas las animaciones GSAP usan `overwrite: "auto"` para ser interrumpibles.
+  - **Presupuesto de deleite en hitos poco frecuentes:** ticket de confirmación (`BookingConfirmedTicket`) con sello desde `scale(0.88)` (nunca `scale(0)`), pase y acciones disponibles sin bloquear interacción.
+  - **Sin saltos de layout (anti-CLS):** botones con cambio de texto en sitio (ej. `Copiar` ↔ `Copiado`) reservan ancho mínimo (`min-w-[6.75rem]`) para no desplazar controles vecinos.
+  - Apertura de `<dialog>` (`.dialog-surface[open]`): `200ms var(--ease-out)`, `translateY(6px) scale(0.96)` → `1` + backdrop con `backdrop-filter: blur(2px)`.
 - **Skeleton loaders discretos (`<Skeleton />` + `.skeleton-shimmer`):**
   - Preferir esqueletos con la silueta real del contenido (horarios, KPIs,
     tarjetas de agenda/citas) en lugar de spinners centrados en pantallas vacías.
   - Los elementos `<Skeleton />` son decorativos (`aria-hidden="true"`) dentro de
     un contenedor padre único con `role="status"` y texto `sr-only`.
 - **Accesibilidad obligatoria (`prefers-reduced-motion: reduce`):**
-  - Todo `@keyframes`, transición, `transform` de hover/active y shimmer debe
-    desactivarse bajo `@media (prefers-reduced-motion: reduce)` en
+  - En GSAP: `useEditorialMotion` usa `gsap.matchMedia()` y omite toda
+    animación cuando `(prefers-reduced-motion: reduce)` está activo.
+  - En CSS: todo `@keyframes`, transición, `transform` de hover/active y shimmer
+    se desactiva bajo `@media (prefers-reduced-motion: reduce)` en
     `client/src/styles.css`.
 
 ## 4. Densidad móvil (360 px) y estados vacíos útiles

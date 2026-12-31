@@ -1,5 +1,5 @@
-import { Calendar, Check } from "lucide-react";
-import type { KeyboardEvent, MutableRefObject, RefObject } from "react";
+import { Calendar, CalendarX2, Check } from "lucide-react";
+import { useRef, type KeyboardEvent, type MutableRefObject, type RefObject } from "react";
 import type { AvailabilitySlotDto } from "../../../../shared/contracts";
 import {
   formatLongBusinessDate,
@@ -8,7 +8,17 @@ import {
   type GroupedSlotBlocks,
 } from "../../booking";
 import { Alert, Button, Skeleton } from "../../components/ui";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../../components/ui/shadcn/empty";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/shadcn/tooltip";
 import { formatTime, shiftBusinessDate } from "../../format";
+import { CSP_SAFE_CLEAR_PROPS, MOTION_EASE, useEditorialMotion } from "../../motion";
 import { FOCUS_RING } from "./shared";
 
 export interface BookingStepScheduleProps {
@@ -76,8 +86,31 @@ export function BookingStepSchedule({
   onRetryAvailability,
   onGoToStep,
 }: BookingStepScheduleProps) {
+  const slotsContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // DC-6: asentamiento instantáneo (160ms) sin cascada por botón para cambiar de día sin retraso.
+  useEditorialMotion(
+    (gsap) => {
+      if (!slotsContainerRef.current) {
+        return;
+      }
+      gsap.from(slotsContainerRef.current, {
+        y: 6,
+        opacity: 0,
+        duration: 0.16,
+        ease: MOTION_EASE.snappy,
+        clearProps: CSP_SAFE_CLEAR_PROPS,
+      });
+    },
+    {
+      scope: slotsContainerRef,
+      dependencies: [date, slots.length],
+      enabled: !slotsLoading && !slotsError && slots.length > 0,
+    },
+  );
+
   return (
-    <section className="mt-6">
+    <section className="mt-4">
       <h2
         ref={headingRef}
         tabIndex={-1}
@@ -86,7 +119,7 @@ export function BookingStepSchedule({
         ¿Cuándo vienes?
       </h2>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-xs font-black italic uppercase tracking-wide text-brand-blue">
           {formatVisibleDaysMonthLabel(visibleDays)}
         </p>
@@ -105,24 +138,34 @@ export function BookingStepSchedule({
             <Calendar className="size-4 shrink-0" aria-hidden="true" />
             <span>Otra fecha</span>
           </button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Semana anterior"
-            disabled={!canPrevWeek}
-            onClick={() => onShiftWeek(-7)}
-          >
-            ‹
-          </Button>
-          <Button
-            variant="secondary"
-            size="icon"
-            aria-label="Semana siguiente"
-            disabled={!canNextWeek}
-            onClick={() => onShiftWeek(7)}
-          >
-            ›
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="Semana anterior"
+                disabled={!canPrevWeek}
+                onClick={() => onShiftWeek(-7)}
+              >
+                ‹
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Semana anterior</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="secondary"
+                size="icon"
+                aria-label="Semana siguiente"
+                disabled={!canNextWeek}
+                onClick={() => onShiftWeek(7)}
+              >
+                ›
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Semana siguiente</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
@@ -156,10 +199,12 @@ export function BookingStepSchedule({
         </div>
       )}
 
-      {/* Tira horizontal de días (56×72px) con pista sutil de scroll */}
-      <div className="relative -mx-4 mt-2.5">
+      {/* Tira de días: scroll horizontal en móvil estrecho, rejilla completa de 7 columnas desde sm */}
+      <div className="relative -mx-4 mt-2.5 sm:mx-0" data-lenis-prevent="">
         <div
-          className={`flex gap-2 overflow-x-auto px-4 pb-2 ${visibleDays.length > 4 ? "pr-10" : ""}`}
+          className={`flex gap-2 overflow-x-auto px-4 pb-2 sm:grid sm:grid-cols-7 sm:overflow-visible sm:px-0 sm:pb-0 ${
+            visibleDays.length > 4 ? "pr-10 sm:pr-0" : ""
+          }`}
           role="radiogroup"
           aria-label="Día"
         >
@@ -178,7 +223,7 @@ export function BookingStepSchedule({
                 aria-label={formatLongBusinessDate(day.date)}
                 onKeyDown={(event) => onDayKeyDown(event, index)}
                 onClick={() => onSelectDate(day.date)}
-                className={`selectable-tile relative grid h-[72px] w-14 shrink-0 cursor-pointer place-content-center rounded-xl border text-center ${FOCUS_RING} ${
+                className={`selectable-tile relative grid h-[72px] w-14 shrink-0 cursor-pointer place-content-center rounded-xl border text-center sm:w-full ${FOCUS_RING} ${
                   active
                     ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
                     : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
@@ -202,14 +247,11 @@ export function BookingStepSchedule({
         {visibleDays.length > 4 && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-brand-surface to-transparent"
+            className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-brand-surface to-transparent sm:hidden"
           />
         )}
       </div>
 
-      <p className="m-0 mt-1 text-xs text-brand-ink/60">
-        Elige una hora y pulsa Continuar para revisar tu resumen antes de confirmar.
-      </p>
       <p className="sr-only" aria-live="polite">
         {!slotsLoading && !slotsError
           ? slots.length === 0
@@ -243,14 +285,19 @@ export function BookingStepSchedule({
           </div>
         </div>
       ) : slots.length === 0 ? (
-        <div className="mt-6 space-y-3 rounded-xl border border-dashed border-brand-border bg-brand-surface p-5 text-center">
-          <p className="m-0 text-sm font-bold text-brand-ink">
-            No hay horarios disponibles para esa fecha.
-          </p>
-          <p className="m-0 text-xs text-brand-ink/70">
-            Prueba con el siguiente día, vuelve a hoy o ajusta tu selección.
-          </p>
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
+        <Empty className="mt-6 rounded-2xl border border-dashed border-brand-border bg-brand-surface">
+          <EmptyHeader>
+            <EmptyMedia variant="icon" className="border border-brand-border bg-brand-white">
+              <CalendarX2 />
+            </EmptyMedia>
+            <EmptyTitle className="font-bold text-brand-ink">
+              No hay horarios disponibles para esa fecha.
+            </EmptyTitle>
+            <EmptyDescription className="text-xs text-brand-ink/70">
+              Prueba con el siguiente día, vuelve a hoy o ajusta tu selección.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="flex-row flex-wrap justify-center gap-2">
             {shiftBusinessDate(date, 1) <= maxDate && (
               <Button
                 variant="primary"
@@ -273,10 +320,10 @@ export function BookingStepSchedule({
             <Button variant="ghost" size="sm" onClick={() => onGoToStep(1)}>
               Cambiar barbero
             </Button>
-          </div>
-        </div>
+          </EmptyContent>
+        </Empty>
       ) : (
-        <div role="radiogroup" aria-label="Horarios disponibles">
+        <div ref={slotsContainerRef} role="radiogroup" aria-label="Horarios disponibles">
           {(
             [
               { id: "slots-morning", title: "MAÑANA", blocks: groupedSlotBlocks.morning },
@@ -284,61 +331,69 @@ export function BookingStepSchedule({
             ] as const
           )
             .filter((period) => period.blocks.length > 0)
-            .map((period) => (
-              <div key={period.title} role="group" aria-labelledby={period.id} className="mt-6">
-                <h3
-                  id={period.id}
-                  className="m-0 flex items-center gap-2 text-xs font-black italic tracking-wider text-brand-ink"
-                >
-                  <span className="h-0.5 w-4 bg-brand-red" aria-hidden="true" />
-                  <span>{period.title}</span>
-                </h3>
-                <div className="mt-3 space-y-4">
-                  {period.blocks.map((block) => (
-                    <div key={block.key}>
-                      <p className="m-0 mb-2 text-xs font-semibold tabular-nums text-brand-ink/65">
-                        {block.label}
-                      </p>
-                      {/* DC-6 / M-02: sin .stagger-list en rejillas de horarios para evitar retrasos al cambiar de día */}
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {block.items.map((slot) => {
-                          const active = selected === slot.startsAt;
-                          const flatIndex = slotIndexByStart.get(slot.startsAt) ?? 0;
-                          return (
-                            <button
-                              key={slot.startsAt}
-                              ref={(el) => {
-                                slotRadioRefs.current[flatIndex] = el;
-                              }}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              tabIndex={rovingTabIndex(flatIndex, selectedSlotIndex)}
-                              onKeyDown={(event) => onSlotKeyDown(event, flatIndex)}
-                              onClick={() => onSelectSlot(slot.startsAt)}
-                              className={`selectable-tile flex h-12 cursor-pointer items-center justify-center gap-1 rounded-xl border text-base font-extrabold tabular-nums ${FOCUS_RING} ${
-                                active
-                                  ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
-                                  : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
-                              }`}
-                            >
-                              {active && (
-                                <Check
-                                  className="size-3.5 shrink-0"
-                                  strokeWidth={3}
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span>{formatTime(slot.startsAt)}</span>
-                            </button>
-                          );
-                        })}
+            .map((period) => {
+              const periodCount = period.blocks.reduce((sum, block) => sum + block.items.length, 0);
+              return (
+                <div key={period.title} role="group" aria-labelledby={period.id} className="mt-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3
+                      id={period.id}
+                      className="m-0 flex items-center gap-2 text-xs font-black italic tracking-wider text-brand-ink"
+                    >
+                      <span className="editorial-rule" aria-hidden="true" />
+                      <span>{period.title}</span>
+                    </h3>
+                    <span className="text-[11px] font-bold tabular-nums text-brand-ink/60">
+                      {`${periodCount} ${periodCount === 1 ? "turno" : "turnos"}`}
+                    </span>
+                  </div>
+                  <div className="mt-3 space-y-4">
+                    {period.blocks.map((block) => (
+                      <div key={block.key}>
+                        <p className="m-0 mb-2 text-xs font-semibold tabular-nums text-brand-ink/65">
+                          {block.label}
+                        </p>
+                        {/* DC-6 / M-02: sin stagger por botón en rejillas de horarios */}
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {block.items.map((slot) => {
+                            const active = selected === slot.startsAt;
+                            const flatIndex = slotIndexByStart.get(slot.startsAt) ?? 0;
+                            return (
+                              <button
+                                key={slot.startsAt}
+                                ref={(el) => {
+                                  slotRadioRefs.current[flatIndex] = el;
+                                }}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                tabIndex={rovingTabIndex(flatIndex, selectedSlotIndex)}
+                                onKeyDown={(event) => onSlotKeyDown(event, flatIndex)}
+                                onClick={() => onSelectSlot(slot.startsAt)}
+                                className={`selectable-tile flex h-12 cursor-pointer items-center justify-center gap-1 rounded-xl border text-base font-extrabold tabular-nums ${FOCUS_RING} ${
+                                  active
+                                    ? "border-brand-blue bg-brand-blue text-brand-white shadow-[var(--shadow-cta)] ring-2 ring-brand-blue/35 ring-offset-1"
+                                    : "border-brand-border bg-brand-white text-brand-ink hover:border-brand-ink/50"
+                                }`}
+                              >
+                                {active && (
+                                  <Check
+                                    className="size-3.5 shrink-0"
+                                    strokeWidth={3}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>{formatTime(slot.startsAt)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
         </div>
       )}
     </section>
