@@ -349,6 +349,43 @@ export interface MetricsBarberPerformanceDto {
   estimatedCommissionCents?: number | null;
 }
 
+/** Cliente con citas productivas en una celda del mapa de demanda (Fase C). */
+export interface MetricsHeatmapClientDto {
+  clientId: string;
+  clientName: string;
+  /** Número de citas productivas del cliente en esta franja dentro del periodo. */
+  visitsCount: number;
+  /** Fecha/hora ISO de la cita más reciente en esta franja. */
+  lastStartsAt: string;
+  /** Servicio (o combo resumido) de la cita más reciente en esta franja. */
+  lastServiceName?: string;
+  /** Barbero de la cita más reciente en esta franja. */
+  lastBarberName?: string;
+}
+
+/** Celda del mapa de horas pico y huecos muertos (Fase C). */
+export interface MetricsHeatmapCellDto {
+  /** Día de semana JS (`1` = Lun .. `6` = Sáb, `0` = Dom). */
+  dayOfWeek: number;
+  /** Hora local (`0..23`) en `America/Guayaquil`. */
+  hour: number;
+  /** Citas productivas (`COMPLETED` + `CONFIRMED`) en esa franja. */
+  count: number;
+  /** Clientes que tuvieron citas en esa franja, ordenados por visitas y recencia. */
+  clients?: MetricsHeatmapClientDto[];
+  /** Total de clientes distintos en la franja (útil cuando la lista se acota). */
+  totalClientsCount?: number;
+}
+
+export interface MetricsDemandHeatmapDto {
+  days: number[];
+  hours: number[];
+  maxCount: number;
+  cells: MetricsHeatmapCellDto[];
+  peakCell: MetricsHeatmapCellDto | null;
+  quietCell: MetricsHeatmapCellDto | null;
+}
+
 /** Resumen operativo «Cierre de hoy» cuando el rango activo incluye la fecha actual (Fase B). */
 export interface MetricsTodayClosingDto {
   date: string;
@@ -414,12 +451,13 @@ export interface AdminMetricsDto {
   topServices: MetricsTopServiceDto[];
   barberPerformance: MetricsBarberPerformanceDto[];
   series: MetricsSeriesPointDto[];
-  // Clarify / analítica honesta (`F5`, `F7`) + Fase B («Cierre de hoy»).
+  // Clarify / analítica honesta (`F5`, `F7`) + Fase B («Cierre de hoy») + Fase C (heatmap).
   pendingCloseCount?: number;
   pendingCloseRevenueCents?: number;
   isPartialPeriod?: boolean;
   previousCompareLabel?: string;
   todayClosing?: MetricsTodayClosingDto;
+  demandHeatmap?: MetricsDemandHeatmapDto;
 }
 
 export interface AdminMetricsResponse {

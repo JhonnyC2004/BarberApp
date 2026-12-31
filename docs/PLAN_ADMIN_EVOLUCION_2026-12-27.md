@@ -89,7 +89,7 @@ Partiendo de los datos ya existentes (`Appointment`, `AppointmentService`, `Serv
 
 ---
 
-## 5. Fase C — Mapa de horas pico y huecos muertos
+## 5. Fase C — Mapa de horas pico y huecos muertos (Hecha y aprobada — 2026-12-31)
 
 - Matriz compacta **Día × Franja horaria** (Lun–Sáb, bloques de 1 h entre `BUSINESS_OPEN_TIME` y `BUSINESS_CLOSE_TIME`) en SVG/grid CSS declarativo.
 - Escala de intensidad usando solo la paleta de marca (`brand-surface` → `brand-blue/20` → `brand-blue/50` → `brand-blue`).

@@ -896,3 +896,164 @@ describe("Fase B — Cierre de hoy y comisiones reales de barberos", () => {
     expect(pastMetrics.todayClosing).toBeUndefined();
   });
 });
+
+describe("Fase C — Mapa de horas pico y huecos muertos (demandHeatmap)", () => {
+  it("agrupa citas COMPLETED y CONFIRMED por día y hora en America/Guayaquil, detalla clientes por franja e ignora CANCELLED/NO_SHOW", () => {
+    const range = resolveMetricsRange("month", "2026-12-25", TZ);
+    const now = zonedDateTimeToUtc("2026-12-25", "13:00", TZ);
+
+    const metrics = computeMetrics({
+      range,
+      businessHours: BASE_HOURS, // 08:00..17:00 => horas 8..16
+      exceptions: [],
+      activeBarbersCount: 2,
+      appointments: [
+        // Sábado 2026-12-12 a las 10:00 EC y Sábado 2026-12-19 a las 10:15 EC (mismo cliente: 2 visitas)
+        {
+          clientId: "c-1",
+          clientName: "Carlos Vera",
+          barberName: "Mateo",
+          serviceName: "Corte clásico",
+          startsAt: zonedDateTimeToUtc("2026-12-12", "10:00", TZ),
+          status: "COMPLETED",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+        {
+          clientId: "c-1",
+          clientName: "Carlos Vera",
+          barberName: "Mateo",
+          items: [
+            { serviceId: "s-1", serviceName: "Corte", durationMin: 30, priceCents: 1_000 },
+            { serviceId: "s-2", serviceName: "Barba", durationMin: 20, priceCents: 700 },
+          ],
+          startsAt: zonedDateTimeToUtc("2026-12-19", "10:15", TZ),
+          status: "COMPLETED",
+          durationMin: 50,
+          priceCents: 1_700,
+        },
+        // Sábado 2026-12-12 a las 10:30 EC (otro cliente en la misma franja -> 3 citas totales)
+        {
+          clientId: "c-2",
+          clientName: "Luis Paredes",
+          barberName: "Diego",
+          serviceName: "Fade",
+          startsAt: zonedDateTimeToUtc("2026-12-12", "10:30", TZ),
+          status: "CONFIRMED",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+        // Martes 2026-12-15 a las 09:00 EC (1 cita)
+        {
+          clientId: "c-3",
+          clientName: "Ana Ruiz",
+          barberName: "Mateo",
+          serviceName: "Corte clásico",
+          startsAt: zonedDateTimeToUtc("2026-12-15", "09:00", TZ),
+          status: "COMPLETED",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+        // Cancelada y no-show en lunes 08:00 EC (no deben sumar demanda ni aparecer en clientes)
+        {
+          clientId: "c-4",
+          clientName: "Cancelado",
+          startsAt: zonedDateTimeToUtc("2026-12-14", "08:00", TZ),
+          status: "CANCELLED",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+        {
+          clientId: "c-5",
+          clientName: "No Show",
+          startsAt: zonedDateTimeToUtc("2026-12-14", "08:30", TZ),
+          status: "NO_SHOW",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+      ],
+      now,
+      timeZone: TZ,
+    });
+
+    const heatmap = metrics.demandHeatmap!;
+    expect(heatmap.days).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(heatmap.hours).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(heatmap.maxCount).toBe(3);
+    expect(heatmap.peakCell).toEqual({
+      dayOfWeek: 6,
+      hour: 10,
+      count: 3,
+      totalClientsCount: 2,
+      clients: [
+        {
+          clientId: "c-1",
+          clientName: "Carlos Vera",
+          visitsCount: 2,
+          lastStartsAt: zonedDateTimeToUtc("2026-12-19", "10:15", TZ).toISOString(),
+          lastServiceName: "Corte + Barba",
+          lastBarberName: "Mateo",
+        },
+        {
+          clientId: "c-2",
+          clientName: "Luis Paredes",
+          visitsCount: 1,
+          lastStartsAt: zonedDateTimeToUtc("2026-12-12", "10:30", TZ).toISOString(),
+          lastServiceName: "Fade",
+          lastBarberName: "Diego",
+        },
+      ],
+    });
+    expect(heatmap.quietCell).toEqual({ dayOfWeek: 1, hour: 8, count: 0 });
+    expect(heatmap.cells.find((c) => c.dayOfWeek === 2 && c.hour === 9)?.clients).toEqual([
+      {
+        clientId: "c-3",
+        clientName: "Ana Ruiz",
+        visitsCount: 1,
+        lastStartsAt: zonedDateTimeToUtc("2026-12-15", "09:00", TZ).toISOString(),
+        lastServiceName: "Corte clásico",
+        lastBarberName: "Mateo",
+      },
+    ]);
+    expect(heatmap.cells.find((c) => c.dayOfWeek === 1 && c.hour === 8)?.clients).toBeUndefined();
+  });
+
+  it("expande el rango horario para incluir excepciones de calendario y citas después del cierre base", () => {
+    const range = resolveMetricsRange("week", "2026-12-16", TZ);
+    const now = zonedDateTimeToUtc("2026-12-16", "13:00", TZ);
+
+    const metrics = computeMetrics({
+      range,
+      businessHours: BASE_HOURS, // 08:00..17:00
+      exceptions: [
+        // Jueves con horario extendido hasta las 19:00
+        { date: "2026-12-17", closed: false, openTime: "08:00", closeTime: "19:00" },
+      ],
+      activeBarbersCount: 1,
+      appointments: [
+        // Cita nocturna el viernes a las 19:30–20:15 (debe incluir 19 y 20, sin descartarse)
+        {
+          clientId: "c-late",
+          clientName: "Pedro Nocturno",
+          barberName: "Mateo",
+          serviceName: "Corte clásico",
+          startsAt: zonedDateTimeToUtc("2026-12-18", "19:30", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-18", "20:15", TZ),
+          status: "CONFIRMED",
+          durationMin: 45,
+          priceCents: 1_200,
+        },
+      ],
+      now,
+      timeZone: TZ,
+    });
+
+    const heatmap = metrics.demandHeatmap!;
+    // Cubre desde 08:00 hasta las 21:00 (horas 8..20)
+    expect(heatmap.hours[0]).toBe(8);
+    expect(heatmap.hours[heatmap.hours.length - 1]).toBe(20);
+    const friday19 = heatmap.cells.find((c) => c.dayOfWeek === 5 && c.hour === 19);
+    expect(friday19?.count).toBe(1);
+    expect(friday19?.clients?.[0]?.clientName).toBe("Pedro Nocturno");
+  });
+});

@@ -1182,3 +1182,13 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `npm test` (`38/38` archivos, **`303/303`** tests), integración contra PostgreSQL (`admin.int.test.ts` 9/9, `metrics.int.test.ts` 4/4), `tsc`, `eslint`, `build:server`, `build:client` e `impeccable detect` (`0` hallazgos).
 - **Pendiente / siguiente:** **Fase C** de `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (mapa de horas pico y huecos muertos).
 - **Decisiones nuevas:** ninguna ADR nueva.
+
+### 2026-12-31 — [Evolución Admin — Fase C: mapa de horas pico y huecos muertos]
+- **Estado:** Hecho (aprobado; inicio inmediato de Fase D)
+- **Hecho:**
+  - Contratos en `shared/contracts.ts` (`MetricsHeatmapClientDto`, `MetricsHeatmapCellDto`, `MetricsDemandHeatmapDto` y `demandHeatmap` en `AdminMetricsDto`).
+  - Motor puro `computeDemandHeatmap` en `server/metrics/metrics.ts`: agrupa citas productivas (`COMPLETED` + `CONFIRMED`, excluyendo `CANCELLED`/`NO_SHOW`) por `(dayOfWeek, hour)` en `America/Guayaquil`, expande automáticamente el rango horario para cubrir horario base, excepciones de calendario (`CalendarException`) y citas fuera del horario estándar, calcula `peakCell`/`quietCell` y adjunta los clientes deduplicados por franja (visitas, último servicio/combo, barbero y fecha/hora).
+  - Nuevo componente 100 % CSP-safe `client/src/views/admin/DemandHeatmap.tsx` integrado en `MetricsPanel.tsx` y `MetricsPanelContent.tsx` dentro de `CollapsibleCard`: navegación independiente semana a semana (`<`/`>`, `Esta semana` y cambio entre `Por semana` / `Todo el mes` / `Todo el año` sin alterar los KPIs globales), fechas en cabeceras de columna, franjas horarias explícitas (`08–09`..), accesos rápidos a `Hora pico`/`Hueco para promo`, lista interactiva de clientes por franja con salto directo a su ficha en `Clientes` y `<table className="sr-only">`.
+- **Pruebas:** `npm test` (`38/38` archivos, **`307/307`** tests), integración contra PostgreSQL (`metrics.int.test.ts` 4/4), `prettier`, `tsc --noEmit`, `eslint` y `build:server`/`build:client` en verde.
+- **Pendiente / siguiente:** **Fase D** de `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (rentabilidad por hora de silla en `Top servicios` y costo económico de cancelaciones/`no-show`).
+- **Decisiones nuevas:** ninguna ADR nueva.

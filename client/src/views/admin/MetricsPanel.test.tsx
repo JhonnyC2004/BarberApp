@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AdminMetricsDto } from "../../../../shared/contracts";
 import { ClientsPanel } from "./ClientsPanel";
+import { DemandHeatmap } from "./DemandHeatmap";
 import {
   compactBucketLabel,
   formatAxisMoney,
@@ -319,6 +320,49 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(html).toContain("Comisión (45%)");
     expect(html).toContain("$225,00");
     expect(html).toContain("Registrar en nómina");
+    expect(html).not.toMatch(/\sstyle=/i);
+    expect(html).not.toMatch(/orange|amber/i);
+  });
+
+  it("renderiza el mapa de horas pico y huecos muertos sin estilos inline ni naranja (Fase C)", () => {
+    const html = renderContent({
+      metrics: makeMetrics({
+        demandHeatmap: {
+          days: [1, 2, 3, 4, 5, 6],
+          hours: [8, 9, 10],
+          maxCount: 4,
+          cells: [
+            { dayOfWeek: 1, hour: 8, count: 0 },
+            { dayOfWeek: 2, hour: 8, count: 1 },
+            { dayOfWeek: 3, hour: 8, count: 2 },
+            { dayOfWeek: 4, hour: 8, count: 0 },
+            { dayOfWeek: 5, hour: 8, count: 3 },
+            { dayOfWeek: 6, hour: 8, count: 4 },
+            { dayOfWeek: 1, hour: 9, count: 0 },
+            { dayOfWeek: 2, hour: 9, count: 1 },
+            { dayOfWeek: 3, hour: 9, count: 1 },
+            { dayOfWeek: 4, hour: 9, count: 2 },
+            { dayOfWeek: 5, hour: 9, count: 2 },
+            { dayOfWeek: 6, hour: 9, count: 3 },
+            { dayOfWeek: 1, hour: 10, count: 0 },
+            { dayOfWeek: 2, hour: 10, count: 0 },
+            { dayOfWeek: 3, hour: 10, count: 1 },
+            { dayOfWeek: 4, hour: 10, count: 1 },
+            { dayOfWeek: 5, hour: 10, count: 2 },
+            { dayOfWeek: 6, hour: 10, count: 4 },
+          ],
+          peakCell: { dayOfWeek: 6, hour: 8, count: 4 },
+          quietCell: { dayOfWeek: 1, hour: 8, count: 0 },
+        },
+      }),
+    });
+
+    expect(html).toContain("Horas pico y huecos muertos");
+    expect(html).toContain("Hora pico");
+    expect(html).toContain("Hueco para promo");
+    expect(html).toContain("Sáb 08:00");
+    expect(html).toContain("Lun 08:00");
+    expect(html).toContain("Mapa de demanda por día y hora");
     expect(html).not.toMatch(/\sstyle=/i);
     expect(html).not.toMatch(/orange|amber/i);
   });
@@ -679,6 +723,99 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     });
     expect(staleErr).toContain("Mostrando todavía el rango anterior");
     expect(staleErr).toContain("Reintentar");
+  });
+
+  it("DemandHeatmap muestra los clientes de la franja seleccionada y mensaje vacío en huecos libres (Fase C)", () => {
+    const heatmap = {
+      days: [1, 2, 3, 4, 5, 6],
+      hours: [9, 10],
+      maxCount: 3,
+      cells: [
+        { dayOfWeek: 1, hour: 9, count: 0 },
+        {
+          dayOfWeek: 6,
+          hour: 10,
+          count: 3,
+          totalClientsCount: 2,
+          clients: [
+            {
+              clientId: "c-1",
+              clientName: "Carlos Vera",
+              visitsCount: 2,
+              lastStartsAt: "2026-12-19T15:15:00.000Z",
+              lastServiceName: "Corte + Barba",
+              lastBarberName: "Mateo",
+            },
+            {
+              clientId: "c-2",
+              clientName: "Luis Paredes",
+              visitsCount: 1,
+              lastStartsAt: "2026-12-12T15:30:00.000Z",
+              lastServiceName: "Fade",
+              lastBarberName: "Diego",
+            },
+          ],
+        },
+      ],
+      peakCell: { dayOfWeek: 6, hour: 10, count: 3 },
+      quietCell: { dayOfWeek: 1, hour: 9, count: 0 },
+    };
+
+    const selectedHtml = renderToString(
+      <DemandHeatmap
+        heatmap={heatmap}
+        rangeStartDate="2026-12-14"
+        rangeEndDate="2026-12-20"
+        today="2026-12-16"
+        globalPeriod="month"
+        mode="week"
+        onModeChange={() => {}}
+        onShiftWeek={() => {}}
+        onGoToCurrentWeek={() => {}}
+        initialSelectedKey="6-10"
+        onSelectClient={() => {}}
+      />,
+    );
+    expect(selectedHtml).toContain("Semana · 14 dic – 20 dic 2026");
+    expect(selectedHtml).toContain('aria-label="Semana anterior"');
+    expect(selectedHtml).toContain('aria-label="Semana siguiente"');
+    expect(selectedHtml).toContain("Por semana");
+    expect(selectedHtml).toContain("Todo el mes");
+    expect(selectedHtml).toContain("09–10");
+    expect(selectedHtml).toContain("10–11");
+    expect(selectedHtml).toContain("Horario 09:00 – 11:00");
+    expect(selectedHtml).toContain("Clientes en esta franja");
+    expect(selectedHtml).toContain("Carlos Vera");
+    expect(selectedHtml).toContain("Corte + Barba · Mateo");
+    expect(selectedHtml).toContain("2 visitas");
+    expect(selectedHtml).toContain("Luis Paredes");
+    expect(selectedHtml).toContain('aria-label="Ver ficha de Carlos Vera"');
+    expect(selectedHtml).not.toMatch(/\sstyle=/i);
+    expect(selectedHtml).not.toMatch(/orange|amber/i);
+
+    const emptySlotHtml = renderToString(
+      <DemandHeatmap heatmap={heatmap} initialSelectedKey="1-9" />,
+    );
+    expect(emptySlotHtml).toContain("Sin clientes registrados en esta franja");
+    expect(emptySlotHtml).not.toMatch(/\sstyle=/i);
+
+    const emptyWeekHtml = renderToString(
+      <DemandHeatmap
+        heatmap={{ ...heatmap, maxCount: 0, peakCell: null, quietCell: null, cells: [] }}
+        rangeStartDate="2027-01-04"
+        rangeEndDate="2027-01-10"
+        today="2026-12-31"
+        globalPeriod="week"
+        mode="week"
+        onShiftWeek={() => {}}
+        onGoToCurrentWeek={() => {}}
+      />,
+    );
+    expect(emptyWeekHtml).toContain("Semana · 4 ene – 10 ene 2027");
+    expect(emptyWeekHtml).toContain('aria-label="Semana anterior"');
+    expect(emptyWeekHtml).toContain("Esta semana");
+    expect(emptyWeekHtml).toContain("Sin citas confirmadas o completadas en este rango");
+    expect(emptyWeekHtml).not.toMatch(/\sstyle=/i);
   });
 
   it("ClientsPanel muestra barra permanente de segmentos y activa AT_RISK con initialTag (F17 + F10)", () => {

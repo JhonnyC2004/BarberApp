@@ -22,12 +22,14 @@ import type {
   AppointmentStatusDto,
   ClientSegmentTag,
   ExpenseCategory,
+  MetricsDemandHeatmapDto,
   MetricsExpenseCategoryDto,
   MetricsPeriod,
 } from "../../../../shared/contracts";
 import { Alert, Badge, BarberAvatar, Button, Card, Skeleton } from "../../components/ui";
 import type { Notice } from "../../errors";
 import { formatDate, formatMoney } from "../../format";
+import { DemandHeatmap, formatHeatmapSlotShort } from "./DemandHeatmap";
 import { EXPENSE_CATEGORY_META } from "./ExpensesPanel";
 import {
   FOCUS_RING,
@@ -264,6 +266,18 @@ export interface MetricsPanelContentProps {
     pendingClose?: boolean;
     status?: AppointmentStatusDto;
   }) => void;
+  /** Semana independiente para navegar el mapa de demanda sin alterar los KPIs globales (Fase C). */
+  heatmapOverride?: {
+    startDate: string;
+    endDate: string;
+    heatmap: MetricsDemandHeatmapDto;
+  } | null;
+  heatmapMode?: "week" | "period";
+  heatmapLoading?: boolean;
+  heatmapError?: string | null;
+  onHeatmapModeChange?: (mode: "week" | "period") => void;
+  onHeatmapShiftWeek?: (delta: -1 | 1) => void;
+  onHeatmapGoToCurrentWeek?: () => void;
 }
 
 /** Presentacional: permite probar cada estado del dashboard por SSR sin ejecutar efectos. */
@@ -282,6 +296,13 @@ export function MetricsPanelContent({
   onOpenExpenses,
   onPrefillPayrollExpense,
   onOpenAppointments,
+  heatmapOverride = null,
+  heatmapMode,
+  heatmapLoading = false,
+  heatmapError = null,
+  onHeatmapModeChange,
+  onHeatmapShiftWeek,
+  onHeatmapGoToCurrentWeek,
 }: MetricsPanelContentProps) {
   const periodLabelId = useId();
   const totalClientsActive = metrics ? metrics.newClientsCount + metrics.returningClientsCount : 0;
@@ -1256,6 +1277,53 @@ export function MetricsPanelContent({
               </ul>
             )}
           </CollapsibleCard>
+
+          {/* Mapa de horas pico y huecos muertos (Fase C) */}
+          {(() => {
+            const activeHeatmap = heatmapOverride?.heatmap ?? metrics.demandHeatmap;
+            if (!activeHeatmap) {
+              return null;
+            }
+            const activeHeatmapStart = heatmapOverride?.startDate ?? metrics.startDate;
+            const activeHeatmapEnd = heatmapOverride?.endDate ?? metrics.endDate;
+            const resolvedHeatmapMode =
+              heatmapMode ?? (metrics.period === "week" ? "week" : "period");
+            const heatmapRangeShort = formatRange(activeHeatmapStart, activeHeatmapEnd);
+
+            return (
+              <CollapsibleCard
+                title="Horas pico y huecos muertos"
+                summary={
+                  activeHeatmap.peakCell && activeHeatmap.quietCell
+                    ? `${heatmapRangeShort} · Pico ${formatHeatmapSlotShort(activeHeatmap.peakCell)}`
+                    : `${heatmapRangeShort} · Sin citas registradas`
+                }
+                action={
+                  <span className="text-xs text-brand-ink/70">
+                    Citas confirmadas y completadas por franja
+                  </span>
+                }
+              >
+                <DemandHeatmap
+                  key={`${resolvedHeatmapMode}-${activeHeatmapStart}-${activeHeatmapEnd}`}
+                  heatmap={activeHeatmap}
+                  rangeStartDate={activeHeatmapStart}
+                  rangeEndDate={activeHeatmapEnd}
+                  today={today}
+                  globalPeriod={metrics.period}
+                  mode={resolvedHeatmapMode}
+                  loading={heatmapLoading}
+                  error={heatmapError}
+                  onModeChange={onHeatmapModeChange}
+                  onShiftWeek={onHeatmapShiftWeek}
+                  onGoToCurrentWeek={onHeatmapGoToCurrentWeek}
+                  onSelectClient={
+                    onOpenClients ? (clientId) => onOpenClients(undefined, clientId) : undefined
+                  }
+                />
+              </CollapsibleCard>
+            );
+          })()}
 
           {/* Desglose clásico de citas */}
           <CollapsibleCard

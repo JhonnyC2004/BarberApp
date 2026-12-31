@@ -5,7 +5,10 @@ import type {
   ExpenseCategory,
   MetricsAtRiskClientDto,
   MetricsBarberPerformanceDto,
+  MetricsDemandHeatmapDto,
   MetricsExpenseCategoryDto,
+  MetricsHeatmapCellDto,
+  MetricsHeatmapClientDto,
   MetricsPeriod,
   MetricsSeriesPointDto,
   MetricsTodayClosingDto,
@@ -209,6 +212,225 @@ export interface ComputeMetricsInput {
   previousCompareLabel?: string;
   expenses?: readonly MetricsExpenseInput[];
   allClientHistory?: readonly MetricsClientHistoryInput[];
+}
+
+const WEEKDAY_EN_TO_JS: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+const MAX_HEATMAP_CELL_CLIENTS = 15;
+
+interface HeatmapClientAcc {
+  clientId: string;
+  clientName: string;
+  visitsCount: number;
+  lastStartsAtMs: number;
+  lastServiceName?: string;
+  lastBarberName?: string;
+}
+
+function summarizeAppointmentServices(appt: MetricsAppointmentInput): string | undefined {
+  if (appt.items && appt.items.length > 0) {
+    const names = appt.items
+      .map((item) => item.serviceName?.trim())
+      .filter((name): name is string => Boolean(name));
+    if (names.length > 0) {
+      return names.join(" + ");
+    }
+  }
+  const fallback = appt.serviceName?.trim();
+  return fallback || undefined;
+}
+
+/**
+ * Construye la matriz Día × Hora (bloques de 1 h en `timeZone`) con citas productivas
+ * (`COMPLETED` + `CONFIRMED`) para detectar horas pico, huecos muertos y clientes por franja (Fase C).
+ * Expande automáticamente el rango horario para cubrir el horario base, excepciones de calendario
+ * con horario extendido y cualquier cita fuera del horario estándar.
+ */
+export function computeDemandHeatmap(
+  appointments: readonly MetricsAppointmentInput[],
+  businessHours: BusinessHours,
+  timeZone: string,
+  exceptions: readonly MetricsCalendarExceptionInput[] = [],
+): MetricsDemandHeatmapDto {
+  let minHour = Math.max(0, Math.min(23, Math.floor(timeToMinutes(businessHours.openTime) / 60)));
+  let maxHourExclusive = Math.max(
+    minHour + 1,
+    Math.min(24, Math.ceil(timeToMinutes(businessHours.closeTime) / 60)),
+  );
+
+  for (const ex of exceptions) {
+    if (ex.closed) {
+      continue;
+    }
+    if (ex.openTime) {
+      const exOpen = Math.max(0, Math.min(23, Math.floor(timeToMinutes(ex.openTime) / 60)));
+      if (exOpen < minHour) {
+        minHour = exOpen;
+      }
+    }
+    if (ex.closeTime) {
+      const exClose = Math.max(1, Math.min(24, Math.ceil(timeToMinutes(ex.closeTime) / 60)));
+      if (exClose > maxHourExclusive) {
+        maxHourExclusive = exClose;
+      }
+    }
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+
+  const counts = new Map<string, number>();
+  const clientsByCell = new Map<string, Map<string, HeatmapClientAcc>>();
+  let hasSunday = false;
+
+  for (const appt of appointments) {
+    if (!appt.startsAt || (appt.status !== "COMPLETED" && appt.status !== "CONFIRMED")) {
+      continue;
+    }
+    const parts = formatter.formatToParts(appt.startsAt);
+    const weekdayToken = parts.find((p) => p.type === "weekday")?.value;
+    const hourToken = parts.find((p) => p.type === "hour")?.value;
+    if (!weekdayToken || !hourToken) {
+      continue;
+    }
+    const dayOfWeek = WEEKDAY_EN_TO_JS[weekdayToken];
+    const hour = Number(hourToken);
+    if (dayOfWeek === undefined || Number.isNaN(hour) || hour < 0 || hour > 23) {
+      continue;
+    }
+    if (hour < minHour) {
+      minHour = hour;
+    }
+    if (hour + 1 > maxHourExclusive) {
+      maxHourExclusive = Math.min(24, hour + 1);
+    }
+    if (appt.endsAt && appt.endsAt.getTime() > appt.startsAt.getTime()) {
+      const endParts = formatter.formatToParts(new Date(appt.endsAt.getTime() - 1));
+      const endHourToken = endParts.find((p) => p.type === "hour")?.value;
+      const endHour = endHourToken !== undefined ? Number(endHourToken) : Number.NaN;
+      if (
+        !Number.isNaN(endHour) &&
+        endHour >= hour &&
+        endHour < 24 &&
+        endHour + 1 > maxHourExclusive
+      ) {
+        maxHourExclusive = Math.min(24, endHour + 1);
+      }
+    }
+    if (dayOfWeek === 0) {
+      hasSunday = true;
+    }
+    const key = `${dayOfWeek}-${hour}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+
+    let cellClients = clientsByCell.get(key);
+    if (!cellClients) {
+      cellClients = new Map<string, HeatmapClientAcc>();
+      clientsByCell.set(key, cellClients);
+    }
+    const startsAtMs = appt.startsAt.getTime();
+    const serviceLabel = summarizeAppointmentServices(appt);
+    const barberLabel = appt.barberName?.trim() || undefined;
+    const clientLabel = appt.clientName?.trim() || "Cliente";
+
+    const existing = cellClients.get(appt.clientId);
+    if (!existing) {
+      cellClients.set(appt.clientId, {
+        clientId: appt.clientId,
+        clientName: clientLabel,
+        visitsCount: 1,
+        lastStartsAtMs: startsAtMs,
+        ...(serviceLabel ? { lastServiceName: serviceLabel } : {}),
+        ...(barberLabel ? { lastBarberName: barberLabel } : {}),
+      });
+    } else {
+      existing.visitsCount += 1;
+      if (startsAtMs >= existing.lastStartsAtMs) {
+        existing.lastStartsAtMs = startsAtMs;
+        if (appt.clientName?.trim()) {
+          existing.clientName = appt.clientName.trim();
+        }
+        existing.lastServiceName = serviceLabel ?? existing.lastServiceName;
+        existing.lastBarberName = barberLabel ?? existing.lastBarberName;
+      }
+    }
+  }
+
+  const hours: number[] = [];
+  for (let h = minHour; h < maxHourExclusive; h += 1) {
+    hours.push(h);
+  }
+
+  const days = hasSunday ? [1, 2, 3, 4, 5, 6, 0] : [1, 2, 3, 4, 5, 6];
+  const cells: MetricsHeatmapCellDto[] = [];
+  let maxCount = 0;
+  let peakCell: MetricsHeatmapCellDto | null = null;
+  let quietCell: MetricsHeatmapCellDto | null = null;
+
+  for (const hour of hours) {
+    for (const dayOfWeek of days) {
+      const key = `${dayOfWeek}-${hour}`;
+      const count = counts.get(key) ?? 0;
+      let cell: MetricsHeatmapCellDto;
+      if (count > 0) {
+        const rawClients = Array.from(clientsByCell.get(key)?.values() ?? []);
+        rawClients.sort(
+          (a, b) =>
+            b.visitsCount - a.visitsCount ||
+            b.lastStartsAtMs - a.lastStartsAtMs ||
+            a.clientName.localeCompare(b.clientName, "es-EC"),
+        );
+        const clients: MetricsHeatmapClientDto[] = rawClients
+          .slice(0, MAX_HEATMAP_CELL_CLIENTS)
+          .map((item) => ({
+            clientId: item.clientId,
+            clientName: item.clientName,
+            visitsCount: item.visitsCount,
+            lastStartsAt: new Date(item.lastStartsAtMs).toISOString(),
+            ...(item.lastServiceName ? { lastServiceName: item.lastServiceName } : {}),
+            ...(item.lastBarberName ? { lastBarberName: item.lastBarberName } : {}),
+          }));
+        cell = {
+          dayOfWeek,
+          hour,
+          count,
+          clients,
+          totalClientsCount: rawClients.length,
+        };
+      } else {
+        cell = { dayOfWeek, hour, count: 0 };
+      }
+      cells.push(cell);
+      if (count > maxCount) {
+        maxCount = count;
+        peakCell = cell;
+      }
+      if (quietCell === null || count < quietCell.count) {
+        quietCell = cell;
+      }
+    }
+  }
+
+  return {
+    days,
+    hours,
+    maxCount,
+    cells,
+    peakCell: maxCount > 0 ? peakCell : null,
+    quietCell: maxCount > 0 ? quietCell : null,
+  };
 }
 
 /**
@@ -970,6 +1192,13 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     };
   }
 
+  const demandHeatmap = computeDemandHeatmap(
+    input.appointments,
+    input.businessHours,
+    timeZone,
+    input.exceptions,
+  );
+
   return {
     period: input.range.period,
     anchorDate: input.range.anchorDate,
@@ -1011,5 +1240,6 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     isPartialPeriod,
     ...(previousCompareLabel !== undefined ? { previousCompareLabel } : {}),
     ...(todayClosing !== undefined ? { todayClosing } : {}),
+    demandHeatmap,
   };
 }

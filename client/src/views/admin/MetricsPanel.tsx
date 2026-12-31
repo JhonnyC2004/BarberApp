@@ -4,11 +4,13 @@ import type {
   AppointmentStatusDto,
   ClientSegmentTag,
   ExpenseCategory,
+  MetricsDemandHeatmapDto,
   MetricsPeriod,
 } from "../../../../shared/contracts";
 import { api } from "../../api";
 import { noticeFromError, type Notice } from "../../errors";
 import { toBusinessDate } from "../../format";
+import { shiftAnchorByPeriod } from "./metricsFormat";
 import { MetricsPanelContent, type MetricsPanelContentProps } from "./MetricsPanelContent";
 
 export { MetricsPanelContent, type MetricsPanelContentProps };
@@ -29,6 +31,12 @@ export interface MetricsPanelProps {
     pendingClose?: boolean;
     status?: AppointmentStatusDto;
   }) => void;
+}
+
+interface HeatmapWeekSlice {
+  startDate: string;
+  endDate: string;
+  heatmap: MetricsDemandHeatmapDto;
 }
 
 /**
@@ -60,6 +68,16 @@ export function MetricsPanel({
   const [notice, setNotice] = useState<Notice | null>(null);
   const requestIdRef = useRef(0);
 
+  const today = toBusinessDate(new Date());
+
+  // Estado independiente del mapa de demanda para navegar semana por semana sin alterar los KPIs globales.
+  const [heatmapMode, setHeatmapMode] = useState<"week" | "period">("week");
+  const [heatmapWeekAnchor, setHeatmapWeekAnchor] = useState<string>(anchorDate);
+  const [heatmapWeekSlice, setHeatmapWeekSlice] = useState<HeatmapWeekSlice | null>(null);
+  const [heatmapLoading, setHeatmapLoading] = useState(false);
+  const [heatmapError, setHeatmapError] = useState<string | null>(null);
+  const heatmapRequestIdRef = useRef(0);
+
   const loadMetrics = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     setLoading(true);
@@ -87,7 +105,84 @@ export function MetricsPanel({
     };
   }, [loadMetrics]);
 
-  const today = toBusinessDate(new Date());
+  // Al cambiar el rango global, alinea el ancla semanal del mapa con el periodo recién elegido.
+  useEffect(() => {
+    setHeatmapWeekAnchor(anchorDate);
+    setHeatmapError(null);
+  }, [period, anchorDate]);
+
+  const metricsCoversHeatmapWeek = Boolean(
+    metrics &&
+    metrics.period === "week" &&
+    metrics.demandHeatmap &&
+    heatmapWeekAnchor >= metrics.startDate &&
+    heatmapWeekAnchor <= metrics.endDate,
+  );
+
+  useEffect(() => {
+    const effectiveMode = period === "week" ? "week" : heatmapMode;
+    if (effectiveMode !== "week") {
+      setHeatmapLoading(false);
+      setHeatmapError(null);
+      return;
+    }
+
+    if (metricsCoversHeatmapWeek && metrics?.demandHeatmap) {
+      setHeatmapWeekSlice({
+        startDate: metrics.startDate,
+        endDate: metrics.endDate,
+        heatmap: metrics.demandHeatmap,
+      });
+      setHeatmapLoading(false);
+      setHeatmapError(null);
+      return;
+    }
+
+    const requestId = ++heatmapRequestIdRef.current;
+    setHeatmapLoading(true);
+    setHeatmapError(null);
+
+    void api
+      .adminMetrics("week", heatmapWeekAnchor)
+      .then((response) => {
+        if (requestId !== heatmapRequestIdRef.current) {
+          return;
+        }
+        if (response.metrics.demandHeatmap) {
+          setHeatmapWeekSlice({
+            startDate: response.metrics.startDate,
+            endDate: response.metrics.endDate,
+            heatmap: response.metrics.demandHeatmap,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (requestId === heatmapRequestIdRef.current) {
+          setHeatmapError(noticeFromError(error, "No se pudo cargar esa semana del mapa").text);
+        }
+      })
+      .finally(() => {
+        if (requestId === heatmapRequestIdRef.current) {
+          setHeatmapLoading(false);
+        }
+      });
+
+    return () => {
+      heatmapRequestIdRef.current += 1;
+    };
+  }, [period, heatmapMode, heatmapWeekAnchor, metricsCoversHeatmapWeek, metrics]);
+
+  const handleHeatmapShiftWeek = useCallback((delta: -1 | 1) => {
+    setHeatmapMode("week");
+    setHeatmapWeekAnchor((prev) => shiftAnchorByPeriod(prev, "week", delta));
+  }, []);
+
+  const handleHeatmapGoToCurrentWeek = useCallback(() => {
+    setHeatmapMode("week");
+    setHeatmapWeekAnchor(today);
+  }, [today]);
+
+  const effectiveHeatmapMode = period === "week" ? "week" : heatmapMode;
 
   return (
     <MetricsPanelContent
@@ -105,6 +200,13 @@ export function MetricsPanel({
       onOpenExpenses={onOpenExpenses}
       onPrefillPayrollExpense={onPrefillPayrollExpense}
       onOpenAppointments={onOpenAppointments}
+      heatmapOverride={effectiveHeatmapMode === "week" ? heatmapWeekSlice : null}
+      heatmapMode={effectiveHeatmapMode}
+      heatmapLoading={heatmapLoading}
+      heatmapError={heatmapError}
+      onHeatmapModeChange={setHeatmapMode}
+      onHeatmapShiftWeek={handleHeatmapShiftWeek}
+      onHeatmapGoToCurrentWeek={handleHeatmapGoToCurrentWeek}
     />
   );
 }
