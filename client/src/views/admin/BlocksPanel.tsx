@@ -21,7 +21,7 @@ import {
 } from "../../format";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-9";
 
 export function BlocksPanel() {
   const [barbers, setBarbers] = useState<AdminUserDto[]>([]);
@@ -134,11 +134,16 @@ export function BlocksPanel() {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
+      <Card
+        padding="none"
+        className="space-y-4 rounded-2xl p-3.5 shadow-[var(--shadow-card)] sm:p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Ban className="h-5 w-5 text-brand-red" aria-hidden="true" />
-            <h3 className="titular m-0 text-xl text-brand-ink">Bloqueos de barberos</h3>
+            <h3 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-xl">
+              Bloqueos de barberos
+            </h3>
           </div>
           <label className="inline-flex items-center gap-2 text-sm font-medium text-brand-ink">
             <span>Día:</span>
@@ -151,7 +156,7 @@ export function BlocksPanel() {
                   setDate(event.target.value);
                 }
               }}
-              className="rounded-lg border border-brand-border bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
+              className="min-h-11 rounded-xl border border-brand-control-border bg-brand-white px-2.5 py-1.5 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 sm:min-h-9"
             />
           </label>
         </div>
@@ -168,7 +173,7 @@ export function BlocksPanel() {
             >
               {barbers.map((barber) => (
                 <option key={barber.id} value={barber.id}>
-                  {`${barber.name}${barber.status === "INACTIVE" ? " (INACTIVE)" : ""}`}
+                  {`${barber.name}${barber.status === "INACTIVE" ? " (Inactivo)" : ""}`}
                 </option>
               ))}
             </select>
@@ -203,11 +208,25 @@ export function BlocksPanel() {
             />
           </label>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button type="submit" variant="primary" loading={busy} disabled={busy || !barberId}>
+            <Button
+              type="submit"
+              variant="primary"
+              shape="xl"
+              loading={busy}
+              disabled={busy || !barberId}
+              className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+            >
               {editingId ? "Guardar bloqueo" : "Crear bloqueo"}
             </Button>
             {editingId && (
-              <Button type="button" variant="secondary" onClick={resetForm} disabled={busy}>
+              <Button
+                type="button"
+                variant="secondary"
+                shape="xl"
+                onClick={resetForm}
+                disabled={busy}
+                className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+              >
                 Cancelar edición
               </Button>
             )}
@@ -262,12 +281,14 @@ export function BlocksPanel() {
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                       <Button
                         variant="secondary"
                         size="sm"
+                        shape="xl"
                         disabled={busy}
                         onClick={() => pick(block)}
+                        className="min-h-11 sm:min-h-9"
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Editar
@@ -275,8 +296,10 @@ export function BlocksPanel() {
                       <Button
                         variant="danger"
                         size="sm"
+                        shape="xl"
                         disabled={busy}
                         onClick={() => setConfirmDelete(block)}
+                        className="min-h-11 sm:min-h-9"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Eliminar

@@ -18,27 +18,30 @@
 
 ---
 
-## Fase 2 — Divulgación progresiva (Pendiente de aprobación)
+## Fase 2 — Divulgación progresiva (Hecha y aprobada — 2026-12-30)
 
-- Agrupar las secciones secundarias de `Resumen` en bloques colapsables (`<details>` / acordeón accesible y CSP-safe) cerrados por defecto en móvil y abiertos en escritorio:
+- Componente local `CollapsibleCard` en `MetricsPanelContent.tsx` (100 % CSP-safe, sin desajustes de hidratación, cerrado por defecto en móvil `< sm` con resumen breve en 1 línea y siempre abierto en escritorio `sm+`):
   - `En qué se gasta`
   - `Nuevos vs. Recurrentes`
-  - `Top clientes` / `Top servicios`
+  - `Top clientes`
+  - `Top servicios`
   - `Rendimiento por barbero`
   - `Desglose de citas`
 
 ---
 
-## Fase 3 — Simplificación móvil de Agenda, Clientes y Gastos (Pendiente de aprobación)
+## Fase 3 — Simplificación móvil de Agenda, Clientes y Gastos (Hecha y aprobada — 2026-12-30)
 
-- Reducir texto secundario redundante en las tarjetas de citas y clientes en móvil.
-- Compactar acciones en barras limpias y evitar apilar más de 2 botones grandes por fila.
-- Revisar filtros secundarios en `Clientes` y `Gastos` para que no ocupen media pantalla antes del listado.
+- **Agenda (`AppointmentsPanel.tsx`):** tarjetas simplificadas sin prefijos redundantes (`Cliente:`/`Barbero:`), hora directa cuando se filtra un día concreto y precio alineado a la derecha; barra de acciones en rejilla limpia de 2 columnas en móvil (`Completada` + `No-show`, `Cancelar` debajo y `Reasignar` en fila `select + botón`), targets `min-h-11 sm:min-h-9`.
+- **Clientes (`ClientsPanel.tsx`):** oculta subtítulo técnico en móvil, convierte los 6 chips de segmento en una sola fila desplazable horizontalmente (`overflow-x-auto sm:flex-wrap`), quita el badge redundante `Activo` (solo resalta `Inactivo`), compacta teléfono/visitas/gasto y ordena `Ver ficha` + `Desactivar`/`Activar` en 2 columnas limpias en móvil.
+- **Gastos (`ExpensesPanel.tsx`):** formulario `Registrar gasto` colapsable por defecto en móvil (`< sm`, siempre abierto en `sm+` o al editar), 9 chips de categoría en una sola fila horizontal desplazable en móvil, y tarjetas de gastos con monto alineado a la derecha y botones `Editar` + `Eliminar` en 2 columnas (`min-h-11 sm:min-h-9`).
 
 ---
 
-## Fase 4 — Pulido táctil, animaciones sutiles y validación (Pendiente de aprobación)
+## Fase 4 — Pulido táctil, animaciones sutiles y validación (Hecha — 2026-12-30)
 
-- Auditar que todos los controles móviles cumplan `>= 44 px` de área táctil.
-- Verificar feedback visual claro (`active`, foco, `prefers-reduced-motion`).
-- Correr suite completa, detector estático `impeccable detect` y verificación visual final.
+- **Auditoría táctil `>= 44 px` en todo el panel admin:**
+  - `StaffPanel.tsx`: encabezado *sentence case*, etiquetas en español (`Admin`/`Barbero`, badge `Inactivo` solo cuando aplica), botón `Desactivar`/`Activar` a `min-h-11 w-full sm:min-h-9 sm:w-auto`.
+  - `ServicesPanel.tsx`, `CalendarPanel.tsx` y `BlocksPanel.tsx`: encabezados *sentence case*, bordes unificados `border-brand-control-border`, todos los inputs/selects/checkboxes y botones de formulario a `min-h-11` en móvil (`shape="xl"`), y acciones de tarjeta (`Editar` + `Eliminar`/`Desactivar`) en 2 columnas `grid-cols-2`.
+  - `ClientsPanel.tsx`, `ExpensesPanel.tsx`, `MetricsPanelContent.tsx` y `AppointmentsPanel.tsx`: ajuste de los últimos controles menores (`Ver todos los segmentos`, `Ver todos los clientes`, `Ir a hoy` e inputs/botones del formulario de gastos) a `min-h-11` en móvil.
+- **Validación integral:** `prettier`, `tsc --noEmit`, `eslint client server shared prisma`, `npm test` (`36/36`, `293/293`), `npm run build:client` e `impeccable detect --json` (`0` hallazgos) en todos los archivos del panel admin.

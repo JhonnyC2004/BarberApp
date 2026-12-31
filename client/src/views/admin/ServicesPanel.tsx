@@ -17,7 +17,7 @@ import { noticeFromError, type Notice } from "../../errors";
 import { formatMoney } from "../../format";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-9";
 
 export function ServicesPanel() {
   const [services, setServices] = useState<ServiceDto[]>([]);
@@ -119,10 +119,15 @@ export function ServicesPanel() {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
+      <Card
+        padding="none"
+        className="space-y-4 rounded-2xl p-3.5 shadow-[var(--shadow-card)] sm:p-5"
+      >
         <div className="flex items-center gap-2">
           <Scissors className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-          <h3 className="titular m-0 text-xl text-brand-ink">Servicios</h3>
+          <h3 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-xl">
+            Servicios
+          </h3>
         </div>
 
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
@@ -169,13 +174,13 @@ export function ServicesPanel() {
             required
             disabled={busyId !== null}
           />
-          <div className="flex items-center pt-2 sm:pt-6">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
+          <div className="flex items-center pt-1 sm:pt-6">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink sm:min-h-9">
               <input
                 type="checkbox"
                 checked={active}
                 onChange={(event) => setActive(event.target.checked)}
-                className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+                className="h-4 w-4 rounded border-brand-control-border accent-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
               />
               <span>Activo para nuevas reservas</span>
             </label>
@@ -184,8 +189,10 @@ export function ServicesPanel() {
             <Button
               type="submit"
               variant="primary"
+              shape="xl"
               loading={busyId === (editingId ?? "new")}
               disabled={busyId !== null}
+              className="min-h-11 w-full sm:min-h-10 sm:w-auto"
             >
               {editingId ? "Guardar cambios" : "Crear servicio"}
             </Button>
@@ -193,8 +200,10 @@ export function ServicesPanel() {
               <Button
                 type="button"
                 variant="secondary"
+                shape="xl"
                 onClick={resetForm}
                 disabled={busyId !== null}
+                className="min-h-11 w-full sm:min-h-10 sm:w-auto"
               >
                 Cancelar edición
               </Button>
@@ -228,7 +237,7 @@ export function ServicesPanel() {
                         {service.name}
                       </strong>
                       <Badge variant={service.active ? "blue" : "red"}>
-                        {service.active ? "ACTIVO" : "INACTIVO"}
+                        {service.active ? "Activo" : "Inactivo"}
                       </Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -240,12 +249,14 @@ export function ServicesPanel() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                     <Button
                       variant="secondary"
                       size="sm"
+                      shape="xl"
                       disabled={busyId !== null}
                       onClick={() => pick(service)}
+                      className="min-h-11 sm:min-h-9"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Editar
@@ -253,9 +264,11 @@ export function ServicesPanel() {
                     <Button
                       variant={service.active ? "danger" : "primary"}
                       size="sm"
+                      shape="xl"
                       loading={busyId === service.id}
                       disabled={busyId !== null}
                       onClick={() => setConfirmToggle(service)}
+                      className="min-h-11 sm:min-h-9"
                     >
                       <Power className="h-3.5 w-3.5" aria-hidden="true" />
                       {service.active ? "Desactivar" : "Activar"}

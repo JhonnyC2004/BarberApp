@@ -31,7 +31,13 @@ import {
   type BadgeVariant,
 } from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
-import { formatDateTime, formatMoney, shiftBusinessDate, toBusinessDate } from "../../format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  shiftBusinessDate,
+  toBusinessDate,
+} from "../../format";
 import { FOCUS_RING } from "./metricsFormat";
 import { DatePickerDialog } from "./DatePickerDialog";
 
@@ -252,7 +258,7 @@ export function AppointmentsPanel({
             tabIndex={date === today ? -1 : 0}
             aria-hidden={date === today || undefined}
             onClick={() => selectDay(today)}
-            className={`tactile-press inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark ${FOCUS_RING} ${
+            className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark sm:min-h-9 ${FOCUS_RING} ${
               date === today ? "pointer-events-none invisible" : ""
             }`}
           >
@@ -342,14 +348,14 @@ export function AppointmentsPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-brand-border pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-brand-border pt-3">
           <label className="flex items-center gap-2 text-sm font-medium text-brand-ink">
             <span>Estado</span>
             <select
               value={status}
               onChange={(event) => setStatus(event.target.value as AppointmentStatusDto | "")}
               disabled={pendingClose}
-              className={INPUT_CLASS}
+              className={`min-h-11 sm:min-h-9 ${INPUT_CLASS}`}
             >
               <option value="">Todos</option>
               {APPOINTMENT_STATUSES.map((item) => (
@@ -359,7 +365,7 @@ export function AppointmentsPanel({
               ))}
             </select>
           </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink sm:min-h-9">
             <input
               type="checkbox"
               checked={pendingClose}
@@ -420,122 +426,152 @@ export function AppointmentsPanel({
               return (
                 <li key={appointment.id}>
                   <Card
-                    padding="md"
-                    className="space-y-3 rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                    padding="none"
+                    className="space-y-3 rounded-2xl p-3.5 shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5 sm:p-5"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 text-base font-black italic tabular-nums text-brand-ink">
-                            <Clock className="h-4 w-4 text-brand-blue" aria-hidden="true" />
-                            {formatDateTime(appointment.startsAt)}
+                            <Clock
+                              className="h-4 w-4 shrink-0 text-brand-blue"
+                              aria-hidden="true"
+                            />
+                            {date && !pendingClose
+                              ? formatTime(appointment.startsAt)
+                              : formatDateTime(appointment.startsAt)}
                           </span>
                           <Badge variant={STATUS_BADGE[appointment.status]}>
                             {STATUS_LABELS[appointment.status]}
                           </Badge>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-sm text-brand-ink">
-                          <span className="inline-flex items-center gap-1.5 font-bold">
-                            <User className="h-3.5 w-3.5 text-brand-ink/60" aria-hidden="true" />
-                            {`Cliente: ${clientLabel}`}
-                          </span>
-                          <span className="text-brand-ink/75">{`Barbero: ${barberLabel}`}</span>
-                          <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
-                            <Scissors className="h-3 w-3 text-brand-blue" aria-hidden="true" />
-                            {`${serviceLabel} · ${appointment.durationMin} min`}
-                          </span>
-                          <span className="text-base font-black italic tabular-nums text-brand-blue">
-                            {formatMoney(appointment.priceCents)}
-                          </span>
-                        </div>
+                        <span className="shrink-0 text-base font-black italic tabular-nums text-brand-blue">
+                          {formatMoney(appointment.priceCents)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-brand-ink">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-bold">
+                          <User
+                            className="h-3.5 w-3.5 shrink-0 text-brand-ink/60"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{clientLabel}</span>
+                        </span>
+                        <span className="text-brand-ink/40" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="truncate text-xs font-medium text-brand-ink/70 sm:text-sm">
+                          {barberLabel}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-brand-border bg-brand-surface px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-ink/80">
+                          <Scissors
+                            className="h-3 w-3 shrink-0 text-brand-blue"
+                            aria-hidden="true"
+                          />
+                          {`${serviceLabel} · ${appointment.durationMin} min`}
+                        </span>
                       </div>
                     </div>
 
                     {appointment.status === "CONFIRMED" && (
-                      <div className="flex flex-wrap items-center gap-2 border-t border-brand-border pt-3">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={isBusy}
-                          disabled={!canCloseAt(appointment, "COMPLETED", now) || busyId !== null}
-                          onClick={() =>
-                            void runAction(
-                              appointment.id,
-                              () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
-                              "Cita marcada como completada.",
-                              "close",
-                            )
-                          }
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Completada
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={isBusy}
-                          disabled={!canCloseAt(appointment, "NO_SHOW", now) || busyId !== null}
-                          onClick={() =>
-                            void runAction(
-                              appointment.id,
-                              () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
-                              "Cita marcada como no-show.",
-                              "close",
-                            )
-                          }
-                        >
-                          <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                          No-show
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={busyId !== null}
-                          onClick={() => setConfirmAction({ kind: "cancel", appointment })}
-                        >
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          Cancelar
-                        </Button>
+                      <div className="space-y-2 border-t border-brand-border pt-3">
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            shape="xl"
+                            loading={isBusy}
+                            disabled={!canCloseAt(appointment, "COMPLETED", now) || busyId !== null}
+                            onClick={() =>
+                              void runAction(
+                                appointment.id,
+                                () => api.closeAppointment(appointment.id, { status: "COMPLETED" }),
+                                "Cita marcada como completada.",
+                                "close",
+                              )
+                            }
+                            className="min-h-11 sm:min-h-9"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Completada
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            shape="xl"
+                            loading={isBusy}
+                            disabled={!canCloseAt(appointment, "NO_SHOW", now) || busyId !== null}
+                            onClick={() =>
+                              void runAction(
+                                appointment.id,
+                                () => api.closeAppointment(appointment.id, { status: "NO_SHOW" }),
+                                "Cita marcada como no-show.",
+                                "close",
+                              )
+                            }
+                            className="min-h-11 sm:min-h-9"
+                          >
+                            <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                            No-show
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            shape="xl"
+                            disabled={busyId !== null}
+                            onClick={() => setConfirmAction({ kind: "cancel", appointment })}
+                            className="col-span-2 min-h-11 sm:col-span-1 sm:min-h-9"
+                          >
+                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            Cancelar
+                          </Button>
 
-                        {isFuture && targets.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
-                            <select
-                              aria-label="Barbero destino"
-                              value={selectedTargetId}
-                              onChange={(event) =>
-                                setReassignTo((current) => ({
-                                  ...current,
-                                  [appointment.id]: event.target.value,
-                                }))
-                              }
-                              disabled={busyId !== null}
-                              className={INPUT_CLASS}
-                            >
-                              {targets.map((barber) => (
-                                <option key={barber.id} value={barber.id}>
-                                  {barber.name}
-                                </option>
-                              ))}
-                            </select>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={!selectedTarget || busyId !== null}
-                              onClick={() => {
-                                if (selectedTarget) {
-                                  setConfirmAction({
-                                    kind: "reassign",
-                                    appointment,
-                                    targetBarber: selectedTarget,
-                                  });
+                          {isFuture && targets.length > 0 && (
+                            <div className="col-span-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:ml-auto sm:flex">
+                              <select
+                                aria-label="Barbero destino"
+                                value={selectedTargetId}
+                                onChange={(event) =>
+                                  setReassignTo((current) => ({
+                                    ...current,
+                                    [appointment.id]: event.target.value,
+                                  }))
                                 }
-                              }}
-                            >
-                              <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                              Reasignar
-                            </Button>
-                          </div>
-                        )}
+                                disabled={busyId !== null}
+                                className={`min-h-11 min-w-0 sm:min-h-9 ${INPUT_CLASS}`}
+                              >
+                                {targets.map((barber) => (
+                                  <option key={barber.id} value={barber.id}>
+                                    {barber.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                shape="xl"
+                                disabled={!selectedTarget || busyId !== null}
+                                onClick={() => {
+                                  if (selectedTarget) {
+                                    setConfirmAction({
+                                      kind: "reassign",
+                                      appointment,
+                                      targetBarber: selectedTarget,
+                                    });
+                                  }
+                                }}
+                                className="min-h-11 shrink-0 sm:min-h-9"
+                              >
+                                <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                                Reasignar
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
 
@@ -544,8 +580,10 @@ export function AppointmentsPanel({
                         <Button
                           variant="secondary"
                           size="sm"
+                          shape="xl"
                           disabled={busyId !== null}
                           onClick={() => setConfirmAction({ kind: "reopen", appointment })}
+                          className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           Reabrir

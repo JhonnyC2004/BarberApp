@@ -271,6 +271,12 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     // Sin colisiones de clases en Card
     expect(html).not.toContain("rounded-xl rounded-2xl");
     expect(html).not.toContain("shadow-xs shadow-[var(--shadow-card)]");
+
+    // Divulgación progresiva Fase 2: colapsadas en móvil (`< sm`) y siempre abiertas en `sm+`
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("hidden space-y-4 sm:block");
+    expect(html).toContain("2 categorías · $450,00");
+    expect(html).toContain("75% recurrentes · 20 clientes");
   });
 
   it("adapta el selector de referencia a type=date en semana, type=month en mes y <select> en año", () => {

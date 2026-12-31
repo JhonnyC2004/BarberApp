@@ -16,7 +16,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   AdminMetricsDto,
   AppointmentStatusDto,
@@ -89,6 +89,63 @@ function SectionHeader({
       </div>
       {action}
     </div>
+  );
+}
+
+/**
+ * Tarjeta secundaria con divulgación progresiva:
+ * - Móvil (`< sm`): colapsada por defecto con resumen breve en una línea.
+ * - Escritorio (`sm+`): siempre abierta con cabecera estándar.
+ * Cero desajustes de hidratación y 100 % CSP-safe.
+ */
+function CollapsibleCard({
+  title,
+  summary,
+  action,
+  elevation = "none",
+  children,
+}: {
+  title: string;
+  summary: string;
+  action?: ReactNode;
+  elevation?: "card" | "none";
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
+
+  return (
+    <Card padding="md" radius="2xl" elevation={elevation} className="space-y-4">
+      <div className="sm:hidden">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={() => setExpanded((open) => !open)}
+          className={`tactile-press flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-0 bg-transparent p-0 text-left ${FOCUS_RING}`}
+        >
+          <div className="min-w-0">
+            <h4 className="m-0 text-base font-extrabold tracking-tight text-brand-ink">{title}</h4>
+            <p className="m-0 mt-0.5 truncate text-xs tabular-nums text-brand-ink/65">{summary}</p>
+          </div>
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-surface text-brand-ink/70">
+            <ChevronDown
+              className={`h-4 w-4 transition-transform duration-150 ${expanded ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+      </div>
+
+      <div className="hidden sm:block">
+        <SectionHeader title={title} action={action} />
+      </div>
+
+      <div id={contentId} className={expanded ? "space-y-4" : "hidden space-y-4 sm:block"}>
+        {action && <div className="flex justify-end sm:hidden">{action}</div>}
+        {children}
+      </div>
+    </Card>
   );
 }
 
@@ -336,7 +393,7 @@ export function MetricsPanelContent({
             tabIndex={isShowingTodayRange ? -1 : 0}
             aria-hidden={isShowingTodayRange || undefined}
             onClick={onSelectToday}
-            className={`tactile-press inline-flex min-h-9 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark ${FOCUS_RING} ${
+            className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2.5 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark sm:min-h-9 ${FOCUS_RING} ${
               isShowingTodayRange ? "pointer-events-none invisible" : ""
             }`}
           >
@@ -775,17 +832,20 @@ export function MetricsPanelContent({
               )}
             </Card>
 
-            <Card padding="md" radius="2xl" elevation="card" className="space-y-4">
-              <SectionHeader
-                title="En qué se gasta"
-                action={
-                  onOpenExpenses && metrics.expensesByCategory.length > 0 ? (
-                    <SectionLink onClick={() => onOpenExpenses(activeMonth)}>
-                      Ver gastos
-                    </SectionLink>
-                  ) : undefined
-                }
-              />
+            <CollapsibleCard
+              title="En qué se gasta"
+              summary={
+                metrics.expensesByCategory.length > 0
+                  ? `${plural(metrics.expensesByCategory.length, "categoría", "categorías")} · ${formatMoney(metrics.totalExpensesCents)}`
+                  : "Sin gastos en este periodo"
+              }
+              elevation="card"
+              action={
+                onOpenExpenses && metrics.expensesByCategory.length > 0 ? (
+                  <SectionLink onClick={() => onOpenExpenses(activeMonth)}>Ver gastos</SectionLink>
+                ) : undefined
+              }
+            >
               {metrics.expensesByCategory.length === 0 ? (
                 <EmptyNote
                   action={
@@ -823,13 +883,19 @@ export function MetricsPanelContent({
                   )}
                 </div>
               )}
-            </Card>
+            </CollapsibleCard>
           </div>
 
           {/* Retención de clientes + Top clientes + Top servicios (nivel operativo secundario) */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
-              <SectionHeader title="Nuevos vs. Recurrentes" />
+            <CollapsibleCard
+              title="Nuevos vs. Recurrentes"
+              summary={
+                totalClientsActive > 0
+                  ? `${returningPct}% recurrentes · ${plural(totalClientsActive, "cliente", "clientes")}`
+                  : "Sin clientes en este periodo"
+              }
+            >
               <div className="space-y-2.5">
                 <div className="flex items-end justify-between gap-3">
                   <div>
@@ -884,17 +950,21 @@ export function MetricsPanelContent({
                     : "Sin clientes con citas en este periodo."}
                 </p>
               </div>
-            </Card>
+            </CollapsibleCard>
 
-            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
-              <SectionHeader
-                title="Top clientes"
-                action={
-                  onOpenClients && metrics.topClients.length > 0 ? (
-                    <SectionLink onClick={() => onOpenClients()}>Ver todos</SectionLink>
-                  ) : undefined
-                }
-              />
+            <CollapsibleCard
+              title="Top clientes"
+              summary={
+                metrics.topClients.length > 0
+                  ? `${metrics.topClients[0]!.clientName} · ${formatMoney(metrics.topClients[0]!.totalSpentCents)}`
+                  : "Sin citas completadas en el rango"
+              }
+              action={
+                onOpenClients && metrics.topClients.length > 0 ? (
+                  <SectionLink onClick={() => onOpenClients()}>Ver todos</SectionLink>
+                ) : undefined
+              }
+            >
               {metrics.topClients.length === 0 ? (
                 <EmptyNote
                   action={
@@ -958,10 +1028,16 @@ export function MetricsPanelContent({
                   })}
                 </ol>
               )}
-            </Card>
+            </CollapsibleCard>
 
-            <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
-              <SectionHeader title="Top servicios" />
+            <CollapsibleCard
+              title="Top servicios"
+              summary={
+                metrics.topServices.length > 0
+                  ? `${metrics.topServices[0]!.serviceName} · ${plural(metrics.topServices.length, "servicio", "servicios")}`
+                  : "Sin servicios completados"
+              }
+            >
               {metrics.topServices.length === 0 ? (
                 <EmptyNote>
                   Sin servicios completados. Aparecen al cerrar citas como completadas.
@@ -994,19 +1070,19 @@ export function MetricsPanelContent({
                   ))}
                 </ul>
               )}
-            </Card>
+            </CollapsibleCard>
           </div>
 
           {/* Rendimiento por barbero */}
-          <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
-            <SectionHeader
-              title="Rendimiento por barbero"
-              action={
-                <span className="text-xs tabular-nums text-brand-ink/70">
-                  {`Ocupación global ${formatPercent(metrics.occupancyPercent)} · ${plural(metrics.activeBarbersCount, "barbero activo", "barberos activos")}`}
-                </span>
-              }
-            />
+          <CollapsibleCard
+            title="Rendimiento por barbero"
+            summary={`Ocupación global ${formatPercent(metrics.occupancyPercent)} · ${plural(metrics.activeBarbersCount, "barbero activo", "barberos activos")}`}
+            action={
+              <span className="text-xs tabular-nums text-brand-ink/70">
+                {`Ocupación global ${formatPercent(metrics.occupancyPercent)} · ${plural(metrics.activeBarbersCount, "barbero activo", "barberos activos")}`}
+              </span>
+            }
+          >
             {metrics.barberPerformance.length === 0 ? (
               <EmptyNote>Sin citas asignadas a barberos en este periodo.</EmptyNote>
             ) : (
@@ -1055,18 +1131,18 @@ export function MetricsPanelContent({
                 ))}
               </ul>
             )}
-          </Card>
+          </CollapsibleCard>
 
           {/* Desglose clásico de citas */}
-          <Card padding="md" radius="2xl" elevation="none" className="space-y-4">
-            <SectionHeader
-              title="Desglose de citas"
-              action={
-                <span className="text-xs tabular-nums text-brand-ink/70">
-                  {`Cancelación ${formatPercent(metrics.cancellationRatePercent)} · No-show ${formatPercent(metrics.noShowRatePercent)}`}
-                </span>
-              }
-            />
+          <CollapsibleCard
+            title="Desglose de citas"
+            summary={`${plural(metrics.totalAppointments, "cita", "citas")} · ${formatPercent(metrics.cancellationRatePercent)} cancelación · ${formatPercent(metrics.noShowRatePercent)} no-show`}
+            action={
+              <span className="text-xs tabular-nums text-brand-ink/70">
+                {`Cancelación ${formatPercent(metrics.cancellationRatePercent)} · No-show ${formatPercent(metrics.noShowRatePercent)}`}
+              </span>
+            }
+          >
             <ul className="m-0 grid list-none grid-cols-2 gap-px overflow-hidden rounded-xl border border-brand-border bg-brand-border p-0 sm:grid-cols-5">
               {[
                 {
@@ -1146,7 +1222,7 @@ export function MetricsPanelContent({
                 </li>
               ))}
             </ul>
-          </Card>
+          </CollapsibleCard>
         </div>
       ) : notice ? null : (
         <Card

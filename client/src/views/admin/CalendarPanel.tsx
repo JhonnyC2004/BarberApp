@@ -7,7 +7,7 @@ import { noticeFromError, type Notice } from "../../errors";
 import { toBusinessDate } from "../../format";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-brand-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-9";
 
 export function CalendarPanel() {
   const [exceptions, setExceptions] = useState<CalendarExceptionDto[]>([]);
@@ -102,10 +102,15 @@ export function CalendarPanel() {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
+      <Card
+        padding="none"
+        className="space-y-4 rounded-2xl p-3.5 shadow-[var(--shadow-card)] sm:p-5"
+      >
         <div className="flex items-center gap-2">
           <CalendarDays className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-          <h3 className="titular m-0 text-xl text-brand-ink">Feriados y horarios especiales</h3>
+          <h3 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-xl">
+            Feriados y horarios especiales
+          </h3>
         </div>
 
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
@@ -124,13 +129,13 @@ export function CalendarPanel() {
               className={INPUT_CLASS}
             />
           </label>
-          <div className="flex items-center pt-2 sm:pt-6">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink">
+          <div className="flex items-center pt-1 sm:pt-6">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-brand-ink sm:min-h-9">
               <input
                 type="checkbox"
                 checked={closed}
                 onChange={(event) => setClosed(event.target.checked)}
-                className="h-4 w-4 rounded border-brand-border accent-brand-blue"
+                className="h-4 w-4 rounded border-brand-control-border accent-brand-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
               />
               <span>Cerrado todo el día</span>
             </label>
@@ -169,11 +174,25 @@ export function CalendarPanel() {
             />
           </label>
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-            <Button type="submit" variant="primary" loading={busy} disabled={busy}>
+            <Button
+              type="submit"
+              variant="primary"
+              shape="xl"
+              loading={busy}
+              disabled={busy}
+              className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+            >
               {editingId ? "Guardar excepción" : "Añadir excepción"}
             </Button>
             {editingId && (
-              <Button type="button" variant="secondary" onClick={resetForm} disabled={busy}>
+              <Button
+                type="button"
+                variant="secondary"
+                shape="xl"
+                onClick={resetForm}
+                disabled={busy}
+                className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+              >
                 Cancelar edición
               </Button>
             )}
@@ -219,12 +238,14 @@ export function CalendarPanel() {
                     </div>
                     {item.note && <p className="m-0 text-xs text-brand-ink/75">{item.note}</p>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                     <Button
                       variant="secondary"
                       size="sm"
+                      shape="xl"
                       disabled={busy}
                       onClick={() => pick(item)}
+                      className="min-h-11 sm:min-h-9"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Editar
@@ -232,8 +253,10 @@ export function CalendarPanel() {
                     <Button
                       variant="danger"
                       size="sm"
+                      shape="xl"
                       disabled={busy}
                       onClick={() => setConfirmDelete(item)}
+                      className="min-h-11 sm:min-h-9"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       Eliminar

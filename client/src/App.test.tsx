@@ -128,7 +128,6 @@ describe("App (smoke de componente)", () => {
     expect(html).toContain("Patricia");
     expect(html).toContain("Cerrar sesión");
     expect(html).toContain("Panel de administración");
-    expect(html).toContain("Métricas del negocio");
     expect(html).toContain(">Resumen<");
     expect(html).toContain(">Clientes<");
     expect(html).toContain(">Staff<");

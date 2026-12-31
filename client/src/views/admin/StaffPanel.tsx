@@ -68,12 +68,17 @@ export function StaffPanel({ adminId }: { adminId: string }) {
 
   return (
     <div className="space-y-4">
-      <Card padding="md" className="space-y-2 rounded-2xl shadow-[var(--shadow-card)]">
+      <Card
+        padding="none"
+        className="space-y-1.5 rounded-2xl p-3.5 shadow-[var(--shadow-card)] sm:p-5"
+      >
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-          <h3 className="titular m-0 text-xl text-brand-ink">Staff del local</h3>
+          <h3 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-xl">
+            Staff del local
+          </h3>
         </div>
-        <p className="m-0 text-sm text-brand-ink/70">
+        <p className="m-0 hidden text-xs text-brand-ink/70 sm:block">
           Exclusivamente cuentas <strong>ADMIN</strong> y <strong>BARBER</strong>. Los clientes se
           gestionan desde la pestaña <em>Clientes</em>.
         </p>
@@ -123,14 +128,14 @@ export function StaffPanel({ adminId }: { adminId: string }) {
                         </span>
                       )}
                       <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <strong className="text-sm font-extrabold text-brand-ink">
                             {user.name}
                           </strong>
-                          <Badge variant={ROLE_BADGE[user.role]}>{user.role}</Badge>
-                          <Badge variant={user.status === "ACTIVE" ? "blue" : "red"}>
-                            {user.status}
+                          <Badge variant={ROLE_BADGE[user.role]}>
+                            {user.role === "ADMIN" ? "Admin" : "Barbero"}
                           </Badge>
+                          {user.status === "INACTIVE" && <Badge variant="red">Inactivo</Badge>}
                           {isSelf && (
                             <Badge variant="dark">
                               <ShieldCheck className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -145,13 +150,15 @@ export function StaffPanel({ adminId }: { adminId: string }) {
                     </div>
 
                     {!isSelf && (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <Button
                           variant={user.status === "ACTIVE" ? "danger" : "primary"}
                           size="sm"
+                          shape="xl"
                           loading={isBusy}
                           disabled={busyId !== null}
                           onClick={() => setConfirmToggle(user)}
+                          className="min-h-11 w-full sm:min-h-9 sm:w-auto"
                         >
                           {user.status === "ACTIVE" ? (
                             <>

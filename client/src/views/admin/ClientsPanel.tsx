@@ -178,14 +178,16 @@ export function ClientsPanel({
 
   return (
     <div className="space-y-4">
-      <Card padding="md" radius="2xl" elevation="card" className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <Card padding="none" radius="2xl" elevation="card" className="space-y-3 p-3.5 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
               <UserRound className="h-5 w-5 text-brand-blue" aria-hidden="true" />
-              <h3 className="titular m-0 text-xl text-brand-ink">Clientes</h3>
+              <h3 className="m-0 text-base font-extrabold tracking-tight text-brand-ink sm:text-xl">
+                Clientes
+              </h3>
             </div>
-            <p className="m-0 mt-1 text-xs text-brand-ink/70">
+            <p className="m-0 mt-1 hidden text-xs text-brand-ink/70 sm:block">
               Cuentas <strong>CLIENT</strong> separadas de Staff. El teléfono solo es visible para
               ADMIN.
             </p>
@@ -243,7 +245,7 @@ export function ClientsPanel({
         <div
           role="group"
           aria-label="Filtrar clientes por segmento"
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
         >
           {SEGMENT_FILTER_CHIPS.map((chip) => {
             const active = tagFilter === chip.id;
@@ -253,7 +255,7 @@ export function ClientsPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setTagFilter(chip.id)}
-                className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+                className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
                   active
                     ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
                     : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
@@ -274,7 +276,7 @@ export function ClientsPanel({
             <button
               type="button"
               onClick={() => setTagFilter("ALL")}
-              className="tactile-press cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+              className="tactile-press inline-flex min-h-11 cursor-pointer items-center rounded-lg border-0 bg-transparent px-2 text-xs font-bold text-brand-blue hover:bg-brand-blue/5 hover:text-brand-blue-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8"
             >
               Ver todos los segmentos
             </button>
@@ -319,7 +321,13 @@ export function ClientsPanel({
             No se encontraron clientes para este filtro.
           </p>
           {tagFilter !== "ALL" && (
-            <Button variant="secondary" size="sm" shape="xl" onClick={() => setTagFilter("ALL")}>
+            <Button
+              variant="secondary"
+              size="sm"
+              shape="xl"
+              onClick={() => setTagFilter("ALL")}
+              className="min-h-11 sm:min-h-9"
+            >
               Ver todos los clientes
             </Button>
           )}
@@ -332,70 +340,87 @@ export function ClientsPanel({
             return (
               <li key={client.id}>
                 <Card
-                  padding="sm"
-                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                  padding="none"
+                  className="rounded-2xl p-3.5 shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5 sm:p-4"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        aria-hidden="true"
-                        className="grid size-11 shrink-0 place-items-center rounded-xl border border-brand-border bg-brand-surface text-sm font-black italic text-brand-ink/75"
-                      >
-                        {barberInitials(client.name)}
-                      </span>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <strong className="text-sm font-extrabold text-brand-ink">
-                            {client.name}
-                          </strong>
-                          <Badge variant={tag.variant}>{tag.label}</Badge>
-                          <Badge variant={client.status === "ACTIVE" ? "blue" : "red"}>
-                            {USER_STATUS_LABELS[client.status]}
-                          </Badge>
-                        </div>
-                        <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-brand-ink/65">
-                          <span>{client.username ? `@${client.username}` : "Sin usuario"}</span>
-                          {client.phone && (
-                            <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3 w-3" aria-hidden="true" />
-                              {client.phone}
+                    <div className="flex min-w-0 items-start justify-between gap-3 sm:items-center">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand-border bg-brand-surface text-xs font-black italic text-brand-ink/75 sm:size-11 sm:text-sm"
+                        >
+                          {barberInitials(client.name)}
+                        </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <strong className="truncate text-sm font-extrabold text-brand-ink">
+                              {client.name}
+                            </strong>
+                            <Badge variant={tag.variant}>{tag.label}</Badge>
+                            {client.status === "INACTIVE" && (
+                              <Badge variant="red">{USER_STATUS_LABELS[client.status]}</Badge>
+                            )}
+                          </div>
+                          <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-brand-ink/65">
+                            {client.phone ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                {client.phone}
+                              </span>
+                            ) : (
+                              <span>{client.username ? `@${client.username}` : "Sin usuario"}</span>
+                            )}
+                            {client.phone && client.username && (
+                              <span className="hidden sm:inline">{`@${client.username}`}</span>
+                            )}
+                            <span>
+                              {client.lastVisitAt
+                                ? `Última: ${formatDate(client.lastVisitAt)}`
+                                : "Sin visitas"}
                             </span>
-                          )}
-                          <span>
-                            {client.lastVisitAt
-                              ? `Última visita: ${formatDate(client.lastVisitAt)}`
-                              : "Sin visitas completadas"}
-                          </span>
-                        </p>
+                          </p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-                      <div className="text-left text-xs tabular-nums sm:text-right">
+                      <div className="shrink-0 text-right text-xs tabular-nums sm:hidden">
                         <p className="m-0 text-base font-black italic text-brand-blue">
                           {formatMoney(client.totalSpentCents)}
                         </p>
                         <p className="m-0 text-brand-ink/60">
-                          {`${client.completedCount} visitas · ${client.noShowCount} no-show`}
+                          {`${client.completedCount} visitas${client.noShowCount > 0 ? ` · ${client.noShowCount} no-show` : ""}`}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+                      <div className="hidden text-right text-xs tabular-nums sm:block">
+                        <p className="m-0 text-base font-black italic text-brand-blue">
+                          {formatMoney(client.totalSpentCents)}
+                        </p>
+                        <p className="m-0 text-brand-ink/60">
+                          {`${client.completedCount} visitas${client.noShowCount > 0 ? ` · ${client.noShowCount} no-show` : ""}`}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                         <Button
                           variant="secondary"
                           size="sm"
+                          shape="xl"
                           loading={detailLoadingId === client.id}
                           onClick={() => void openDetail(client.id)}
-                          className="min-h-11 rounded-xl sm:min-h-9"
+                          className="min-h-11 sm:min-h-9"
                         >
                           Ver ficha
                         </Button>
                         <Button
                           variant={client.status === "ACTIVE" ? "danger" : "primary"}
                           size="sm"
+                          shape="xl"
                           loading={isBusy}
                           disabled={busyId !== null}
                           onClick={() => setConfirmToggle(client)}
-                          className="min-h-11 rounded-xl sm:min-h-9"
+                          className="min-h-11 sm:min-h-9"
                         >
                           {client.status === "ACTIVE" ? (
                             <UserX className="h-3.5 w-3.5" aria-hidden="true" />

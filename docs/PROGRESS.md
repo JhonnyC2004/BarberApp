@@ -1148,3 +1148,16 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `prettier`, `tsc --noEmit`, `eslint`, `vitest` y `vite build` en verde; `impeccable detect --json` con `0` hallazgos en los archivos `.tsx` tocados.
 - **Pendiente / siguiente:** Revisión visual de Fase 1 móvil y luego iniciar **Fase 2** de `docs/PLAN_UX_MOVIL_ADMIN_2026-12-27.md` (divulgación progresiva con secciones colapsables). Plan evolutivo futuro de negocio guardado en `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (sin alterar `docs/BACKLOG.md` hasta aprobar sprints).
 - **Decisiones nuevas:** ninguna ADR nueva.
+
+### 2026-12-30 — [Admin UX/UI móvil: Fases 2–4 completadas y aprobadas]
+- **Estado:** Hecho (plan `docs/PLAN_UX_MOVIL_ADMIN_2026-12-27.md` cerrado al 100 %)
+- **Hecho:**
+  - **Fase 2 (divulgación progresiva):** componente local `CollapsibleCard` en `MetricsPanelContent.tsx` (100 % CSP-safe, sin desajustes de hidratación) que colapsa las 6 secciones secundarias en móvil (`< sm`) con resumen en 1 línea (`En qué se gasta`, `Nuevos vs. Recurrentes`, `Top clientes`, `Top servicios`, `Rendimiento por barbero`, `Desglose de citas`) manteniéndolas siempre abiertas en escritorio (`sm+`). Cobertura SSR añadida en `MetricsPanel.test.tsx` y ajuste en `App.test.tsx`.
+  - **Fase 3 (simplificación móvil):**
+    - `AppointmentsPanel.tsx`: tarjetas sin prefijos redundantes (`Cliente:`/`Barbero:`), hora directa en vista diaria, precio alineado a la derecha y acciones en `grid-cols-2` (`min-h-11 sm:min-h-9`).
+    - `ClientsPanel.tsx`: subtítulo técnico oculto en móvil, 6 chips de segmento en una fila horizontal desplazable (`overflow-x-auto`), badge `Activo` redundante eliminado y acciones en `grid-cols-2`.
+    - `ExpensesPanel.tsx`: formulario `Registrar gasto` colapsable en móvil (`< sm`, se expande automáticamente al editar), 9 chips de categoría en fila horizontal desplazable y tarjetas con monto a la derecha y `Editar`/`Eliminar` en `grid-cols-2`.
+  - **Fase 4 (pulido táctil `>= 44 px` y consistencia):** auditoría completa en `StaffPanel.tsx`, `ServicesPanel.tsx`, `CalendarPanel.tsx`, `BlocksPanel.tsx` y últimos controles menores en `ClientsPanel`, `ExpensesPanel`, `MetricsPanelContent` y `AppointmentsPanel` (`min-h-11`, `shape="xl"`, encabezados en *sentence case*, bordes unificados `border-brand-control-border` y etiquetas en español).
+- **Pruebas:** `prettier`, `tsc --noEmit`, `eslint client server shared prisma`, `npm test` (`36/36` archivos, **`293/293`** pruebas), `npm run build:client` e `impeccable detect --json` (`0` hallazgos en `App.tsx` y los 11 archivos `.tsx` de `client/src/views/admin/`).
+- **Pendiente / siguiente:** elegir el siguiente frente de trabajo (p. ej. Fase A de fidelización en `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` o siguiente incremento de `docs/BACKLOG.md`).
+- **Decisiones nuevas:** ninguna ADR nueva.

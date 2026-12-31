@@ -1,5 +1,5 @@
-import { Copy, Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ChevronDown, Copy, Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import {
   EXPENSE_CATEGORIES,
   type ExpenseCategory,
@@ -36,7 +36,7 @@ export const EXPENSE_CATEGORY_META: Record<
 };
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55";
+  "min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-9";
 
 export interface ExpensesPanelProps {
   /** Mes inicial `YYYY-MM` al navegar desde el dashboard de métricas. */
@@ -57,6 +57,8 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
+  const formContainerId = useId();
+  const [formOpenMobile, setFormOpenMobile] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [category, setCategory] = useState<ExpenseCategory>("SUPPLIES");
   const [description, setDescription] = useState("");
@@ -110,6 +112,7 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
 
   function pick(item: ExpenseDto) {
     setEditingId(item.id);
+    setFormOpenMobile(true);
     setCategory(item.category);
     setDescription(item.description);
     setAmountRaw(formatCentsToUsdInput(item.amountCents));
@@ -210,7 +213,7 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex w-full flex-wrap items-center gap-2 pt-1 sm:w-auto">
             <label className="sr-only" htmlFor="expense-month-filter">
               Filtrar por mes
             </label>
@@ -223,14 +226,15 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
                   setMonth(event.target.value);
                 }
               }}
-              className="rounded-xl border border-brand-white/25 bg-brand-white/10 px-3 py-2 text-xs font-bold text-brand-white focus:outline-none focus:ring-2 focus:ring-brand-white/40"
+              className="min-h-11 flex-1 rounded-xl border border-brand-white/25 bg-brand-white/10 px-3 py-2 text-xs font-bold text-brand-white focus:outline-none focus:ring-2 focus:ring-brand-white/40 sm:min-h-9 sm:flex-initial"
             />
             <Button
               variant="secondary"
               size="sm"
+              shape="xl"
               loading={busy}
               onClick={() => void handleDuplicateMonth()}
-              className="rounded-xl"
+              className="min-h-11 sm:min-h-9"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               Duplicar mes anterior
@@ -239,16 +243,50 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
         </div>
       </Card>
 
-      {/* Formulario de alta/edición */}
-      <Card padding="md" className="space-y-4 rounded-2xl shadow-[var(--shadow-card)]">
-        <div className="flex items-center gap-2">
+      {/* Formulario de alta/edición: colapsable en móvil (`< sm`) para mostrar antes el listado */}
+      <Card
+        padding="none"
+        className="space-y-4 rounded-2xl p-3.5 shadow-[var(--shadow-card)] sm:p-5"
+      >
+        <div className="sm:hidden">
+          <button
+            type="button"
+            aria-expanded={formOpenMobile || editingId !== null}
+            aria-controls={formContainerId}
+            onClick={() => setFormOpenMobile((open) => !open)}
+            className="tactile-press flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+          >
+            <span className="flex items-center gap-2">
+              <ReceiptText className="h-5 w-5 text-brand-red" aria-hidden="true" />
+              <span className="text-base font-extrabold tracking-tight text-brand-ink">
+                {editingId ? "Editar gasto" : "Registrar gasto"}
+              </span>
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-surface text-brand-ink/70">
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-150 ${
+                  formOpenMobile || editingId !== null ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+        </div>
+
+        <div className="hidden items-center gap-2 sm:flex">
           <ReceiptText className="h-5 w-5 text-brand-red" aria-hidden="true" />
-          <h3 className="titular m-0 text-xl text-brand-ink">
+          <h3 className="m-0 text-lg font-extrabold tracking-tight text-brand-ink">
             {editingId ? "Editar gasto" : "Registrar gasto"}
           </h3>
         </div>
 
-        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(e) => void submit(e)}>
+        <form
+          id={formContainerId}
+          className={`${
+            formOpenMobile || editingId !== null ? "grid" : "hidden sm:grid"
+          } gap-3 sm:grid-cols-2 lg:grid-cols-4`}
+          onSubmit={(e) => void submit(e)}
+        >
           <label className="grid gap-1 text-sm font-medium text-brand-ink">
             <span>Categoría</span>
             <select
@@ -321,14 +359,21 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
               type="submit"
               variant="primary"
               size="md"
+              shape="xl"
               loading={busy}
-              className="w-full rounded-xl shadow-[var(--shadow-cta)] sm:w-auto"
+              className="min-h-11 w-full shadow-[var(--shadow-cta)] sm:min-h-10 sm:w-auto"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               {editingId ? "Guardar cambios" : "Guardar gasto"}
             </Button>
             {editingId && (
-              <Button variant="secondary" size="md" onClick={resetForm} className="rounded-xl">
+              <Button
+                variant="secondary"
+                size="md"
+                shape="xl"
+                onClick={resetForm}
+                className="min-h-11 w-full sm:min-h-10 sm:w-auto"
+              >
                 Cancelar
               </Button>
             )}
@@ -336,9 +381,9 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
         </form>
       </Card>
 
-      {/* Filtros de categoría */}
+      {/* Filtros de categoría: una sola fila desplazable en móvil, wrap en escritorio */}
       <div
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
         role="group"
         aria-label="Filtrar gastos por categoría"
       >
@@ -346,7 +391,7 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
           type="button"
           aria-pressed={categoryFilter === "ALL"}
           onClick={() => setCategoryFilter("ALL")}
-          className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+          className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
             categoryFilter === "ALL"
               ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
               : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
@@ -360,7 +405,7 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
             type="button"
             aria-pressed={categoryFilter === item}
             onClick={() => setCategoryFilter(item)}
-            className={`tactile-press inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
+            className={`tactile-press inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full border px-3 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue sm:min-h-8 ${
               categoryFilter === item
                 ? "border-brand-blue bg-brand-blue text-brand-white shadow-xs"
                 : "border-brand-control-border bg-brand-white text-brand-ink/75 hover:border-brand-ink/40 hover:text-brand-ink"
@@ -396,33 +441,39 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
             return (
               <li key={item.id}>
                 <Card
-                  padding="sm"
-                  className="rounded-2xl shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5"
+                  padding="none"
+                  className="rounded-2xl p-3.5 shadow-[var(--shadow-card)] transition-transform duration-150 hover:-translate-y-0.5 sm:p-4"
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                        <strong className="text-sm font-extrabold text-brand-ink">
-                          {item.description}
-                        </strong>
+                    <div className="flex items-start justify-between gap-2 sm:block">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                          <strong className="text-sm font-extrabold text-brand-ink">
+                            {item.description}
+                          </strong>
+                        </div>
+                        <p className="m-0 text-xs tabular-nums text-brand-ink/65">
+                          {item.expenseDate}
+                          {item.note ? ` · ${item.note}` : ""}
+                        </p>
                       </div>
-                      <p className="m-0 text-xs tabular-nums text-brand-ink/65">
-                        {item.expenseDate}
-                        {item.note ? ` · ${item.note}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 sm:justify-end">
-                      <span className="titular text-xl tabular-nums text-brand-red">
+                      <span className="titular shrink-0 text-lg tabular-nums text-brand-red sm:hidden">
                         {formatMoney(item.amountCents)}
                       </span>
-                      <div className="flex items-center gap-2">
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
+                      <span className="titular hidden text-xl tabular-nums text-brand-red sm:inline">
+                        {formatMoney(item.amountCents)}
+                      </span>
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                         <Button
                           variant="secondary"
                           size="sm"
+                          shape="xl"
                           disabled={busy}
                           onClick={() => pick(item)}
-                          className="rounded-xl"
+                          className="min-h-11 sm:min-h-9"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           Editar
@@ -430,9 +481,10 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
                         <Button
                           variant="danger"
                           size="sm"
+                          shape="xl"
                           disabled={busy}
                           onClick={() => setConfirmDelete(item)}
-                          className="rounded-xl"
+                          className="min-h-11 sm:min-h-9"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Eliminar
