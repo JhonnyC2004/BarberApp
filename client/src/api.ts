@@ -38,6 +38,7 @@ import type {
   UpdateCalendarExceptionRequest,
   UpdateExpenseRequest,
   UpdateServiceRequest,
+  UpdateUserCommissionRequest,
   UpdateUserStatusRequest,
   UserStatusDto,
 } from "../../shared/contracts";
@@ -284,6 +285,12 @@ export const api = {
     request<AdminUserResponse>(
       `/api/admin/users/${encodeURIComponent(id)}/status`,
       jsonBody("PATCH", { status } satisfies UpdateUserStatusRequest),
+    ),
+
+  updateBarberCommission: (id: string, commissionPercent: number | null) =>
+    request<AdminUserResponse>(
+      `/api/admin/users/${encodeURIComponent(id)}/commission`,
+      jsonBody("PATCH", { commissionPercent } satisfies UpdateUserCommissionRequest),
     ),
 
   adminServices: () => request<ServiceListResponse>("/api/admin/services"),

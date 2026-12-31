@@ -23,6 +23,7 @@ import {
   findUserAccount,
   listAdminClients,
   listAllUsers,
+  setBarberCommission,
   setUserStatus,
 } from "../users/queries.js";
 import { buildClientLoyaltySummary } from "./loyalty.js";
@@ -30,10 +31,12 @@ import {
   adminClientsQuerySchema,
   adminUserIdParamsSchema,
   adminUsersQuerySchema,
+  updateUserCommissionSchema,
   updateUserStatusSchema,
   type AdminClientsQuery,
   type AdminUserIdParams,
   type AdminUsersQuery,
+  type UpdateUserCommissionInput,
   type UpdateUserStatusInput,
 } from "./schemas.js";
 
@@ -144,6 +147,29 @@ export function createAdminUsersRouter(writeGuard: RequestHandler): Router {
         }
       }
 
+      const body: AdminUserResponse = { user };
+      res.status(200).json(body);
+    },
+  );
+
+  router.patch(
+    "/users/:id/commission",
+    writeGuard,
+    validateParams(adminUserIdParamsSchema),
+    validateBody(updateUserCommissionSchema),
+    async (req, res) => {
+      const { id } = res.locals.params as AdminUserIdParams;
+      const { commissionPercent } = req.body as UpdateUserCommissionInput;
+
+      const target = await findUserAccount(id);
+      if (!target) {
+        throw new ApiError(404, "NOT_FOUND", "Usuario no encontrado");
+      }
+      if (target.role !== "BARBER") {
+        throw new ApiError(400, "INVALID_ROLE", "La comisión solo aplica a cuentas BARBER");
+      }
+
+      const user = await setBarberCommission(id, commissionPercent);
       const body: AdminUserResponse = { user };
       res.status(200).json(body);
     },

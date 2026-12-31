@@ -8,6 +8,18 @@ export const updateUserStatusSchema = z
   })
   .strict();
 
+/** Comisión configurable por barbero: entero 0..100 o null para limpiar (Fase B). */
+export const updateUserCommissionSchema = z
+  .object({
+    commissionPercent: z
+      .number({ error: "Debe ser un número entero entre 0 y 100 o null" })
+      .int("Debe ser un número entero")
+      .min(0, "Mínimo 0%")
+      .max(100, "Máximo 100%")
+      .nullable(),
+  })
+  .strict();
+
 /** Ids reales son de Better Auth; se admite `-`/`_` para los tests de contrato. */
 export const adminUserIdParamsSchema = z
   .object({
@@ -34,6 +46,7 @@ export const adminClientsQuerySchema = z
   .strict();
 
 export type UpdateUserStatusInput = z.infer<typeof updateUserStatusSchema>;
+export type UpdateUserCommissionInput = z.infer<typeof updateUserCommissionSchema>;
 export type AdminUserIdParams = z.infer<typeof adminUserIdParamsSchema>;
 export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
 export type AdminClientsQuery = z.infer<typeof adminClientsQuerySchema>;

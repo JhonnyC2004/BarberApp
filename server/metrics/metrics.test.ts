@@ -783,3 +783,116 @@ describe("Clarify F11 — rangos reales de días en serie mensual y marca isFutu
     ]);
   });
 });
+
+describe("Fase B — Cierre de hoy y comisiones reales de barberos", () => {
+  it("calcula todayClosing cuando hoy está dentro del rango y calcula comisiones por barbero", () => {
+    const range = resolveMetricsRange("month", "2026-12-25", TZ);
+    const now = zonedDateTimeToUtc("2026-12-25", "13:00", TZ);
+
+    const metrics = computeMetrics({
+      range,
+      businessHours: BASE_HOURS,
+      exceptions: [],
+      activeBarbersCount: 2,
+      activeBarbers: [
+        { id: "b-1", name: "Barbero Uno" },
+        { id: "b-2", name: "Barbero Dos" },
+      ],
+      barberCommissions: {
+        "b-1": 50,
+        "b-2": null,
+      },
+      appointments: [
+        // Hoy: completada (cobrada)
+        {
+          clientId: "c-1",
+          barberId: "b-1",
+          barberName: "Barbero Uno",
+          startsAt: zonedDateTimeToUtc("2026-12-25", "09:00", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-25", "09:30", TZ),
+          status: "COMPLETED",
+          durationMin: 30,
+          priceCents: 1_500,
+        },
+        // Hoy: confirmada vencida (por cerrar)
+        {
+          clientId: "c-2",
+          barberId: "b-1",
+          barberName: "Barbero Uno",
+          startsAt: zonedDateTimeToUtc("2026-12-25", "11:00", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-25", "11:30", TZ),
+          status: "CONFIRMED",
+          durationMin: 30,
+          priceCents: 1_200,
+        },
+        // Hoy: confirmada futura (por atender)
+        {
+          clientId: "c-3",
+          barberId: "b-2",
+          barberName: "Barbero Dos",
+          startsAt: zonedDateTimeToUtc("2026-12-25", "15:00", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-25", "15:30", TZ),
+          status: "CONFIRMED",
+          durationMin: 30,
+          priceCents: 1_000,
+        },
+        // Hoy: no-show
+        {
+          clientId: "c-4",
+          barberId: "b-1",
+          barberName: "Barbero Uno",
+          startsAt: zonedDateTimeToUtc("2026-12-25", "10:00", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-25", "10:30", TZ),
+          status: "NO_SHOW",
+          durationMin: 30,
+          priceCents: 800,
+        },
+        // Otro día del mes (no entra en todayClosing, sí en comisión mensual)
+        {
+          clientId: "c-5",
+          barberId: "b-1",
+          barberName: "Barbero Uno",
+          startsAt: zonedDateTimeToUtc("2026-12-10", "10:00", TZ),
+          endsAt: zonedDateTimeToUtc("2026-12-10", "10:30", TZ),
+          status: "COMPLETED",
+          durationMin: 30,
+          priceCents: 2_500,
+        },
+      ],
+      now,
+      timeZone: TZ,
+    });
+
+    expect(metrics.todayClosing).toEqual({
+      date: "2026-12-25",
+      collectedCents: 1_500,
+      completedCount: 1,
+      pendingCloseCount: 1,
+      pendingCloseCents: 1_200,
+      upcomingCount: 1,
+      upcomingCents: 1_000,
+      noShowCount: 1,
+      noShowCents: 800,
+    });
+
+    const b1 = metrics.barberPerformance.find((b) => b.barberId === "b-1");
+    const b2 = metrics.barberPerformance.find((b) => b.barberId === "b-2");
+    expect(b1?.revenueCents).toBe(4_000);
+    expect(b1?.commissionPercent).toBe(50);
+    expect(b1?.estimatedCommissionCents).toBe(2_000);
+    expect(b2?.commissionPercent).toBeNull();
+    expect(b2?.estimatedCommissionCents).toBeNull();
+
+    // Rango pasado no debe emitir todayClosing
+    const pastMetrics = computeMetrics({
+      range: resolveMetricsRange("month", "2026-11-15", TZ),
+      businessHours: BASE_HOURS,
+      exceptions: [],
+      activeBarbersCount: 1,
+      appointments: [],
+      now,
+      timeZone: TZ,
+    });
+    expect(pastMetrics.todayClosing).toBeUndefined();
+  });
+});

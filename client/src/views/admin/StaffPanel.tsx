@@ -1,4 +1,4 @@
-import { ShieldCheck, UserCheck, Users, UserX } from "lucide-react";
+import { Percent, ShieldCheck, UserCheck, Users, UserX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AdminUserDto } from "../../../../shared/contracts";
 import { api } from "../../api";
@@ -26,12 +26,27 @@ export function StaffPanel({ adminId }: { adminId: string }) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [commissionInputs, setCommissionInputs] = useState<Record<string, string>>({});
+  const [commissionBusyId, setCommissionBusyId] = useState<string | null>(null);
   const [confirmToggle, setConfirmToggle] = useState<AdminUserDto | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      setUsers((await api.adminUsers("staff")).users);
+      const list = (await api.adminUsers("staff")).users;
+      setUsers(list);
+      setCommissionInputs(
+        Object.fromEntries(
+          list
+            .filter((user) => user.role === "BARBER")
+            .map((user) => [
+              user.id,
+              user.commissionPercent !== undefined && user.commissionPercent !== null
+                ? String(user.commissionPercent)
+                : "",
+            ]),
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -63,6 +78,40 @@ export function StaffPanel({ adminId }: { adminId: string }) {
       setNotice(noticeFromError(error, "No se pudo actualizar el estado"));
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function saveCommission(user: AdminUserDto) {
+    const raw = (commissionInputs[user.id] ?? "").trim();
+    let parsed: number | null = null;
+    if (raw !== "") {
+      const num = Number(raw);
+      if (!Number.isInteger(num) || num < 0 || num > 100) {
+        setNotice({
+          kind: "error",
+          text: `La comisión de ${user.name} debe ser un entero entre 0 y 100 (o vacío para quitarla).`,
+        });
+        return;
+      }
+      parsed = num;
+    }
+
+    setCommissionBusyId(user.id);
+    setNotice(null);
+    try {
+      await api.updateBarberCommission(user.id, parsed);
+      await reload();
+      setNotice({
+        kind: "success",
+        text:
+          parsed === null
+            ? `Comisión eliminada para ${user.name}.`
+            : `Comisión de ${user.name} guardada (${parsed}%).`,
+      });
+    } catch (error) {
+      setNotice(noticeFromError(error, "No se pudo guardar la comisión"));
+    } finally {
+      setCommissionBusyId(null);
     }
   }
 
@@ -150,7 +199,50 @@ export function StaffPanel({ adminId }: { adminId: string }) {
                     </div>
 
                     {!isSelf && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        {user.role === "BARBER" && (
+                          <div className="flex items-center gap-1.5">
+                            <label
+                              htmlFor={`commission-${user.id}`}
+                              className="sr-only"
+                            >{`Comisión porcentual de ${user.name}`}</label>
+                            <div className="relative flex items-center">
+                              <input
+                                id={`commission-${user.id}`}
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                max={100}
+                                step={1}
+                                placeholder="0–100"
+                                value={commissionInputs[user.id] ?? ""}
+                                onChange={(event) =>
+                                  setCommissionInputs((prev) => ({
+                                    ...prev,
+                                    [user.id]: event.target.value,
+                                  }))
+                                }
+                                disabled={commissionBusyId !== null}
+                                className="min-h-11 w-24 rounded-xl border border-brand-control-border bg-brand-white py-1.5 pl-3 pr-7 text-sm font-semibold tabular-nums text-brand-ink focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:opacity-55 sm:min-h-9"
+                              />
+                              <Percent
+                                className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-brand-ink/55"
+                                aria-hidden="true"
+                              />
+                            </div>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              shape="xl"
+                              loading={commissionBusyId === user.id}
+                              disabled={commissionBusyId !== null}
+                              onClick={() => void saveCommission(user)}
+                              className="min-h-11 shrink-0 sm:min-h-9"
+                            >
+                              Guardar %
+                            </Button>
+                          </div>
+                        )}
                         <Button
                           variant={user.status === "ACTIVE" ? "danger" : "primary"}
                           size="sm"

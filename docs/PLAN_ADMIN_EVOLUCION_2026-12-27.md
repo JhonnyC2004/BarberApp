@@ -70,7 +70,7 @@ Partiendo de los datos ya existentes (`Appointment`, `AppointmentService`, `Serv
 
 ---
 
-## 4. Fase B — Caja diaria y comisiones reales de barberos
+## 4. Fase B — Caja diaria y comisiones reales de barberos (Hecha y aprobada — 2026-12-30)
 
 ### 4.1 Resumen «Cierre de hoy»
 

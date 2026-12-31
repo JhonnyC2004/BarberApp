@@ -20,6 +20,11 @@ export interface MetricsPanelProps {
   onAnchorDateChange?: (date: string) => void;
   onOpenClients?: (initialTag?: ClientSegmentTag, clientId?: string) => void;
   onOpenExpenses?: (month?: string, category?: ExpenseCategory) => void;
+  onPrefillPayrollExpense?: (draft: {
+    barberName: string;
+    amountCents: number;
+    month: string;
+  }) => void;
   onOpenAppointments?: (options?: {
     pendingClose?: boolean;
     status?: AppointmentStatusDto;
@@ -37,6 +42,7 @@ export function MetricsPanel({
   onAnchorDateChange,
   onOpenClients,
   onOpenExpenses,
+  onPrefillPayrollExpense,
   onOpenAppointments,
 }: MetricsPanelProps = {}) {
   const [internalPeriod, setInternalPeriod] = useState<MetricsPeriod>("month");
@@ -97,6 +103,7 @@ export function MetricsPanel({
       onRefresh={() => void loadMetrics()}
       onOpenClients={onOpenClients}
       onOpenExpenses={onOpenExpenses}
+      onPrefillPayrollExpense={onPrefillPayrollExpense}
       onOpenAppointments={onOpenAppointments}
     />
   );

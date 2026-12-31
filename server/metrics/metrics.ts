@@ -8,6 +8,7 @@ import type {
   MetricsExpenseCategoryDto,
   MetricsPeriod,
   MetricsSeriesPointDto,
+  MetricsTodayClosingDto,
   MetricsTopClientDto,
   MetricsTopServiceDto,
   UserStatusDto,
@@ -198,8 +199,9 @@ export interface ComputeMetricsInput {
   exceptions: readonly MetricsCalendarExceptionInput[];
   appointments: readonly MetricsAppointmentInput[];
   activeBarbersCount: number;
-  // Extensiones M10 y Clarify (opcionales para retrocompatibilidad con tests U de INC-17).
+  // Extensiones M10, Clarify y Fase B (opcionales para retrocompatibilidad con tests U de INC-17).
   activeBarbers?: readonly MetricsActiveBarberInput[];
+  barberCommissions?: Readonly<Record<string, number | null>>;
   barberBlocks?: readonly MetricsBarberBlockInput[];
   timeZone?: string;
   now?: Date;
@@ -884,6 +886,9 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
         0,
         openMinutesPerBarber - (blockedMinutesByBarber.get(b.barberId) ?? 0),
       );
+      const commissionPercent = input.barberCommissions?.[b.barberId] ?? null;
+      const estimatedCommissionCents =
+        commissionPercent !== null ? Math.round((b.revenueCents * commissionPercent) / 100) : null;
       return {
         barberId: b.barberId,
         barberName: b.barberName,
@@ -895,6 +900,9 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
             ? Math.min(100, Math.max(0, round1((b.occupiedMinutes / barberAvailableMinutes) * 100)))
             : 0,
         active: b.active,
+        ...(input.barberCommissions !== undefined
+          ? { commissionPercent, estimatedCommissionCents }
+          : {}),
       };
     })
     .sort(
@@ -911,6 +919,56 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
   const series = seriesOrder
     .map((key) => seriesMap.get(key))
     .filter((item): item is MetricsSeriesPointDto => item !== undefined);
+
+  // Fase B — Resumen «Cierre de hoy» cuando el rango seleccionado incluye hoy.
+  let todayClosing: MetricsTodayClosingDto | undefined;
+  if (isNowInsideRange) {
+    let todayCollectedCents = 0;
+    let todayCompletedCount = 0;
+    let todayPendingCloseCount = 0;
+    let todayPendingCloseCents = 0;
+    let todayUpcomingCount = 0;
+    let todayUpcomingCents = 0;
+    let todayNoShowCount = 0;
+    let todayNoShowCents = 0;
+
+    for (const appt of input.appointments) {
+      if (!appt.startsAt) {
+        continue;
+      }
+      if (businessDateInTimeZone(appt.startsAt, timeZone) !== todayDate) {
+        continue;
+      }
+      if (appt.status === "COMPLETED") {
+        todayCompletedCount += 1;
+        todayCollectedCents += appt.priceCents;
+      } else if (appt.status === "CONFIRMED") {
+        const endsAtMs = appt.endsAt?.getTime() ?? appt.startsAt.getTime();
+        if (endsAtMs <= nowMs) {
+          todayPendingCloseCount += 1;
+          todayPendingCloseCents += appt.priceCents;
+        } else {
+          todayUpcomingCount += 1;
+          todayUpcomingCents += appt.priceCents;
+        }
+      } else if (appt.status === "NO_SHOW") {
+        todayNoShowCount += 1;
+        todayNoShowCents += appt.priceCents;
+      }
+    }
+
+    todayClosing = {
+      date: todayDate,
+      collectedCents: todayCollectedCents,
+      completedCount: todayCompletedCount,
+      pendingCloseCount: todayPendingCloseCount,
+      pendingCloseCents: todayPendingCloseCents,
+      upcomingCount: todayUpcomingCount,
+      upcomingCents: todayUpcomingCents,
+      noShowCount: todayNoShowCount,
+      noShowCents: todayNoShowCents,
+    };
+  }
 
   return {
     period: input.range.period,
@@ -952,5 +1010,6 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     pendingCloseRevenueCents,
     isPartialPeriod,
     ...(previousCompareLabel !== undefined ? { previousCompareLabel } : {}),
+    ...(todayClosing !== undefined ? { todayClosing } : {}),
   };
 }

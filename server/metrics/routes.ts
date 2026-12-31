@@ -11,7 +11,7 @@ import { findCalendarExceptionsInRange } from "../calendar/queries.js";
 import { findExpensesInRange } from "../expenses/queries.js";
 import type { AppConfig } from "../shared/config.js";
 import { validateQuery } from "../shared/validation.js";
-import { listActiveBarbers } from "../users/queries.js";
+import { listActiveBarbers, listBarberCommissions } from "../users/queries.js";
 import { computeMetrics, resolveMetricsRange, resolvePreviousComparisonRange } from "./metrics.js";
 import { metricsQuerySchema, type MetricsQuery } from "./schemas.js";
 
@@ -43,6 +43,7 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
         prevAppointments,
         exceptions,
         activeBarbers,
+        barberCommissions,
         barberBlocks,
         expenses,
         clientHistory,
@@ -51,6 +52,7 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
         findAppointmentsForMetrics(prevComparison.startsAt, prevComparison.endsAt),
         findCalendarExceptionsInRange(range.startDate, range.endDateExclusive),
         listActiveBarbers(),
+        listBarberCommissions(),
         findAllBarberBlocksInRange(range.startsAt, range.endsAt),
         findExpensesInRange(range.startDate, range.endDateExclusive),
         findAllAppointmentsForClientStats(),
@@ -73,6 +75,7 @@ export function createAdminMetricsRouter(options: AdminMetricsRouterOptions): Ro
         appointments,
         activeBarbersCount: activeBarbers.length,
         activeBarbers: activeBarbers.map((barber) => ({ id: barber.id, name: barber.name })),
+        barberCommissions,
         barberBlocks,
         timeZone: config.timezone,
         now,

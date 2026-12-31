@@ -279,6 +279,50 @@ describe("MetricsPanelContent (SSR de estados completos)", () => {
     expect(html).toContain("75% recurrentes · 20 clientes");
   });
 
+  it("renderiza Cierre de hoy y comisiones con acceso a Registrar en nómina (Fase B)", () => {
+    const html = renderContent({
+      onPrefillPayrollExpense: () => {},
+      metrics: makeMetrics({
+        todayClosing: {
+          date: "2026-12-25",
+          collectedCents: 4_500,
+          completedCount: 3,
+          pendingCloseCount: 1,
+          pendingCloseCents: 1_200,
+          upcomingCount: 2,
+          upcomingCents: 2_800,
+          noShowCount: 1,
+          noShowCents: 1_000,
+        },
+        barberPerformance: [
+          {
+            barberId: "b-1",
+            barberName: "Barbero Uno",
+            completedCount: 12,
+            noShowCount: 0,
+            revenueCents: 50_000,
+            occupancyPercent: 60,
+            active: true,
+            commissionPercent: 45,
+            estimatedCommissionCents: 22_500,
+          },
+        ],
+      }),
+    });
+
+    expect(html).toContain("Cierre de hoy");
+    expect(html).toContain("Cobrado hoy");
+    expect(html).toContain("$45,00");
+    expect(html).toContain("Por cerrar");
+    expect(html).toContain("Por atender");
+    expect(html).toContain("No-show hoy");
+    expect(html).toContain("Comisión (45%)");
+    expect(html).toContain("$225,00");
+    expect(html).toContain("Registrar en nómina");
+    expect(html).not.toMatch(/\sstyle=/i);
+    expect(html).not.toMatch(/orange|amber/i);
+  });
+
   it("adapta el selector de referencia a type=date en semana, type=month en mes y <select> en año", () => {
     const weekHtml = renderContent({
       period: "week",

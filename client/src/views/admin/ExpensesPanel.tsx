@@ -38,14 +38,29 @@ export const EXPENSE_CATEGORY_META: Record<
 const INPUT_CLASS =
   "min-h-11 w-full rounded-xl border border-brand-control-border bg-brand-white px-3 py-2 text-sm text-brand-ink placeholder:text-brand-ink/60 focus:border-brand-blue focus:outline-none focus:ring-2 focus:ring-brand-blue/20 disabled:cursor-not-allowed disabled:opacity-55 sm:min-h-9";
 
+export interface ExpenseDraft {
+  category: ExpenseCategory;
+  description: string;
+  amountCents: number;
+}
+
 export interface ExpensesPanelProps {
   /** Mes inicial `YYYY-MM` al navegar desde el dashboard de métricas. */
   initialMonth?: string;
   /** Categoría inicial para prefiltrar el listado de gastos. */
   initialCategory?: ExpenseCategory | "ALL";
+  /** Borrador prellenado (p. ej. desde «Registrar en nómina» en Fase B); el admin siempre confirma. */
+  initialDraft?: ExpenseDraft | null;
+  /** Callback opcional una vez aplicado `initialDraft`. */
+  onDraftConsumed?: () => void;
 }
 
-export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelProps) {
+export function ExpensesPanel({
+  initialMonth,
+  initialCategory,
+  initialDraft,
+  onDraftConsumed,
+}: ExpensesPanelProps) {
   const initialDate = toBusinessDate(new Date());
   const [month, setMonth] = useState<string>(() => initialMonth || initialDate.slice(0, 7));
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | "ALL">(
@@ -93,6 +108,23 @@ export function ExpensesPanel({ initialMonth, initialCategory }: ExpensesPanelPr
       setCategoryFilter(initialCategory);
     }
   }, [initialCategory]);
+
+  useEffect(() => {
+    if (!initialDraft) {
+      return;
+    }
+    setEditingId(null);
+    setCategory(initialDraft.category);
+    setDescription(initialDraft.description);
+    setAmountRaw(formatCentsToUsdInput(initialDraft.amountCents));
+    setAmountError(null);
+    setFormOpenMobile(true);
+    setNotice({
+      kind: "success",
+      text: "Borrador de nómina prellenado. Revisa el monto y guarda para confirmar.",
+    });
+    onDraftConsumed?.();
+  }, [initialDraft, onDraftConsumed]);
 
   useEffect(() => {
     reload().catch((error: unknown) => {

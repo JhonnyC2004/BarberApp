@@ -176,13 +176,15 @@ export interface ReassignAppointmentRequest {
 export const USER_STATUSES = ["ACTIVE", "INACTIVE"] as const;
 export type UserStatusDto = (typeof USER_STATUSES)[number];
 
-/** Módulo admin (INC-14): nunca expone email ni credenciales. */
+/** Módulo admin (INC-14 / Fase B): nunca expone email ni credenciales. */
 export interface AdminUserDto {
   id: string;
   username: string | null;
   name: string;
   role: AppRole;
   status: UserStatusDto;
+  /** Porcentaje de comisión configurable para barberos (`0..100` o `null`). */
+  commissionPercent?: number | null;
 }
 
 export interface AdminUserListResponse {
@@ -195,6 +197,10 @@ export interface AdminUserResponse {
 
 export interface UpdateUserStatusRequest {
   status: UserStatusDto;
+}
+
+export interface UpdateUserCommissionRequest {
+  commissionPercent: number | null;
 }
 
 /** Módulo clientes exclusivo ADMIN (INC-25): teléfono solo visible aquí, nunca en logs. */
@@ -337,6 +343,23 @@ export interface MetricsBarberPerformanceDto {
   occupancyPercent: number;
   /** `true` para barberos activos; `false` para históricos con citas en el rango (`F3`). */
   active?: boolean;
+  /** Comisión configurada del barbero (`0..100` o `null` si aún no se configura, Fase B). */
+  commissionPercent?: number | null;
+  /** Comisión estimada en centavos sobre `revenueCents` (`null` si no hay comisión configurada). */
+  estimatedCommissionCents?: number | null;
+}
+
+/** Resumen operativo «Cierre de hoy» cuando el rango activo incluye la fecha actual (Fase B). */
+export interface MetricsTodayClosingDto {
+  date: string;
+  collectedCents: number;
+  completedCount: number;
+  pendingCloseCount: number;
+  pendingCloseCents: number;
+  upcomingCount: number;
+  upcomingCents: number;
+  noShowCount: number;
+  noShowCents: number;
 }
 
 export interface MetricsTopClientDto {
@@ -391,11 +414,12 @@ export interface AdminMetricsDto {
   topServices: MetricsTopServiceDto[];
   barberPerformance: MetricsBarberPerformanceDto[];
   series: MetricsSeriesPointDto[];
-  // Clarify / analítica honesta (`F5`, `F7`).
+  // Clarify / analítica honesta (`F5`, `F7`) + Fase B («Cierre de hoy»).
   pendingCloseCount?: number;
   pendingCloseRevenueCents?: number;
   isPartialPeriod?: boolean;
   previousCompareLabel?: string;
+  todayClosing?: MetricsTodayClosingDto;
 }
 
 export interface AdminMetricsResponse {

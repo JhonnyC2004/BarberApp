@@ -108,7 +108,14 @@ describe("backend mínimo de staff (INC-14/D1)", () => {
       role: "BARBER",
       status: "ACTIVE",
     });
-    expect(Object.keys(found).sort()).toEqual(["id", "name", "role", "status", "username"]);
+    expect(Object.keys(found).sort()).toEqual([
+      "commissionPercent",
+      "id",
+      "name",
+      "role",
+      "status",
+      "username",
+    ]);
     expect(found.email).toBeUndefined();
     expect(found.banned).toBeUndefined();
   });
@@ -277,5 +284,53 @@ describe("backend mínimo de staff (INC-14/D1)", () => {
           .send({ identifier: clientUser.username, password: PASSWORD })
       ).status,
     ).toBe(200);
+  });
+
+  it("configura y limpia la comisión porcentual solo para barberos y exige rol ADMIN (Fase B)", async () => {
+    const barberPath = `/api/admin/users/${barberUser.id}/commission`;
+    const clientPath = `/api/admin/users/${clientUser.id}/commission`;
+
+    // Tests previos revocaron las sesiones de `client` y `barber`; re-autenticamos para probar RBAC 403 real.
+    await client
+      .post("/api/login")
+      .set("Origin", ORIGIN)
+      .send({ identifier: clientUser.username, password: PASSWORD });
+    await barber
+      .post("/api/login")
+      .set("Origin", ORIGIN)
+      .send({ identifier: barberUser.username, password: PASSWORD });
+
+    // RBAC: anónimo (401), cliente (403) y barbero (403) no pueden modificar comisiones
+    expect(
+      (await request(app).patch(barberPath).set("Origin", ORIGIN).send({ commissionPercent: 45 }))
+        .status,
+    ).toBe(401);
+    expect(
+      (await client.patch(barberPath).set("Origin", ORIGIN).send({ commissionPercent: 45 })).status,
+    ).toBe(403);
+    expect(
+      (await barber.patch(barberPath).set("Origin", ORIGIN).send({ commissionPercent: 45 })).status,
+    ).toBe(403);
+
+    // Solo aplica a cuentas BARBER
+    expect(
+      (await admin.patch(clientPath).set("Origin", ORIGIN).send({ commissionPercent: 45 })).status,
+    ).toBe(400);
+
+    // Guarda 45% en BD y devuelve en DTO
+    const updated = await admin
+      .patch(barberPath)
+      .set("Origin", ORIGIN)
+      .send({ commissionPercent: 45 });
+    expect(updated.status).toBe(200);
+    expect(updated.body.user.commissionPercent).toBe(45);
+
+    // Limpia comisión a null
+    const cleared = await admin
+      .patch(barberPath)
+      .set("Origin", ORIGIN)
+      .send({ commissionPercent: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.user.commissionPercent).toBeNull();
   });
 });

@@ -1171,3 +1171,14 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `npm test` (`38/38` archivos, **`300/300`** tests, incluyendo `loyalty.test.ts` y `clientPromo.test.ts`), integración contra PostgreSQL (`admin.int.test.ts` 8/8, `metrics.int.test.ts` 4/4), `tsc`, `eslint`, `build:server`, `build:client` e `impeccable detect` (`0` hallazgos).
 - **Pendiente / siguiente:** **Fase B** de `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (resumen «Cierre de hoy» + calculadora de comisiones por barbero con prellenado en `Gastos`).
 - **Decisiones nuevas:** ninguna ADR nueva.
+
+### 2026-12-30 — [Evolución Admin — Fase B: caja diaria («Cierre de hoy») y comisiones]
+- **Estado:** Hecho (aprobado; inicio inmediato de Fase C)
+- **Hecho:**
+  - Migración Prisma `20261230230000_barber_commission` (`users.commission_percent` nullable con `CHECK 0..100`) aplicada en BD y cliente regenerado.
+  - Endpoint `PATCH /api/admin/users/:id/commission` (`ADMIN` exclusivo, `updateUserCommissionSchema`, valida rol `BARBER`), expuesto en `client/src/api.ts` y editable desde `StaffPanel.tsx` (`Guardar %`).
+  - `server/metrics/metrics.ts` + `routes.ts`: agrega `todayClosing` (`Cobrado hoy`, `Por cerrar`, `Por atender`, `No-show hoy`) cuando hoy cae en el rango activo, y `commissionPercent` / `estimatedCommissionCents` por barbero en `barberPerformance`.
+  - UI en `MetricsPanelContent.tsx`, `AdminPanel.tsx` y `ExpensesPanel.tsx`: tarjeta «Cierre de hoy» (`2×2` móvil / `4` cols escritorio) con acceso rápido a Agenda, y bloque de comisión por barbero con botón «Registrar en nómina» que prellena `Gastos` (`PAYROLL`) para confirmación manual.
+- **Pruebas:** `npm test` (`38/38` archivos, **`303/303`** tests), integración contra PostgreSQL (`admin.int.test.ts` 9/9, `metrics.int.test.ts` 4/4), `tsc`, `eslint`, `build:server`, `build:client` e `impeccable detect` (`0` hallazgos).
+- **Pendiente / siguiente:** **Fase C** de `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (mapa de horas pico y huecos muertos).
+- **Decisiones nuevas:** ninguna ADR nueva.

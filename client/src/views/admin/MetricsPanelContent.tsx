@@ -255,6 +255,11 @@ export interface MetricsPanelContentProps {
   onRefresh: () => void;
   onOpenClients?: (initialTag?: ClientSegmentTag, clientId?: string) => void;
   onOpenExpenses?: (month?: string, category?: ExpenseCategory) => void;
+  onPrefillPayrollExpense?: (draft: {
+    barberName: string;
+    amountCents: number;
+    month: string;
+  }) => void;
   onOpenAppointments?: (options?: {
     pendingClose?: boolean;
     status?: AppointmentStatusDto;
@@ -275,6 +280,7 @@ export function MetricsPanelContent({
   onRefresh,
   onOpenClients,
   onOpenExpenses,
+  onPrefillPayrollExpense,
   onOpenAppointments,
 }: MetricsPanelContentProps) {
   const periodLabelId = useId();
@@ -528,6 +534,92 @@ export function MetricsPanelContent({
           aria-busy={loading || undefined}
           className={`space-y-4 transition-opacity duration-150 ${loading ? "opacity-60" : ""}`}
         >
+          {/* Resumen «Cierre de hoy» cuando el rango activo incluye hoy (Fase B) */}
+          {metrics.todayClosing && (
+            <Card
+              padding="none"
+              radius="2xl"
+              elevation="none"
+              className="space-y-3 border-brand-border bg-brand-white p-3.5 sm:p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="m-0 text-sm font-extrabold uppercase tracking-wider text-brand-ink">
+                  Cierre de hoy
+                </h4>
+                <span className="text-xs font-medium tabular-nums text-brand-ink/65">
+                  {metrics.todayClosing.date}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                <div className="rounded-xl border border-brand-border bg-brand-surface p-3">
+                  <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-brand-ink/65">
+                    Cobrado hoy
+                  </p>
+                  <p className="titular m-0 mt-1 text-xl tabular-nums text-brand-blue">
+                    {formatMoney(metrics.todayClosing.collectedCents)}
+                  </p>
+                  <p className="m-0 mt-0.5 text-[11px] tabular-nums text-brand-ink/65">
+                    {plural(metrics.todayClosing.completedCount, "cita cerrada", "citas cerradas")}
+                  </p>
+                </div>
+
+                <div
+                  className={`rounded-xl border p-3 ${
+                    metrics.todayClosing.pendingCloseCount > 0
+                      ? "border-brand-blue/60 bg-brand-blue/5"
+                      : "border-brand-border bg-brand-surface"
+                  }`}
+                >
+                  <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-brand-blue-dark">
+                    Por cerrar
+                  </p>
+                  <p className="titular m-0 mt-1 text-xl tabular-nums text-brand-ink">
+                    {formatMoney(metrics.todayClosing.pendingCloseCents)}
+                  </p>
+                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] tabular-nums text-brand-ink/70">
+                    <span>
+                      {plural(metrics.todayClosing.pendingCloseCount, "vencida", "vencidas")}
+                    </span>
+                    {metrics.todayClosing.pendingCloseCount > 0 && onOpenAppointments && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAppointments({ pendingClose: true })}
+                        className={`cursor-pointer border-0 bg-transparent p-0 text-[11px] font-bold text-brand-blue underline underline-offset-2 hover:text-brand-blue-dark ${FOCUS_RING}`}
+                      >
+                        Cerrar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-brand-border bg-brand-surface p-3">
+                  <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-brand-ink/65">
+                    Por atender
+                  </p>
+                  <p className="titular m-0 mt-1 text-xl tabular-nums text-brand-ink">
+                    {formatMoney(metrics.todayClosing.upcomingCents)}
+                  </p>
+                  <p className="m-0 mt-0.5 text-[11px] tabular-nums text-brand-ink/65">
+                    {plural(metrics.todayClosing.upcomingCount, "cita futura", "citas futuras")}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-brand-border bg-brand-surface p-3">
+                  <p className="m-0 text-[11px] font-bold uppercase tracking-wider text-brand-red-dark">
+                    No-show hoy
+                  </p>
+                  <p className="titular m-0 mt-1 text-xl tabular-nums text-brand-red">
+                    {formatMoney(metrics.todayClosing.noShowCents)}
+                  </p>
+                  <p className="m-0 mt-0.5 text-[11px] tabular-nums text-brand-ink/65">
+                    {plural(metrics.todayClosing.noShowCount, "inasistencia", "inasistencias")}
+                  </p>
+                </div>
+              </div>
+            </Card>
+          )}
+
           {/* Bloque operativo independiente del filtro de periodo: «Atención hoy» (`F5`, `F2`, `F15`, `F22`) */}
           {showAttentionToday && (
             <Card
@@ -1127,6 +1219,38 @@ export function MetricsPanelContent({
                         delayIdx={idx}
                       />
                     </div>
+                    {barber.commissionPercent !== undefined &&
+                      barber.commissionPercent !== null && (
+                        <div className="space-y-2 rounded-xl border border-brand-border bg-brand-surface p-2.5">
+                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="font-semibold text-brand-ink/70">
+                              {`Comisión (${barber.commissionPercent}%)`}
+                            </span>
+                            <span className="font-black italic tabular-nums text-brand-ink">
+                              {formatMoney(barber.estimatedCommissionCents ?? 0)}
+                            </span>
+                          </div>
+                          {onPrefillPayrollExpense &&
+                            (barber.estimatedCommissionCents ?? 0) > 0 && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                shape="xl"
+                                fullWidth
+                                onClick={() =>
+                                  onPrefillPayrollExpense({
+                                    barberName: barber.barberName,
+                                    amountCents: barber.estimatedCommissionCents ?? 0,
+                                    month: activeMonth,
+                                  })
+                                }
+                                className="min-h-11 sm:min-h-8"
+                              >
+                                Registrar en nómina
+                              </Button>
+                            )}
+                        </div>
+                      )}
                   </li>
                 ))}
               </ul>

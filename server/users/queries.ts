@@ -13,6 +13,7 @@ type AdminUserFields = {
   name: string;
   role: Role;
   status: UserStatus;
+  commissionPercent: number | null;
 };
 
 const adminUserSelect = {
@@ -21,6 +22,7 @@ const adminUserSelect = {
   name: true,
   role: true,
   status: true,
+  commissionPercent: true,
 } as const;
 
 function toStatusDto(status: UserStatus): UserStatusDto {
@@ -44,6 +46,7 @@ function toAdminUserDto(user: AdminUserFields): AdminUserDto {
     name: user.name,
     role: toRoleDto(user.role),
     status: toStatusDto(user.status),
+    ...(user.role === Role.BARBER ? { commissionPercent: user.commissionPercent ?? null } : {}),
   };
 }
 
@@ -160,15 +163,15 @@ export async function findAdminClient(id: string): Promise<AdminClientRecord | n
 
 export async function findUserAccount(
   id: string,
-): Promise<{ id: string; status: UserStatusDto } | null> {
+): Promise<{ id: string; role: AppRole; status: UserStatusDto } | null> {
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, status: true },
+    select: { id: true, role: true, status: true },
   });
   if (!user) {
     return null;
   }
-  return { id: user.id, status: toStatusDto(user.status) };
+  return { id: user.id, role: toRoleDto(user.role), status: toStatusDto(user.status) };
 }
 
 export async function setUserStatus(id: string, status: UserStatusDto): Promise<AdminUserDto> {
@@ -178,4 +181,26 @@ export async function setUserStatus(id: string, status: UserStatusDto): Promise<
     select: adminUserSelect,
   });
   return toAdminUserDto(user);
+}
+
+/** Configura el porcentaje de comisión (`0..100` o `null`) de un barbero (Fase B). */
+export async function setBarberCommission(
+  id: string,
+  commissionPercent: number | null,
+): Promise<AdminUserDto> {
+  const user = await prisma.user.update({
+    where: { id },
+    data: { commissionPercent },
+    select: adminUserSelect,
+  });
+  return toAdminUserDto(user);
+}
+
+/** Mapa público `barberId -> commissionPercent` para el módulo de métricas (AGENTS §6). */
+export async function listBarberCommissions(): Promise<Record<string, number | null>> {
+  const barbers = await prisma.user.findMany({
+    where: { role: Role.BARBER },
+    select: { id: true, commissionPercent: true },
+  });
+  return Object.fromEntries(barbers.map((barber) => [barber.id, barber.commissionPercent ?? null]));
 }

@@ -23,7 +23,7 @@ import { AppointmentsPanel } from "./AppointmentsPanel";
 import { BlocksPanel } from "./BlocksPanel";
 import { CalendarPanel } from "./CalendarPanel";
 import { ClientsPanel } from "./ClientsPanel";
-import { ExpensesPanel } from "./ExpensesPanel";
+import { ExpensesPanel, type ExpenseDraft } from "./ExpensesPanel";
 import { MetricsPanel } from "./MetricsPanel";
 import { FOCUS_RING } from "./metricsFormat";
 import { ServicesPanel } from "./ServicesPanel";
@@ -101,6 +101,7 @@ export function AdminPanel({ adminId }: { adminId: string }) {
   const [expensesInitialCategory, setExpensesInitialCategory] = useState<ExpenseCategory | "ALL">(
     "ALL",
   );
+  const [expensesInitialDraft, setExpensesInitialDraft] = useState<ExpenseDraft | null>(null);
   const [appointmentsInitialPendingClose, setAppointmentsInitialPendingClose] = useState(false);
   const [appointmentsInitialStatus, setAppointmentsInitialStatus] = useState<
     AppointmentStatusDto | ""
@@ -129,6 +130,7 @@ export function AdminPanel({ adminId }: { adminId: string }) {
     } else if (id === "expenses") {
       setExpensesInitialMonth(undefined);
       setExpensesInitialCategory("ALL");
+      setExpensesInitialDraft(null);
     } else if (id === "appointments") {
       setAppointmentsInitialPendingClose(false);
       setAppointmentsInitialStatus("");
@@ -239,6 +241,17 @@ export function AdminPanel({ adminId }: { adminId: string }) {
                 onOpenExpenses={(month, category) => {
                   setExpensesInitialMonth(month);
                   setExpensesInitialCategory(category ?? "ALL");
+                  setExpensesInitialDraft(null);
+                  setTab("expenses");
+                }}
+                onPrefillPayrollExpense={({ barberName, amountCents, month }) => {
+                  setExpensesInitialMonth(month);
+                  setExpensesInitialCategory("PAYROLL");
+                  setExpensesInitialDraft({
+                    category: "PAYROLL",
+                    description: `Comisión ${barberName} · ${month}`,
+                    amountCents,
+                  });
                   setTab("expenses");
                 }}
                 onOpenAppointments={(opts) => {
@@ -266,6 +279,8 @@ export function AdminPanel({ adminId }: { adminId: string }) {
               <ExpensesPanel
                 initialMonth={expensesInitialMonth}
                 initialCategory={expensesInitialCategory}
+                initialDraft={expensesInitialDraft}
+                onDraftConsumed={() => setExpensesInitialDraft(null)}
               />
             )}
             {tab === "schedule" && (
