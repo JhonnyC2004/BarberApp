@@ -25,7 +25,27 @@ import {
 } from "../calendar/calendar.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const AT_RISK_DAYS_MS = 30 * DAY_MS;
+export const AT_RISK_DAYS = 30;
+export const AT_RISK_DAYS_MS = AT_RISK_DAYS * DAY_MS;
+export const CADENCE_OVERDUE_FACTOR = 1.3;
+export const MIN_CADENCE_THRESHOLD_DAYS = 7;
+
+/**
+ * Calcula el promedio entero de días entre visitas `COMPLETED` (>= 2 visitas).
+ * Retorna `null` si hay menos de 2 visitas completadas.
+ */
+export function computeAvgDaysBetweenVisits(
+  completedTimestampsMs: readonly number[],
+): number | null {
+  if (completedTimestampsMs.length < 2) {
+    return null;
+  }
+  const sorted = [...completedTimestampsMs].sort((a, b) => a - b);
+  const first = sorted[0]!;
+  const last = sorted[sorted.length - 1]!;
+  const avgDays = (last - first) / ((sorted.length - 1) * DAY_MS);
+  return Math.max(1, Math.round(avgDays));
+}
 
 const DAY_SHORT_LABELS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const;
 const MONTH_SHORT_LABELS = [
@@ -64,22 +84,32 @@ export interface IsAtRiskClientInput {
   lastCompletedMs: number | null;
   hasUpcoming: boolean;
   nowMs: number;
+  /** Cadencia personal promedio en días (`>= 2` visitas); si es `null`, usa el umbral base de 30 días. */
+  avgDaysBetweenVisits?: number | null;
 }
 
 /**
- * Regla única compartida con `ClientsPanel` (`F2`):
- * solo cuentas `ACTIVE` con rol `CLIENT`, al menos una cita `COMPLETED` hace > 30 días
- * y sin cita `CONFIRMED` futura califican como `AT_RISK`.
+ * Regla única compartida con `ClientsPanel` (`F2` + Fase A):
+ * solo cuentas `ACTIVE` con rol `CLIENT`, al menos una cita `COMPLETED` y sin cita
+ * `CONFIRMED` futura califican como `AT_RISK` cuando superan su cadencia personal
+ * (`avgDaysBetweenVisits * 1.3`, mínimo 7 d) o el umbral base de 30 días si tienen < 2 visitas.
  */
 export function isAtRiskClient(input: IsAtRiskClientInput): boolean {
-  return (
-    input.status === "ACTIVE" &&
-    input.role === "CLIENT" &&
-    input.hasCompleted &&
-    !input.hasUpcoming &&
-    input.lastCompletedMs !== null &&
-    input.nowMs - input.lastCompletedMs > AT_RISK_DAYS_MS
-  );
+  if (
+    input.status !== "ACTIVE" ||
+    input.role !== "CLIENT" ||
+    !input.hasCompleted ||
+    input.hasUpcoming ||
+    input.lastCompletedMs === null
+  ) {
+    return false;
+  }
+  const thresholdMs =
+    input.avgDaysBetweenVisits !== undefined && input.avgDaysBetweenVisits !== null
+      ? Math.max(MIN_CADENCE_THRESHOLD_DAYS, input.avgDaysBetweenVisits * CADENCE_OVERDUE_FACTOR) *
+        DAY_MS
+      : AT_RISK_DAYS_MS;
+  return input.nowMs - input.lastCompletedMs > thresholdMs;
 }
 
 export interface MetricsRange {
@@ -760,6 +790,7 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
     const firstNonCancelled = new Map<string, number>();
     const inRangeHistoryCount = new Map<string, number>();
     const lastCompleted = new Map<string, { name: string; ms: number }>();
+    const completedTimestamps = new Map<string, number[]>();
     const upcomingClients = new Set<string>();
     const clientMeta = new Map<
       string,
@@ -789,6 +820,9 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
         if (!prev || ms > prev.ms) {
           lastCompleted.set(row.clientId, { name: row.clientName, ms });
         }
+        const tsList = completedTimestamps.get(row.clientId) ?? [];
+        tsList.push(ms);
+        completedTimestamps.set(row.clientId, tsList);
       } else if (row.status === "CONFIRMED" && ms >= nowMs) {
         upcomingClients.add(row.clientId);
       }
@@ -811,6 +845,9 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
 
     for (const [clientId, info] of lastCompleted.entries()) {
       const meta = clientMeta.get(clientId);
+      const avgDaysBetweenVisits = computeAvgDaysBetweenVisits(
+        completedTimestamps.get(clientId) ?? [],
+      );
       if (
         isAtRiskClient({
           status: meta?.status ?? "ACTIVE",
@@ -819,6 +856,7 @@ export function computeMetrics(input: ComputeMetricsInput): AdminMetricsDto {
           lastCompletedMs: info.ms,
           hasUpcoming: upcomingClients.has(clientId),
           nowMs,
+          avgDaysBetweenVisits,
         })
       ) {
         atRiskClients.push({

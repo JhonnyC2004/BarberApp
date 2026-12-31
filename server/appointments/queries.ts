@@ -362,7 +362,7 @@ export async function findAppointmentsForMetrics(
   }));
 }
 
-/** Resumen de citas por cliente para `ClientsPanel` y analítica de retención (INC-25/28 / F2). */
+/** Resumen de citas por cliente para `ClientsPanel` y analítica de retención (INC-25/28 / Fase A). */
 export interface ClientAppointmentAggregateRow {
   clientId: string;
   clientName: string;
@@ -372,6 +372,10 @@ export interface ClientAppointmentAggregateRow {
   status: AppointmentStatus;
   startsAt: Date;
   priceCents: number;
+  barberId?: string;
+  barberName?: string;
+  serviceName?: string;
+  serviceCount?: number;
 }
 
 export async function findAllAppointmentsForClientStats(
@@ -382,22 +386,43 @@ export async function findAllAppointmentsForClientStats(
     where: clientIds ? { clientId: { in: clientIds } } : undefined,
     select: {
       clientId: true,
+      barberId: true,
       status: true,
       startsAt: true,
       priceCents: true,
       client: { select: { name: true, status: true, role: true, phone: true } },
+      barber: { select: { name: true } },
+      service: { select: { name: true } },
+      items: {
+        select: {
+          service: { select: { name: true } },
+        },
+        orderBy: [{ service: { name: "asc" } }, { serviceId: "asc" }],
+      },
     },
   });
-  return rows.map((row) => ({
-    clientId: row.clientId,
-    clientName: row.client.name,
-    clientStatus: row.client.status,
-    clientRole: row.client.role,
-    clientPhone: row.client.phone ?? null,
-    status: row.status,
-    startsAt: row.startsAt,
-    priceCents: row.priceCents,
-  }));
+  return rows.map((row) => {
+    const serviceCount = row.items.length > 0 ? row.items.length : 1;
+    const serviceName =
+      row.items.length > 1
+        ? row.items.map((item) => item.service.name).join(" + ")
+        : (row.items[0]?.service.name ?? row.service.name);
+
+    return {
+      clientId: row.clientId,
+      clientName: row.client.name,
+      clientStatus: row.client.status,
+      clientRole: row.client.role,
+      clientPhone: row.client.phone ?? null,
+      status: row.status,
+      startsAt: row.startsAt,
+      priceCents: row.priceCents,
+      barberId: row.barberId,
+      barberName: row.barber.name,
+      serviceName,
+      serviceCount,
+    };
+  });
 }
 
 export async function findRecentAppointmentsForClient(

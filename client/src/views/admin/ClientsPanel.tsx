@@ -1,4 +1,14 @@
-import { Phone, Search, UserCheck, UserRound, UserX } from "lucide-react";
+import {
+  Clock,
+  MessageCircle,
+  Phone,
+  Scissors,
+  Search,
+  Sparkles,
+  UserCheck,
+  UserRound,
+  UserX,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AdminClientDetailDto,
@@ -8,7 +18,7 @@ import type {
   UserStatusDto,
 } from "../../../../shared/contracts";
 import { api } from "../../api";
-import { barberInitials } from "../../booking";
+import { barberInitials, getShopConfig } from "../../booking";
 import {
   Alert,
   Badge,
@@ -20,6 +30,12 @@ import {
 } from "../../components/ui";
 import { noticeFromError, type Notice } from "../../errors";
 import { formatDate, formatDateTime, formatMoney } from "../../format";
+import {
+  buildClientPromoTemplates,
+  buildRecommendedWhatsAppUrl,
+  formatClientCadenceLabel,
+} from "./clientPromo";
+import { FOCUS_RING } from "./metricsFormat";
 
 const TAG_META: Record<ClientSegmentTag, { label: string; variant: BadgeVariant }> = {
   VIP: { label: "VIP", variant: "dark" },
@@ -35,17 +51,29 @@ const USER_STATUS_LABELS: Record<UserStatusDto, string> = {
   INACTIVE: "Inactivo",
 };
 
+type ClientFilterOption = ClientSegmentTag | "ALL" | "SINGLE_SERVICE" | "ONE_VISIT";
+
 const SEGMENT_FILTER_CHIPS: ReadonlyArray<{
-  id: ClientSegmentTag | "ALL";
+  id: ClientFilterOption;
   label: string;
 }> = [
   { id: "ALL", label: "Todos" },
   { id: "AT_RISK", label: "En riesgo" },
+  { id: "SINGLE_SERVICE", label: "Oportunidad combo" },
+  { id: "ONE_VISIT", label: "2.ª visita" },
   { id: "VIP", label: "VIP" },
   { id: "FREQUENT", label: "Frecuentes" },
   { id: "NEW", label: "Nuevos" },
   { id: "REGULAR", label: "Regulares" },
 ];
+
+const EXTRA_FILTER_META: Record<
+  "SINGLE_SERVICE" | "ONE_VISIT",
+  { label: string; variant: BadgeVariant }
+> = {
+  SINGLE_SERVICE: { label: "Oportunidad combo", variant: "blue" },
+  ONE_VISIT: { label: "2.ª visita", variant: "blue" },
+};
 
 const STATUS_LABELS: Record<AppointmentStatusDto, string> = {
   CONFIRMED: "Confirmada",
@@ -68,10 +96,11 @@ export function ClientsPanel({
   initialClientId = null,
   onInitialClientHandled,
 }: ClientsPanelProps) {
+  const { shopName } = getShopConfig();
   const [clients, setClients] = useState<AdminClientSummaryDto[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<UserStatusDto | "ALL">("ALL");
-  const [tagFilter, setTagFilter] = useState<ClientSegmentTag | "ALL">(initialTag);
+  const [tagFilter, setTagFilter] = useState<ClientFilterOption>(initialTag);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -174,7 +203,20 @@ export function ClientsPanel({
   }
 
   const visibleClients =
-    tagFilter === "ALL" ? clients : clients.filter((client) => client.tag === tagFilter);
+    tagFilter === "ALL"
+      ? clients
+      : tagFilter === "SINGLE_SERVICE"
+        ? clients.filter((client) => client.isSingleServiceCandidate)
+        : tagFilter === "ONE_VISIT"
+          ? clients.filter((client) => client.isSecondVisitCandidate)
+          : clients.filter((client) => client.tag === tagFilter);
+
+  const activeFilterBadge =
+    tagFilter === "ALL"
+      ? null
+      : tagFilter === "SINGLE_SERVICE" || tagFilter === "ONE_VISIT"
+        ? EXTRA_FILTER_META[tagFilter]
+        : TAG_META[tagFilter];
 
   return (
     <div className="space-y-4">
@@ -267,11 +309,11 @@ export function ClientsPanel({
           })}
         </div>
 
-        {tagFilter !== "ALL" && (
+        {activeFilterBadge && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-border pt-2.5 text-xs">
             <div className="flex items-center gap-2">
               <span className="font-medium text-brand-ink/70">Segmento activo:</span>
-              <Badge variant={TAG_META[tagFilter].variant}>{TAG_META[tagFilter].label}</Badge>
+              <Badge variant={activeFilterBadge.variant}>{activeFilterBadge.label}</Badge>
             </div>
             <button
               type="button"
@@ -337,6 +379,9 @@ export function ClientsPanel({
           {visibleClients.map((client) => {
             const tag = TAG_META[client.tag];
             const isBusy = busyId === client.id;
+            const cadenceLabel = formatClientCadenceLabel(client);
+            const whatsappUrl =
+              client.status === "ACTIVE" ? buildRecommendedWhatsAppUrl(client, shopName) : null;
             return (
               <li key={client.id}>
                 <Card
@@ -358,6 +403,9 @@ export function ClientsPanel({
                               {client.name}
                             </strong>
                             <Badge variant={tag.variant}>{tag.label}</Badge>
+                            {client.isSingleServiceCandidate && client.tag !== "AT_RISK" && (
+                              <Badge variant="blue">Combo</Badge>
+                            )}
                             {client.status === "INACTIVE" && (
                               <Badge variant="red">{USER_STATUS_LABELS[client.status]}</Badge>
                             )}
@@ -371,15 +419,37 @@ export function ClientsPanel({
                             ) : (
                               <span>{client.username ? `@${client.username}` : "Sin usuario"}</span>
                             )}
-                            {client.phone && client.username && (
-                              <span className="hidden sm:inline">{`@${client.username}`}</span>
+                            {cadenceLabel ? (
+                              <span
+                                className={
+                                  client.isOverdueByCadence
+                                    ? "font-bold text-brand-red-dark"
+                                    : "text-brand-ink/70"
+                                }
+                              >
+                                {cadenceLabel}
+                              </span>
+                            ) : (
+                              <span>
+                                {client.lastVisitAt
+                                  ? `Última: ${formatDate(client.lastVisitAt)}`
+                                  : "Sin visitas"}
+                              </span>
                             )}
-                            <span>
-                              {client.lastVisitAt
-                                ? `Última: ${formatDate(client.lastVisitAt)}`
-                                : "Sin visitas"}
-                            </span>
                           </p>
+                          {(client.favoriteServiceName || client.preferredBarberName) && (
+                            <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-xs text-brand-ink/75">
+                              <Scissors
+                                className="h-3 w-3 shrink-0 text-brand-blue"
+                                aria-hidden="true"
+                              />
+                              <span className="truncate">
+                                {[client.favoriteServiceName, client.preferredBarberName]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -403,6 +473,18 @@ export function ClientsPanel({
                         </p>
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                        {whatsappUrl && (
+                          <a
+                            href={whatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Enviar promoción por WhatsApp a ${client.name}`}
+                            className={`tactile-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-blue/35 bg-brand-blue/5 px-3 text-xs font-bold text-brand-blue-dark no-underline hover:border-brand-blue hover:bg-brand-blue/10 sm:min-h-9 ${FOCUS_RING}`}
+                          >
+                            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
                         <Button
                           variant="secondary"
                           size="sm"
@@ -420,7 +502,7 @@ export function ClientsPanel({
                           loading={isBusy}
                           disabled={busyId !== null}
                           onClick={() => setConfirmToggle(client)}
-                          className="min-h-11 sm:min-h-9"
+                          className={`min-h-11 sm:min-h-9 ${whatsappUrl ? "col-span-2 sm:col-span-1" : ""}`}
                         >
                           {client.status === "ACTIVE" ? (
                             <UserX className="h-3.5 w-3.5" aria-hidden="true" />
@@ -482,18 +564,105 @@ export function ClientsPanel({
                 </p>
               </div>
               <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
-                <p className="m-0 text-xs text-brand-ink/60">No-show</p>
-                <p className="titular m-0 mt-0.5 text-xl tabular-nums text-brand-red">
-                  {detail.noShowCount}
+                <p className="m-0 text-xs text-brand-ink/60">Ticket prom.</p>
+                <p className="titular m-0 mt-0.5 text-lg tabular-nums text-brand-ink">
+                  {detail.completedCount > 0 ? formatMoney(detail.avgTicketCents) : "—"}
                 </p>
               </div>
               <div className="rounded-xl border border-brand-border bg-brand-surface p-2.5">
-                <p className="m-0 text-xs text-brand-ink/60">Gasto</p>
+                <p className="m-0 text-xs text-brand-ink/60">Total (LTV)</p>
                 <p className="titular m-0 mt-0.5 text-lg tabular-nums text-brand-blue">
                   {formatMoney(detail.totalSpentCents)}
                 </p>
               </div>
             </div>
+
+            {/* Perfil de consumo y cadencia (Fase A) */}
+            <div className="space-y-2 rounded-2xl border border-brand-border bg-brand-surface p-3 text-xs">
+              <p className="m-0 flex items-center gap-1.5 font-extrabold uppercase tracking-wider text-brand-ink/70">
+                <Clock className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />
+                Perfil de consumo
+              </p>
+              <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2">
+                <div>
+                  <dt className="text-[11px] font-medium text-brand-ink/60">Cadencia</dt>
+                  <dd
+                    className={`m-0 font-bold tabular-nums ${
+                      detail.isOverdueByCadence ? "text-brand-red-dark" : "text-brand-ink"
+                    }`}
+                  >
+                    {formatClientCadenceLabel(detail) ?? "Sin historial"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-brand-ink/60">Servicio favorito</dt>
+                  <dd className="m-0 truncate font-bold text-brand-ink">
+                    {detail.favoriteServiceName
+                      ? `${detail.favoriteServiceName}${detail.favoriteServiceSharePercent !== null ? ` (${detail.favoriteServiceSharePercent}%)` : ""}`
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-brand-ink/60">Barbero habitual</dt>
+                  <dd className="m-0 truncate font-bold text-brand-ink">
+                    {detail.preferredBarberName ?? "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-brand-ink/60">Horario habitual</dt>
+                  <dd className="m-0 truncate font-bold text-brand-ink">
+                    {detail.preferredSlotLabel ?? "—"}
+                  </dd>
+                </div>
+                <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-brand-border pt-2">
+                  <dt className="text-[11px] font-medium text-brand-ink/60">Confiabilidad</dt>
+                  <dd className="m-0 font-semibold tabular-nums text-brand-ink/80">
+                    {`${detail.cancelledCount} cancel. (${detail.reliabilityCancelPercent}%) · ${detail.noShowCount} no-show (${detail.reliabilityNoShowPercent}%)`}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Plantillas de WhatsApp en 1 toque (solo clientes activos con teléfono) */}
+            {detail.status === "ACTIVE" && detail.phone && (
+              <div className="space-y-2">
+                <p className="m-0 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-ink/70">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-blue" aria-hidden="true" />
+                  Campañas rápidas por WhatsApp
+                </p>
+                <div className="grid gap-2">
+                  {buildClientPromoTemplates(detail, shopName).map((tpl) =>
+                    tpl.waUrl ? (
+                      <a
+                        key={tpl.kind}
+                        href={tpl.waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`tactile-press flex flex-col gap-1 rounded-xl border p-2.5 text-left no-underline transition-colors ${FOCUS_RING} ${
+                          tpl.recommended
+                            ? "border-brand-blue bg-brand-blue/5 hover:bg-brand-blue/10"
+                            : "border-brand-border bg-brand-white hover:border-brand-control-border hover:bg-brand-surface"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-ink">
+                            <MessageCircle
+                              className="h-3.5 w-3.5 shrink-0 text-brand-blue"
+                              aria-hidden="true"
+                            />
+                            {tpl.title}
+                          </span>
+                          {tpl.recommended && <Badge variant="blue">Recomendada</Badge>}
+                        </div>
+                        <p className="m-0 line-clamp-2 text-[11px] leading-relaxed text-brand-ink/70">
+                          {tpl.message}
+                        </p>
+                      </a>
+                    ) : null,
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2">
               <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-brand-ink/65">

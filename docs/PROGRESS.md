@@ -1161,3 +1161,13 @@ anteriores; este archivo es la memoria del proyecto.
 - **Pruebas:** `prettier`, `tsc --noEmit`, `eslint client server shared prisma`, `npm test` (`36/36` archivos, **`293/293`** pruebas), `npm run build:client` e `impeccable detect --json` (`0` hallazgos en `App.tsx` y los 11 archivos `.tsx` de `client/src/views/admin/`).
 - **Pendiente / siguiente:** elegir el siguiente frente de trabajo (p. ej. Fase A de fidelización en `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` o siguiente incremento de `docs/BACKLOG.md`).
 - **Decisiones nuevas:** ninguna ADR nueva.
+
+### 2026-12-30 — [Evolución Admin — Fase A: fidelización accionable y perfil de consumo]
+- **Estado:** Hecho (aprobado; inicio inmediato de Fase B)
+- **Hecho:**
+  - Contratos ampliados en `shared/contracts.ts` (`AdminClientSummaryDto` con `avgDaysBetweenVisits`, `daysSinceLastVisit`, `isOverdueByCadence`, `avgTicketCents`, `favoriteServiceName`/`SharePercent`, `preferredBarberId`/`Name`, `preferredSlotLabel`, `isSingleServiceCandidate`, `isSecondVisitCandidate`, `reliabilityCancelPercent`/`NoShowPercent`).
+  - Motor puro de fidelización en `server/admin/loyalty.ts` + query ampliada `findAllAppointmentsForClientStats` (`barber`, `items`/`service`) en `server/appointments/queries.ts` + paridad `AT_RISK` por cadencia personal (`avgDaysBetweenVisits * 1.3`, mínimo 7 d, fallback 30 d) en `server/metrics/metrics.ts`.
+  - Plantillas editables de WhatsApp en `client/src/views/admin/clientPromo.ts` (sanitización de dígitos sin PII en logs) y UI enriquecida en `ClientsPanel.tsx`: chips `Oportunidad combo` y `2.ª visita`, cadencia y servicio/barbero favorito en cada fila, botón rápido `WhatsApp` y ficha `<dialog>` con `Perfil de consumo` + 4 campañas de 1 toque.
+- **Pruebas:** `npm test` (`38/38` archivos, **`300/300`** tests, incluyendo `loyalty.test.ts` y `clientPromo.test.ts`), integración contra PostgreSQL (`admin.int.test.ts` 8/8, `metrics.int.test.ts` 4/4), `tsc`, `eslint`, `build:server`, `build:client` e `impeccable detect` (`0` hallazgos).
+- **Pendiente / siguiente:** **Fase B** de `docs/PLAN_ADMIN_EVOLUCION_2026-12-27.md` (resumen «Cierre de hoy» + calculadora de comisiones por barbero con prellenado en `Gastos`).
+- **Decisiones nuevas:** ninguna ADR nueva.

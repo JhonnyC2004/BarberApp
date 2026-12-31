@@ -5,11 +5,9 @@ import type {
   AdminClientAppointmentDto,
   AdminClientDetailResponse,
   AdminClientListResponse,
-  AdminClientSummaryDto,
   AdminUserListResponse,
   AdminUserResponse,
   AuthUser,
-  ClientSegmentTag,
 } from "../../shared/contracts.js";
 import {
   findAllAppointmentsForClientStats,
@@ -18,7 +16,6 @@ import {
 } from "../appointments/queries.js";
 import { auth } from "../auth/auth.js";
 import { requireRole } from "../auth/session.js";
-import { isAtRiskClient } from "../metrics/metrics.js";
 import { ApiError } from "../shared/errors.js";
 import { validateBody, validateParams, validateQuery } from "../shared/validation.js";
 import {
@@ -27,8 +24,8 @@ import {
   listAdminClients,
   listAllUsers,
   setUserStatus,
-  type AdminClientRecord,
 } from "../users/queries.js";
+import { buildClientLoyaltySummary } from "./loyalty.js";
 import {
   adminClientsQuerySchema,
   adminUserIdParamsSchema,
@@ -40,93 +37,8 @@ import {
   type UpdateUserStatusInput,
 } from "./schemas.js";
 
-function computeClientTag(
-  client: AdminClientRecord,
-  stats: {
-    completedCount: number;
-    hasUpcoming: boolean;
-    lastVisitMs: number | null;
-  },
-  nowMs: number,
-): ClientSegmentTag {
-  if (client.status === "INACTIVE") {
-    return "INACTIVE";
-  }
-  if (
-    isAtRiskClient({
-      status: client.status,
-      role: "CLIENT",
-      hasCompleted: stats.completedCount > 0,
-      lastCompletedMs: stats.lastVisitMs,
-      hasUpcoming: stats.hasUpcoming,
-      nowMs,
-    })
-  ) {
-    return "AT_RISK";
-  }
-  if (stats.completedCount >= 10) {
-    return "VIP";
-  }
-  if (stats.completedCount >= 4) {
-    return "FREQUENT";
-  }
-  if (stats.completedCount <= 1) {
-    return "NEW";
-  }
-  return "REGULAR";
-}
-
-function buildClientSummary(
-  client: AdminClientRecord,
-  rows: readonly ClientAppointmentAggregateRow[],
-  nowMs: number,
-): AdminClientSummaryDto {
-  let completedCount = 0;
-  let cancelledCount = 0;
-  let noShowCount = 0;
-  let totalSpentCents = 0;
-  let lastVisitMs: number | null = null;
-  let hasUpcomingAppointment = false;
-
-  for (const row of rows) {
-    const startMs = row.startsAt.getTime();
-    if (row.status === "COMPLETED") {
-      completedCount += 1;
-      totalSpentCents += row.priceCents;
-      if (lastVisitMs === null || startMs > lastVisitMs) {
-        lastVisitMs = startMs;
-      }
-    } else if (row.status === "CANCELLED") {
-      cancelledCount += 1;
-    } else if (row.status === "NO_SHOW") {
-      noShowCount += 1;
-    } else if (row.status === "CONFIRMED" && startMs >= nowMs) {
-      hasUpcomingAppointment = true;
-    }
-  }
-
-  return {
-    id: client.id,
-    username: client.username,
-    name: client.name,
-    phone: client.phone,
-    status: client.status,
-    completedCount,
-    cancelledCount,
-    noShowCount,
-    totalSpentCents,
-    lastVisitAt: lastVisitMs !== null ? new Date(lastVisitMs).toISOString() : null,
-    hasUpcomingAppointment,
-    tag: computeClientTag(
-      client,
-      { completedCount, hasUpcoming: hasUpcomingAppointment, lastVisitMs },
-      nowMs,
-    ),
-  };
-}
-
 /**
- * Backend de staff y clientes del panel admin (INC-14 / INC-25). `User.status`
+ * Backend de staff y clientes del panel admin (INC-14 / INC-25 / Fase A). `User.status`
  * es la fuente de verdad: al desactivar se revocan las sesiones del usuario.
  */
 export function createAdminUsersRouter(writeGuard: RequestHandler): Router {
@@ -162,7 +74,7 @@ export function createAdminUsersRouter(writeGuard: RequestHandler): Router {
 
     const nowMs = Date.now();
     const summaries = clients
-      .map((client) => buildClientSummary(client, byClient.get(client.id) ?? [], nowMs))
+      .map((client) => buildClientLoyaltySummary(client, byClient.get(client.id) ?? [], nowMs))
       .sort((a, b) => b.totalSpentCents - a.totalSpentCents || a.name.localeCompare(b.name));
 
     const body: AdminClientListResponse = { clients: summaries };
@@ -181,7 +93,7 @@ export function createAdminUsersRouter(writeGuard: RequestHandler): Router {
       findRecentAppointmentsForClient(client.id, 20),
     ]);
 
-    const summary = buildClientSummary(client, allRows, Date.now());
+    const summary = buildClientLoyaltySummary(client, allRows, Date.now());
     const appointments: AdminClientAppointmentDto[] = recentRows.map((item) => ({
       id: item.id,
       startsAt: item.startsAt.toISOString(),

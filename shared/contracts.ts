@@ -213,6 +213,20 @@ export interface AdminClientSummaryDto {
   lastVisitAt: string | null;
   hasUpcomingAppointment: boolean;
   tag: ClientSegmentTag;
+  // Fase A — Fidelización accionable y perfil de consumo
+  avgDaysBetweenVisits: number | null;
+  daysSinceLastVisit: number | null;
+  isOverdueByCadence: boolean;
+  avgTicketCents: number;
+  favoriteServiceName: string | null;
+  favoriteServiceSharePercent: number | null;
+  preferredBarberId: string | null;
+  preferredBarberName: string | null;
+  preferredSlotLabel: string | null;
+  isSingleServiceCandidate: boolean;
+  isSecondVisitCandidate: boolean;
+  reliabilityCancelPercent: number;
+  reliabilityNoShowPercent: number;
 }
 
 export interface AdminClientListResponse {

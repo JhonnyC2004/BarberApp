@@ -27,7 +27,7 @@
 
 ---
 
-## 3. Fase A — Fidelización accionable de clientes (prioridad principal)
+## 3. Fase A — Fidelización accionable de clientes (Hecha y aprobada — 2026-12-30)
 
 ### 3.1 Qué se calcula por cliente (backend `server/admin/` + `server/metrics/`)
 
